@@ -63,6 +63,10 @@ interface Props {
   onBrushArm: (mode: BrushMode | null) => void;
   onBrushRadiusChange: (radiusMm: number) => void;
   onUndoSegments: () => void;
+  onKeepLargestComponent?: () => void;
+  onExportStl?: () => void;
+  onExportDicomSeg?: () => void;
+  componentSummary?: string | null;
 }
 
 function statsSummary(s: SegmentRecord): string {
@@ -101,6 +105,10 @@ export default function SegmentationPanel(props: Props) {
     onBrushArm,
     onBrushRadiusChange,
     onUndoSegments,
+    onKeepLargestComponent,
+    onExportStl,
+    onExportDicomSeg,
+    componentSummary = null,
   } = props;
 
   const [lower, setLower] = useState('0');
@@ -197,7 +205,42 @@ export default function SegmentationPanel(props: Props) {
               <Icon name="undo" />
               <span>Undo</span>
             </button>
+            {onKeepLargestComponent && (
+              <button
+                onClick={onKeepLargestComponent}
+                disabled={!activeSegmentId || segmentBusy}
+                title="Run 3D connected-component analysis and keep the largest island"
+              >
+                <Icon name="layers" />
+                <span>Keep largest island</span>
+              </button>
+            )}
+            {onExportStl && (
+              <button
+                onClick={onExportStl}
+                disabled={!activeSegmentId || segmentBusy}
+                title="Extract boundary surface mesh and export ASCII STL"
+              >
+                <Icon name="cube" />
+                <span>Export STL</span>
+              </button>
+            )}
+            {onExportDicomSeg && (
+              <button
+                onClick={onExportDicomSeg}
+                disabled={segments.length === 0 || segmentBusy}
+                title="Export standard DICOM Segmentation IOD (.dcm)"
+              >
+                <Icon name="download" />
+                <span>Export DICOM SEG</span>
+              </button>
+            )}
           </div>
+          {componentSummary && (
+            <p className="empty-note ltr" data-testid="seg-component-summary">
+              {componentSummary}
+            </p>
+          )}
           {!t && (
             <div className="import-errors" role="alert">
               Thresholds must be finite numbers with lower ≤ upper.

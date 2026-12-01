@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { WINDOW_PRESETS, type WindowPreset } from '../lib/windowing';
 import {
   DEFAULT_PROTOCOL_ID,
@@ -8,25 +9,44 @@ import HangingProtocolPicker from './HangingProtocolPicker';
 import Icon, { type IconName } from './Icon';
 import { CINE_FPS_OPTIONS, type ActiveTool, type Voi } from './Viewport';
 
-export type LayoutId = '1x1' | '1x2' | '2x1' | '2x2' | '2x3';
+export type LayoutId = '1x1' | '1x2' | '2x1' | '2x2' | '2x3' | '3x3' | 'custom';
 
 /** Stack view vs MPR view (Milestone D). The 3D slot lives inside MPR. */
 export type ViewMode = 'stack' | 'mpr';
 
-export const LAYOUTS: { id: LayoutId; label: string; slots: number; columns: number }[] = [
+export const LAYOUTS: { id: Exclude<LayoutId, 'custom'>; label: string; slots: number; columns: number }[] = [
   { id: '1x1', label: '1×1', slots: 1, columns: 1 },
   { id: '1x2', label: '1×2', slots: 2, columns: 2 },
   { id: '2x1', label: '2×1', slots: 2, columns: 1 },
   { id: '2x2', label: '2×2', slots: 4, columns: 2 },
   { id: '2x3', label: '2×3', slots: 6, columns: 3 },
+  { id: '3x3', label: '3×3', slots: 9, columns: 3 },
 ];
 
-const LAYOUT_ICONS: Record<LayoutId, IconName> = {
+export function gridSpecForLayout(
+  layout: LayoutId,
+  customGrid?: { rows: number; cols: number },
+): { rows: number; columns: number; slots: number } {
+  if (layout === 'custom') {
+    const rows = Math.max(1, Math.min(4, Math.round(customGrid?.rows ?? 2)));
+    const columns = Math.max(1, Math.min(4, Math.round(customGrid?.cols ?? 2)));
+    return { rows, columns, slots: rows * columns };
+  }
+  const found = LAYOUTS.find((l) => l.id === layout) ?? LAYOUTS[0]!;
+  return {
+    rows: Math.ceil(found.slots / found.columns),
+    columns: found.columns,
+    slots: found.slots,
+  };
+}
+
+const LAYOUT_ICONS: Record<Exclude<LayoutId, 'custom'>, IconName> = {
   '1x1': 'layout1x1',
   '1x2': 'layout1x2',
   '2x1': 'layout2x1',
   '2x2': 'layout2x2',
   '2x3': 'layout2x3',
+  '3x3': 'layout3x3',
 };
 
 interface Props {
@@ -44,6 +64,10 @@ interface Props {
   hasImages: boolean;
   layout: LayoutId;
   onLayoutChange: (layout: LayoutId) => void;
+  customGrid?: { rows: number; cols: number };
+  onCustomGridChange?: (grid: { rows: number; cols: number }) => void;
+  fullscreen?: boolean;
+  onToggleFullscreen?: () => void;
   viewMode: ViewMode;
   onViewModeChange: (mode: ViewMode) => void;
   /** MPR needs a series with at least 2 slices to build a volume. */
@@ -61,19 +85,12 @@ interface Props {
   onProtocolChange?: (id: string) => void;
   /** A4-01 — the picker shows its 'session override' note only when true. */
   isOverride?: boolean;
-  /**
-   * A4-09 — visible tool labels (persisted in Preferences, default
-   * off). Icon-only is the default because labelled tools widened the
-   * toolbar to five rows and shifted the distance readout to 50.1 mm
-   * (see the note on toolButton below); the toggle is opt-in, so the
-   * default toolbar is unchanged. When on, every tool button shows
-   * its short label and every group shows a visible caption — group
-   * identity no longer lives only in title attributes.
-   */
   labelsVisible?: boolean;
   onLabelsToggle?: () => void;
   /** Window presets for the preset select (built-ins + user customs, A4-15). */
   presets?: WindowPreset[];
+  /** Hidden tool IDs from PreferencesPanel toolbar customization. */
+  hiddenTools?: ActiveTool[];
 }
 
 export default function Toolbar({
@@ -91,6 +108,10 @@ export default function Toolbar({
   hasImages,
   layout,
   onLayoutChange,
+  customGrid = { rows: 2, cols: 2 },
+  onCustomGridChange,
+  fullscreen = false,
+  onToggleFullscreen,
   viewMode,
   onViewModeChange,
   mprAvailable,
@@ -104,6 +125,7 @@ export default function Toolbar({
   labelsVisible = false,
   onLabelsToggle = () => {},
   presets = WINDOW_PRESETS,
+  hiddenTools = [],
 }: Props) {
   /**
    * Icon-only tool button. The accessible name comes from the explicit
@@ -122,6 +144,10 @@ export default function Toolbar({
    * deactivates any measurement tool on entering MPR, so none can
    * show active there.
    */
+  const [openMenu, setOpenMenu] = useState<'layout' | 'moreTools' | 'transform' | 'windowCine' | null>(null);
+  const toggleMenu = (m: 'layout' | 'moreTools' | 'transform' | 'windowCine') =>
+    setOpenMenu((prev) => (prev === m ? null : m));
+
   const MPR_MEASUREMENT_DISABLED_REASON =
     'Measurements are not available on MPR planes — use the stack view to measure.';
   const measurementsDisabledInMpr = viewMode === 'mpr';
@@ -132,11 +158,17 @@ export default function Toolbar({
     title: string,
     isMeasurement = false,
   ) => {
+    if (hiddenTools.includes(tool) && activeTool !== tool) {
+      return null;
+    }
     const disabledByMpr = isMeasurement && measurementsDisabledInMpr;
     return (
       <button
         className={activeTool === tool ? 'active' : ''}
-        onClick={() => onToolChange(tool)}
+        onClick={() => {
+          onToolChange(tool);
+          setOpenMenu(null);
+        }}
         disabled={!hasImages || disabledByMpr}
         title={disabledByMpr ? MPR_MEASUREMENT_DISABLED_REASON : title}
         aria-label={label}
@@ -150,36 +182,100 @@ export default function Toolbar({
   const groupCaption = (caption: string) =>
     labelsVisible ? <span className="toolbar-group-caption">{caption}</span> : null;
 
+  const currentLayoutIcon: IconName =
+    layout === 'custom' ? 'layout2x2' : LAYOUT_ICONS[layout];
+  const secondaryToolsActive = (
+    ['magnify', 'cobb', 'bidirectional', 'roiPolygon', 'roiFreehand', 'point', 'text'] as ActiveTool[]
+  ).includes(activeTool);
+
   return (
     <div className="toolbar">
-      <span className="toolbar-group" aria-label="Layout">
-        {groupCaption('Layout')}
-        {LAYOUTS.map((l) => (
-          <button
-            key={l.id}
-            className={layout === l.id ? 'active' : ''}
-            onClick={() => onLayoutChange(l.id)}
-            title={`${l.label} layout (${l.slots} viewport${l.slots === 1 ? '' : 's'})`}
-            aria-label={l.label}
-          >
-            <Icon name={LAYOUT_ICONS[l.id]} />
-          </button>
-        ))}
-      </span>
+      <div className="toolbar-dropdown-anchor">
+        <button
+          type="button"
+          className={openMenu === 'layout' ? 'active' : ''}
+          onClick={() => toggleMenu('layout')}
+          aria-expanded={openMenu === 'layout'}
+          aria-label="Choose viewport layout"
+          title="Select viewport grid layout"
+        >
+          <Icon name={currentLayoutIcon} />
+          <span className="caret">▾</span>
+        </button>
+        <span
+          className={`toolbar-group toolbar-popover${openMenu === 'layout' ? ' is-open' : ' is-closed'}`}
+          aria-label="Layout"
+        >
+          {groupCaption('Layout')}
+          {LAYOUTS.map((l) => (
+            <button
+              key={l.id}
+              className={layout === l.id ? 'active' : ''}
+              onClick={() => {
+                onLayoutChange(l.id);
+                setOpenMenu(null);
+              }}
+              title={`${l.label} layout (${l.slots} viewport${l.slots === 1 ? '' : 's'})`}
+              aria-label={l.label}
+            >
+              <Icon name={LAYOUT_ICONS[l.id]} />
+            </button>
+          ))}
+          {onCustomGridChange && (
+            <select
+              aria-label="Custom layout grid"
+              className={layout === 'custom' ? 'active' : ''}
+              value={layout === 'custom' ? `${customGrid.rows}x${customGrid.cols}` : ''}
+              onChange={(e) => {
+                const parts = e.target.value.split('x').map(Number);
+                if (parts.length === 2 && parts[0]! > 0 && parts[1]! > 0) {
+                  onCustomGridChange({ rows: parts[0]!, cols: parts[1]! });
+                  onLayoutChange('custom');
+                  setOpenMenu(null);
+                }
+              }}
+              title="Custom viewport grid (R×C)"
+            >
+              <option value="" disabled>
+                R×C
+              </option>
+              {['1x3', '1x4', '2x4', '3x2', '3x4', '4x4'].map((spec) => (
+                <option key={spec} value={spec}>
+                  {spec.replace('x', '×')}
+                </option>
+              ))}
+            </select>
+          )}
+        </span>
+      </div>
+      {onToggleFullscreen && (
+        <button
+          type="button"
+          className={fullscreen ? 'active' : ''}
+          onClick={onToggleFullscreen}
+          disabled={!hasImages}
+          title={fullscreen ? 'Restore viewport grid (F)' : 'Maximize active viewport (F)'}
+          aria-label={fullscreen ? 'Restore grid' : 'Maximize viewport'}
+        >
+          <Icon name={fullscreen ? 'minimize' : 'maximize'} />
+        </button>
+      )}
       <span className="sep" />
       <span className="toolbar-group" aria-label="View mode">
         {groupCaption('View')}
         <button
           className={viewMode === 'stack' ? 'active' : ''}
           onClick={() => onViewModeChange('stack')}
+          aria-label="Stack"
           title="Stack view: 2D slices, measurements, cine"
         >
           <Icon name="stack" />
-          <span>Stack</span>
+          <span className="mode-text-label">Stack</span>
         </button>
         <button
           className={viewMode === 'mpr' ? 'active' : ''}
           onClick={() => onViewModeChange('mpr')}
+          aria-label="MPR"
           disabled={!mprAvailable}
           title={
             mprAvailable
@@ -188,10 +284,9 @@ export default function Toolbar({
           }
         >
           <Icon name="cube" />
-          <span>MPR</span>
+          <span className="mode-text-label">MPR</span>
         </button>
       </span>
-      <span className="sep" />
       <HangingProtocolPicker
         currentProtocolId={protocolId}
         protocols={protocols}
@@ -205,6 +300,7 @@ export default function Toolbar({
         {toolButton('windowlevel', 'contrast', 'WW / WL', 'Left-drag to change window width / level')}
         {toolButton('zoom', 'zoom', 'Zoom', 'Left-drag to zoom')}
         {toolButton('pan', 'move', 'Pan', 'Left-drag to pan')}
+        {toolButton('probe', 'probe', 'Probe', 'Inspect pixel intensity & LPS coordinates (I)')}
       </span>
       <span className="toolbar-group" aria-label="Measurement tools">
         {groupCaption('Measure')}
@@ -212,52 +308,90 @@ export default function Toolbar({
         {toolButton('angle', 'angle', 'Angle', 'Click the vertex first, then two points', true)}
         {toolButton('roiEllipse', 'ellipse', 'Ellipse ROI', 'Drag to draw an ellipse ROI (mean / SD / area)', true)}
         {toolButton('roiRect', 'rect', 'Rect ROI', 'Drag to draw a rectangle ROI (mean / SD / area)', true)}
-        {toolButton('point', 'pin', 'Point', 'Click to drop a labelled point', true)}
-        {toolButton('text', 'text', 'Text', 'Click, then type an annotation', true)}
       </span>
-      <span className="sep" />
-      <span className="toolbar-group" aria-label="Transform">
-        {groupCaption('Transform')}
+      <div className="toolbar-dropdown-anchor">
         <button
-          onClick={() => onRotate(-90)}
-          disabled={!hasImages}
-          title="Rotate -90° (active viewport)"
-          aria-label="⟲ 90°"
+          type="button"
+          className={secondaryToolsActive || openMenu === 'moreTools' ? 'active' : ''}
+          onClick={() => toggleMenu('moreTools')}
+          aria-expanded={openMenu === 'moreTools'}
+          aria-label="More measurement and inspection tools"
+          title="Magnify, Cobb Angle, Bidirectional, Polygon ROI, Freehand ROI, Point, Text"
         >
-          <Icon name="rotateCcw" />
-          <span>90°</span>
+          <Icon name="sliders" />
+          <span className="caret">▾</span>
         </button>
+        <span
+          className={`toolbar-group toolbar-popover${openMenu === 'moreTools' ? ' is-open' : ' is-closed'}`}
+          aria-label="More tools"
+        >
+          {toolButton('magnify', 'magnify', 'Magnify', '2.5× magnifying glass lens (Z)')}
+          {toolButton('cobb', 'cobb', 'Cobb Angle', 'Click two lines to measure Cobb angle (C)', true)}
+          {toolButton('bidirectional', 'bidirectional', 'Bidirectional', 'Long & short axis measurement (D)', true)}
+          {toolButton('roiPolygon', 'polygon', 'Polygon ROI', 'Click vertices, double-click to close (G)', true)}
+          {toolButton('roiFreehand', 'freehand', 'Freehand ROI', 'Drag to draw a freehand ROI (H)', true)}
+          {toolButton('point', 'pin', 'Point', 'Click to drop a labelled point', true)}
+          {toolButton('text', 'text', 'Text', 'Click, then type an annotation', true)}
+        </span>
+      </div>
+      <span className="sep" />
+      <div className="toolbar-dropdown-anchor">
         <button
-          onClick={() => onRotate(90)}
-          disabled={!hasImages}
-          title="Rotate +90° (active viewport)"
-          aria-label="⟳ 90°"
+          type="button"
+          className={openMenu === 'transform' ? 'active' : ''}
+          onClick={() => toggleMenu('transform')}
+          aria-expanded={openMenu === 'transform'}
+          aria-label="Transform tools"
+          title="Rotate & Flip active viewport"
         >
           <Icon name="rotateCw" />
-          <span>90°</span>
+          <span className="caret">▾</span>
         </button>
-        <button
-          onClick={onFlipH}
-          disabled={!hasImages}
-          title="Flip horizontal (active viewport)"
-          aria-label="Flip H"
+        <span
+          className={`toolbar-group toolbar-popover${openMenu === 'transform' ? ' is-open' : ' is-closed'}`}
+          aria-label="Transform"
         >
-          <Icon name="flipH" />
-        </button>
-        <button onClick={onFlipV} disabled={!hasImages} title="Flip vertical (active viewport)" aria-label="Flip V">
-          <Icon name="flipV" />
-        </button>
-        <button
-          className={invert ? 'active' : ''}
-          onClick={() => onInvertChange(!invert)}
-          disabled={!hasImages}
-          title="Invert grayscale (active viewport)"
-          aria-label="Invert"
-        >
-          <Icon name="invert" />
-        </button>
-      </span>
-      <span className="sep" />
+          {groupCaption('Transform')}
+          <button
+            onClick={() => onRotate(-90)}
+            disabled={!hasImages}
+            title="Rotate -90° (active viewport)"
+            aria-label="⟲ 90°"
+          >
+            <Icon name="rotateCcw" />
+            <span>90°</span>
+          </button>
+          <button
+            onClick={() => onRotate(90)}
+            disabled={!hasImages}
+            title="Rotate +90° (active viewport)"
+            aria-label="⟳ 90°"
+          >
+            <Icon name="rotateCw" />
+            <span>90°</span>
+          </button>
+          <button
+            onClick={onFlipH}
+            disabled={!hasImages}
+            title="Flip horizontal (active viewport)"
+            aria-label="Flip H"
+          >
+            <Icon name="flipH" />
+          </button>
+          <button onClick={onFlipV} disabled={!hasImages} title="Flip vertical (active viewport)" aria-label="Flip V">
+            <Icon name="flipV" />
+          </button>
+          <button
+            className={invert ? 'active' : ''}
+            onClick={() => onInvertChange(!invert)}
+            disabled={!hasImages}
+            title="Invert grayscale (active viewport)"
+            aria-label="Invert"
+          >
+            <Icon name="invert" />
+          </button>
+        </span>
+      </div>
       <span className="toolbar-group" aria-label="Cine and display">
         {groupCaption('Cine')}
         <button
@@ -267,82 +401,97 @@ export default function Toolbar({
           aria-label={cinePlaying ? '⏸ Cine' : '▶ Cine'}
         >
           <Icon name={cinePlaying ? 'pause' : 'play'} />
-          <span>Cine</span>
+          <span className="cine-label">Cine</span>
         </button>
-        <label title="Cine speed (frames per second, active viewport)">
-          fps
-          <select
-            aria-label="Cine speed"
-            value={cineFps}
-            disabled={!hasImages}
-            onChange={(e) => {
-              const v = Number(e.target.value);
-              if (Number.isFinite(v)) onCineFpsChange(v);
-            }}
+        <div className="toolbar-dropdown-anchor">
+          <button
+            type="button"
+            className={openMenu === 'windowCine' ? 'active' : ''}
+            onClick={() => toggleMenu('windowCine')}
+            aria-expanded={openMenu === 'windowCine'}
+            aria-label="Window Level & Cine controls"
+            title="Window Width/Level, Presets, and Cine FPS"
           >
-            {CINE_FPS_OPTIONS.map((fps) => (
-              <option key={fps} value={fps}>
-                {fps}
+            <Icon name="contrast" />
+            <span className="caret">▾</span>
+          </button>
+          <span
+            className={`toolbar-group toolbar-popover${openMenu === 'windowCine' ? ' is-open' : ' is-closed'}`}
+            aria-label="Window and cine parameters"
+          >
+            <label title="Cine speed (frames per second, active viewport)">
+              FPS
+              <select
+                aria-label="Cine speed"
+                value={cineFps}
+                disabled={!hasImages}
+                onChange={(e) => {
+                  const v = Number(e.target.value);
+                  if (Number.isFinite(v)) onCineFpsChange(v);
+                }}
+              >
+                {CINE_FPS_OPTIONS.map((fps) => (
+                  <option key={fps} value={fps}>
+                    {fps} fps
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              WW
+              <input
+                type="number"
+                value={voi.windowWidth}
+                min={1}
+                onChange={(e) => {
+                  const v = Number(e.target.value);
+                  if (Number.isFinite(v) && v > 0) {
+                    onVoiChange({ ...voi, windowWidth: v });
+                  }
+                }}
+                disabled={!hasImages}
+              />
+            </label>
+            <label>
+              WL
+              <input
+                type="number"
+                value={voi.windowCenter}
+                onChange={(e) => {
+                  const v = Number(e.target.value);
+                  if (Number.isFinite(v)) {
+                    onVoiChange({ ...voi, windowCenter: v });
+                  }
+                }}
+                disabled={!hasImages}
+              />
+            </label>
+            <select
+              aria-label="Window preset"
+              value=""
+              onChange={(e) => {
+                const preset = presets.find((p) => p.name === e.target.value);
+                if (preset) {
+                  onVoiChange({ windowWidth: preset.windowWidth, windowCenter: preset.windowCenter });
+                }
+              }}
+              disabled={!hasImages}
+            >
+              <option value="" disabled>
+                Preset…
               </option>
-            ))}
-          </select>
-        </label>
+              {presets.map((p) => (
+                <option key={p.name} value={p.name}>
+                  {p.name} ({p.windowWidth}/{p.windowCenter})
+                </option>
+              ))}
+            </select>
+          </span>
+        </div>
         <button onClick={onClearMeasurements} disabled={!hasImages} title="Clear measurements on the active viewport's current image" aria-label="Clear measures">
           <Icon name="close" />
         </button>
       </span>
-      <span className="sep" />
-      <label>
-        WW
-        <input
-          type="number"
-          value={voi.windowWidth}
-          min={1}
-          onChange={(e) => {
-            const v = Number(e.target.value);
-            if (Number.isFinite(v) && v > 0) {
-              onVoiChange({ ...voi, windowWidth: v });
-            }
-          }}
-          disabled={!hasImages}
-        />
-      </label>
-      <label>
-        WL
-        <input
-          type="number"
-          value={voi.windowCenter}
-          onChange={(e) => {
-            const v = Number(e.target.value);
-            if (Number.isFinite(v)) {
-              onVoiChange({ ...voi, windowCenter: v });
-            }
-          }}
-          disabled={!hasImages}
-        />
-      </label>
-      <select
-        aria-label="Window preset"
-        value=""
-        onChange={(e) => {
-          const preset = presets.find((p) => p.name === e.target.value);
-          if (preset) {
-            onVoiChange({ windowWidth: preset.windowWidth, windowCenter: preset.windowCenter });
-          }
-        }}
-        disabled={!hasImages}
-      >
-        <option value="" disabled>
-          Preset…
-        </option>
-        {presets.map((p) => (
-          <option key={p.name} value={p.name}>
-            {p.name} ({p.windowWidth}/{p.windowCenter})
-          </option>
-        ))}
-      </select>
-      {/* A4-09: labels toggle — always labelled itself so it can be
-          found without hovering; persisted via Preferences. */}
       <button
         type="button"
         onClick={onLabelsToggle}
@@ -355,7 +504,6 @@ export default function Toolbar({
         aria-label="Toggle tool labels"
       >
         <Icon name="text" />
-        <span>Labels</span>
       </button>
     </div>
   );

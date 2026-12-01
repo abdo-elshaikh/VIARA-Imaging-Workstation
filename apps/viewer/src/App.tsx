@@ -11,18 +11,16 @@ import Viewport, {
   type Voi,
 } from './components/Viewport';
 import MprView, { type MprRefusal } from './components/MprView';
-import Toolbar, { LAYOUTS, type LayoutId, type ViewMode } from './components/Toolbar';
-import Icon from './components/Icon';
+import Toolbar, { gridSpecForLayout, type LayoutId, type ViewMode } from './components/Toolbar';
 import StudyBrowser from './components/StudyBrowser';
-import MetadataPanel from './components/MetadataPanel';
-import MeasurementPanel from './components/MeasurementPanel';
-import SegmentationPanel, { segmentColor } from './components/SegmentationPanel';
-import RegistrationPanel, {
-  type RegistrationArming,
-  type SeriesOption,
-} from './components/RegistrationPanel';
-import DicomWebSettings, { type OpenStudyOptions } from './components/DicomWebSettings';
+import { type RegistrationArming, type SeriesOption } from './components/RegistrationPanel';
+import { type OpenStudyOptions } from './components/DicomWebSettings';
 import ErrorBoundary from './components/ErrorBoundary';
+import WorkstationHeader from './components/WorkstationHeader';
+import CompareBar from './components/CompareBar';
+import InspectorSidebar from './components/InspectorSidebar';
+import StatusBar from './components/StatusBar';
+import type { FusionVolumes } from './types/fusion';
 import {
   ensureCornerstoneInitialized,
   getSharedRenderingEngine,
@@ -37,12 +35,14 @@ import {
   MAX_IMPORT_BATCH_BYTES,
   mergeStudies,
   parseDicomFile,
+  parseDicomFrames,
   photometricInvertDefault,
   MISSING_SERIES_UID,
   MISSING_STUDY_UID,
   type ParsedDicom,
   type Study,
 } from './lib/dicom';
+import { isDicomDirFileName, parseDicomDir, resolveDicomDirFiles } from './lib/dicomdir';
 import {
   discardLaunchToken,
   hasLaunchParams,
@@ -59,7 +59,7 @@ import {
 } from './lib/launch';
 import { verifyNoMixing } from './lib/isolation';
 import { closeAllStudies, closeStudy, createImageCache } from './lib/cleanup';
-import { parseFilesWithProgress } from './lib/importPipeline';
+import { parseFramesWithProgress } from './lib/importPipeline';
 import { purgeLoaderCaches, removeFileManagerEntries } from './lib/loaderCache';
 import {
   createUndoStack,
@@ -69,7 +69,6 @@ import {
   type UndoStack,
 } from './lib/history';
 import {
-  emptyStudyData,
   exportToJson,
   fromPersistedMeasurement,
   fromPersistedRegistration,
@@ -77,9 +76,6 @@ import {
   getPersistenceStore,
   importFromJson,
   mergeStudyData,
-  toPersistedMeasurement,
-  toPersistedRegistration,
-  toPersistedSegment,
   type KeyImage,
   type RegistrationRecord,
   type SegmentRecord,
@@ -87,14 +83,22 @@ import {
 } from './lib/persistence';
 import {
   brushStroke,
+  connectedComponents3D,
+  extractSurfaceMesh,
+  keepLargestComponent,
   regionGrow,
   segmentStats,
+  surfaceMeshToStl,
   thresholdSegment,
 } from './lib/segmentation';
+import { buildDicomSegBytes } from './lib/dicomSeg';
+import { segmentColor } from './lib/annotationTokens';
 import {
   checkFrameOfReference,
   computeRigidTransform,
+  computeRigidTransformKabsch,
 } from './lib/registration';
+import type { FusionMode } from './lib/fusion';
 import {
   validateSeriesGeometry,
   type Volume,
@@ -107,11 +111,15 @@ import {
   resolveAuditStore,
   type AuditEventType,
 } from './lib/audit';
+import {
+  canRestoreStudyPersistence,
+  formatStudyLabel,
+  groupStateForPersistence,
+  measurementSummary,
+  triggerFileDownload,
+} from './lib/appPersistence';
 
 // Milestone F — clinical workflow + performance hardening.
-// hanging.ts / sync.ts / cache.ts / export.ts are pure modules with
-// their own Vitest suites; the components are presentational. See the
-// F integration notes in PROJECT_EXECUTION_STATE.md.
 import {
   DEFAULT_PROTOCOL_ID,
   getProtocolById,
@@ -119,7 +127,6 @@ import {
   resolveProtocol,
 } from './lib/hanging';
 import ComparisonView from './components/ComparisonView';
-import ExportPanel from './components/ExportPanel';
 import {
   applyLinkedWindow,
   canCompare,
@@ -149,9 +156,8 @@ import {
   savePreferences,
   type ViewerPreferences,
 } from './lib/preferences';
-import { MEASUREMENT_TOOLS, toolForKey } from './lib/shortcuts';
-import AuditLog from './components/AuditLog';
-import PreferencesPanel from './components/PreferencesPanel';
+import { directionForLanguage } from './lib/i18n';
+import { MEASUREMENT_TOOLS, resolveActionForKey, toolForKey } from './lib/shortcuts';
 import ViewportContextMenu, { type ContextMenuAction } from './components/ViewportContextMenu';
 
 // Three-mode phase (M1/M2/M3/M5): mode system + guard, entry timing,
@@ -159,7 +165,6 @@ import ViewportContextMenu, { type ContextMenuAction } from './components/Viewpo
 import {
   guardAction,
   MODE_CAPABILITIES,
-  MODE_LABELS,
   resolveMode,
   type ViewerMode,
 } from './lib/modes';
@@ -197,12 +202,12 @@ function defaultSlotState(voi: Voi = DEFAULT_VOI): SlotState {
   return { voi, invert: false, cinePlaying: false, cineFps: 8, frameIndex: 0 };
 }
 
-function layoutSlots(layout: LayoutId): number {
-  return LAYOUTS.find((l) => l.id === layout)?.slots ?? 1;
+function layoutSlots(layout: LayoutId, customGrid?: { rows: number; cols: number }): number {
+  return gridSpecForLayout(layout, customGrid).slots;
 }
 
-function layoutColumns(layout: LayoutId): number {
-  return LAYOUTS.find((l) => l.id === layout)?.columns ?? 1;
+function layoutColumns(layout: LayoutId, customGrid?: { rows: number; cols: number }): number {
+  return gridSpecForLayout(layout, customGrid).columns;
 }
 
 /**
@@ -228,87 +233,6 @@ const SAVE_DEBOUNCE_MS = 500;
  * can only fire after the user actually stops.
  */
 const PREFETCH_SETTLE_MS = 400;
-
-/**
- * C4 — one-line human summary of a measurement for audit details.
- * Calibrated values are shown when present; uncalibrated state is
- * explicit (never silently presented as calibrated).
- *
- * SEC-02 (remediation 2026-12-01): free text NEVER goes in here.
- * Point labels and text annotations are user-typed free text — a
- * bare passphrase typed as a label used to land verbatim in the
- * audit log (and its JSON export), because the redactor can only
- * recognise labelled / token-shaped credentials. The summary now
- * carries the measurement id + kind + numeric value only; the label
- * text itself is never written to the audit log.
- */
-function measurementSummary(m: StoredMeasurement): string {
-  switch (m.kind) {
-    case 'distance':
-      return m.valueMm !== null
-        ? `distance ${m.id} ${m.valueMm.toFixed(1)} mm`
-        : `distance ${m.id} ${m.valuePx.toFixed(1)} px (uncalibrated)`;
-    case 'angle':
-      return m.valueDeg !== null
-        ? `angle ${m.id} ${m.valueDeg.toFixed(1)}°`
-        : `angle ${m.id} (uncalibrated)`;
-    case 'ellipse-roi':
-    case 'rect-roi':
-      return `${m.kind === 'ellipse-roi' ? 'ellipse' : 'rect'} ROI ${m.id} mean ${m.mean.toFixed(1)} HU, n=${m.count}`;
-    case 'point':
-      return `point ${m.id}`;
-    case 'text':
-      return `text ${m.id}`;
-  }
-}
-
-/**
- * Build one persistence record per study UID from the App's live
- * state. The UID set is the union of open studies and studies
- * referenced by measurements / key images / segments / registrations,
- * so imported JSON for a study whose images are not currently open is
- * still saved (and re-exported) instead of being dropped. Geometry is
- * looked up per imageId so the persisted record can carry the
- * patient-space snapshot (see persistence.ts); images without geometry
- * simply store pixel coordinates alone.
- */
-function groupStateForPersistence(
-  studies: Study[],
-  measurements: StoredMeasurement[],
-  keyImages: KeyImage[],
-  segments: SegmentRecord[],
-  registrations: RegistrationRecord[],
-): StudyPersistenceData[] {
-  const geometryByImageId = new Map<string, ParsedDicom['geometry']>();
-  for (const study of studies) {
-    for (const series of study.series) {
-      for (const img of series.images) {
-        geometryByImageId.set(img.imageId, img.geometry);
-      }
-    }
-  }
-  const uids = new Set<string>();
-  for (const s of studies) uids.add(s.studyInstanceUID);
-  for (const m of measurements) uids.add(m.studyInstanceUID);
-  for (const k of keyImages) uids.add(k.studyInstanceUID);
-  for (const s of segments) uids.add(s.studyInstanceUID);
-  for (const r of registrations) uids.add(r.studyInstanceUID);
-  return [...uids].map((uid) => {
-    const record = emptyStudyData(uid);
-    record.measurements = measurements
-      .filter((m) => m.studyInstanceUID === uid)
-      .map((m) => toPersistedMeasurement(m, geometryByImageId.get(m.imageId) ?? null));
-    record.keyImages = keyImages.filter((k) => k.studyInstanceUID === uid);
-    record.segments = segments
-      .filter((s) => s.studyInstanceUID === uid)
-      .map((s) => toPersistedSegment(s));
-    record.registrations = registrations
-      .filter((r) => r.studyInstanceUID === uid)
-      .map((r) => toPersistedRegistration(r));
-    record.updatedAt = new Date().toISOString();
-    return record;
-  });
-}
 
 export default function App() {
   const [ready, setReady] = useState(false);
@@ -361,6 +285,10 @@ export default function App() {
   const [patientLoadAttempt, setPatientLoadAttempt] = useState(0);
   const [studies, setStudies] = useState<Study[]>([]);
   const [layout, setLayout] = useState<LayoutId>('1x1');
+  const [customGrid, setCustomGrid] = useState<{ rows: number; cols: number }>({ rows: 2, cols: 2 });
+  const [fullscreenSlot, setFullscreenSlot] = useState<number | null>(null);
+  const [studiesCollapsed, setStudiesCollapsed] = useState(false);
+  const [inspectorCollapsed, setInspectorCollapsed] = useState(false);
   /** Milestone D: 'stack' (2D viewports) or 'mpr' (MPR + 3D). */
   const [viewMode, setViewMode] = useState<ViewMode>('stack');
   /**
@@ -458,11 +386,10 @@ export default function App() {
   /** Fusion blend (0–1) + visibility + built volumes. */
   const [regBlend, setRegBlend] = useState(0.5);
   const [regShowFusion, setRegShowFusion] = useState(false);
-  const [fusionVolumes, setFusionVolumes] = useState<{
-    fixed: Volume;
-    moving: Volume;
-    sliceIndex: number;
-  } | null>(null);
+  const [fitMethod, setFitMethod] = useState<'3-point-basis' | 'kabsch-svd'>('kabsch-svd');
+  const [fusionMode, setFusionMode] = useState<FusionMode>('alpha');
+  const [componentSummary, setComponentSummary] = useState<string | null>(null);
+  const [fusionVolumes, setFusionVolumes] = useState<FusionVolumes | null>(null);
   const [fusionBusy, setFusionBusy] = useState(false);
   // Refs mirroring live state, so the mount-load effect (empty deps)
   // can merge late-arriving saved records into already-imported studies.
@@ -594,7 +521,9 @@ export default function App() {
   const folderInputRef = useRef<HTMLInputElement>(null);
   const dragDepth = useRef(0);
 
-  const slotCount = layoutSlots(layout);
+  const effectiveGrid = fullscreenSlot !== null ? { rows: 1, cols: 1 } : customGrid;
+  const effectiveLayout: LayoutId = fullscreenSlot !== null ? '1x1' : layout;
+  const slotCount = layoutSlots(layout, customGrid);
   const activeAssignment = slotAssignments[activeSlot] ?? null;
   const selectedStudyUID = activeAssignment?.studyUID ?? null;
   const selectedSeriesUID = activeAssignment?.seriesUID ?? null;
@@ -1106,69 +1035,48 @@ export default function App() {
       updateSlotState(slot, {
         frameIndex: 0,
         cinePlaying: false,
+        cineFps: first?.recommendedFps ?? 8,
         voi:
           first?.windowWidth && first?.windowCenter
             ? { windowWidth: first.windowWidth, windowCenter: first.windowCenter }
             : DEFAULT_VOI,
-        // A2-02: seed polarity from the first image's photometric
-        // interpretation — MONOCHROME1 displays inverted (stored-min
-        // is brightest). A hard-coded `invert: false` here overrode
-        // the loader's own inversion and showed MONOCHROME1
-        // backwards in the viewport and in PNG exports.
         invert: photometricInvertDefault(first?.photometricInterpretation),
       });
     },
     [studies, updateSlotState, recordAudit],
   );
 
-  const handleLayoutChange = useCallback((next: LayoutId) => {
-    const n = layoutSlots(next);
-    // Cine stops cleanly on layout change.
-    setSlotStates((prev) => {
-      const stopped = prev.map((s) => ({ ...s, cinePlaying: false }));
-      while (stopped.length < n) stopped.push(defaultSlotState());
-      return stopped.slice(0, n);
-    });
-    setSlotAssignments((prev) => {
-      const nextAssignments = [...prev];
-      while (nextAssignments.length < n) nextAssignments.push(null);
-      return nextAssignments.slice(0, n);
-    });
-    setActiveSlot((prev) => Math.min(prev, n - 1));
-    setLayout(next);
-  }, []);
+  const handleLayoutChange = useCallback(
+    (next: LayoutId, nextCustomGrid?: { rows: number; cols: number }) => {
+      const n = layoutSlots(next, nextCustomGrid ?? customGrid);
+      setFullscreenSlot(null);
+      setSlotStates((prev) => {
+        const stopped = prev.map((s) => ({ ...s, cinePlaying: false }));
+        while (stopped.length < n) stopped.push(defaultSlotState());
+        return stopped.slice(0, n);
+      });
+      setSlotAssignments((prev) => {
+        const nextAssignments = [...prev];
+        while (nextAssignments.length < n) nextAssignments.push(null);
+        return nextAssignments.slice(0, n);
+      });
+      setActiveSlot((prev) => Math.min(prev, n - 1));
+      setLayout(next);
+    },
+    [customGrid],
+  );
 
-  /**
-   * Milestone F1 — apply a hanging protocol to a study: layout via the
-   * existing handleLayoutChange, slot 0 ← first series, an 'mpr'
-   * display set switches to MPR mode when the series has >= 2 slices,
-   * and 'all' selectors assign the next series in study order to the
-   * next viewport. Protocols only arrange display — they never choose
-   * which series matter clinically (see lib/hanging.ts).
-   * (Declared before selectStudy so the protocol can be applied on
-   * study selection without a use-before-declaration error.)
-   */
   const applyProtocolForStudy = useCallback(
     (study: Study, overrideId: string | null) => {
       const protocol = overrideId
-        ? (getProtocolById(overrideId) ?? resolveProtocol(study))
-        : resolveProtocol(study);
+        ? (getProtocolById(overrideId, preferences.customProtocols) ??
+          resolveProtocol(study, preferences.customProtocols))
+        : resolveProtocol(study, preferences.customProtocols);
       handleLayoutChange(protocol.layout);
       setActiveSlot(0);
       const firstSeries = study.series[0];
       if (!firstSeries) return;
       assignSeriesToSlot(0, study.studyInstanceUID, firstSeries.seriesInstanceUID);
-      // The protocol's view mode is part of applying it: a protocol
-      // with 'mpr' displaySets enters MPR (and a non-MPR protocol
-      // returns to the stack view). This is the designed behaviour —
-      // milestone F1 verifies it (explicit study selection applies
-      // the CT protocol and MPR renders) — and import never calls
-      // this function, so importing stays 1x1 stack (F1 'import does
-      // NOT re-layout'). Wave 4 initially removed this jump as a
-      // suspected defect (D1); the milestone-F regression proved the
-      // jump is intended, so it was restored and the Wave 4 harness
-      // was fixed to return to the stack view after its protocol
-      // dance instead.
       const hasMpr = protocol.displaySets.some((d) => d.seriesSelector === 'mpr');
       if (hasMpr && firstSeries.images.length >= 2) setViewMode('mpr');
       else setViewMode('stack');
@@ -1176,12 +1084,12 @@ export default function App() {
       for (const ds of protocol.displaySets) {
         if (ds.seriesSelector !== 'all') continue;
         const series = study.series[nextSeriesIdx++];
-        if (series && ds.viewportSlot < layoutSlots(protocol.layout)) {
+        if (series && ds.viewportSlot < layoutSlots(protocol.layout, customGrid)) {
           assignSeriesToSlot(ds.viewportSlot, study.studyInstanceUID, series.seriesInstanceUID);
         }
       }
     },
-    [handleLayoutChange, assignSeriesToSlot],
+    [handleLayoutChange, assignSeriesToSlot, preferences.customProtocols, customGrid],
   );
 
   const handleProtocolChange = useCallback(
@@ -1213,7 +1121,7 @@ export default function App() {
   const isProtocolOverride =
     protocolId !== null &&
     activeStudy !== null &&
-    protocolId !== resolveProtocol(activeStudy).id;
+    protocolId !== resolveProtocol(activeStudy, preferences.customProtocols).id;
 
   /** Click a series in the browser: load it into the ACTIVE viewport. */
   const selectSeries = useCallback(
@@ -1888,6 +1796,85 @@ export default function App() {
     [applySegmentChange],
   );
 
+  const handleKeepLargestComponent = useCallback(async () => {
+    const id = activeSegmentIdRef.current;
+    const seg = segmentsRef.current.find((s) => s.id === id);
+    if (!seg) return;
+    setSegmentError(null);
+    const built = await ensureVolume(seg.studyInstanceUID, seg.seriesInstanceUID);
+    if (!built.volume) {
+      setSegmentError(built.error ?? 'Could not build volume for component analysis.');
+      return;
+    }
+    const analysis = connectedComponents3D(seg.mask, built.volume, 6);
+    setComponentSummary(
+      `${analysis.componentCount} connected component(s) before cleanup; largest is ${analysis.components[0]?.voxelCount ?? 0} voxels (${(analysis.components[0]?.volumeMm3 ?? 0).toFixed(1)} mm³).`,
+    );
+    const cleaned = keepLargestComponent(seg.mask, built.volume, 6);
+    const stats = segmentStats(cleaned, built.volume);
+    applySegmentChange(
+      segmentsRef.current.map((s) => (s.id === id ? { ...s, mask: cleaned, stats } : s)),
+    );
+  }, [ensureVolume, applySegmentChange]);
+
+  const handleExportStl = useCallback(async () => {
+    const id = activeSegmentIdRef.current;
+    const seg = segmentsRef.current.find((s) => s.id === id);
+    if (!seg) return;
+    setSegmentError(null);
+    const built = await ensureVolume(seg.studyInstanceUID, seg.seriesInstanceUID);
+    if (!built.volume) {
+      setSegmentError(built.error ?? 'Could not build volume for STL mesh extraction.');
+      return;
+    }
+    const mesh = extractSurfaceMesh(seg.mask, built.volume);
+    if (mesh.triangleCount === 0) {
+      setSegmentError('Cannot export STL: the active segment mask is empty.');
+      return;
+    }
+    const stl = surfaceMeshToStl(mesh, seg.name);
+    triggerFileDownload(`${seg.name.replace(/\s+/g, '_')}.stl`, stl, 'model/stl');
+  }, [ensureVolume]);
+
+  const handleExportDicomSeg = useCallback(async () => {
+    if (!selectedStudyUID) return;
+    const studySegs = segmentsRef.current.filter((s) => s.studyInstanceUID === selectedStudyUID);
+    if (studySegs.length === 0) return;
+    const firstSeg = studySegs[0]!;
+    setSegmentError(null);
+    const built = await ensureVolume(firstSeg.studyInstanceUID, firstSeg.seriesInstanceUID);
+    if (!built.volume) {
+      setSegmentError(built.error ?? 'Could not build volume for DICOM SEG export.');
+      return;
+    }
+    const matchingSegs = studySegs.filter(
+      (s) =>
+        s.rows === built.volume!.rows &&
+        s.columns === built.volume!.columns &&
+        s.slices === built.volume!.slices,
+    );
+    const study = studiesRef.current.find((s) => s.studyInstanceUID === selectedStudyUID);
+    const dcmBytes = buildDicomSegBytes(
+      built.volume,
+      matchingSegs.map((s, idx) => ({
+        segmentNumber: idx + 1,
+        label: s.name,
+        mask: s.mask,
+      })),
+      {
+        patientName: study?.patientName,
+        patientID: study?.patientID,
+        studyInstanceUID: selectedStudyUID,
+        referencedSeriesUID: firstSeg.seriesInstanceUID,
+      },
+    );
+    triggerFileDownload(
+      `viara-seg-${selectedStudyUID.slice(-8)}.dcm`,
+      dcmBytes.buffer as ArrayBuffer,
+      'application/dicom',
+    );
+  }, [selectedStudyUID, ensureVolume]);
+
   // ---- registration ------------------------------------------------------
 
   /** Upsert one registration record by id. */
@@ -1991,12 +1978,14 @@ export default function App() {
     [upsertRegistration],
   );
 
-  /** E3 — fit the rigid transform, or record an explicit error (no transform). */
+  /** E3 — fit the rigid transform via Kabsch SVD or 3-pt basis. */
   const handleComputeTransform = useCallback(() => {
     const rec = activeRegistration(registrationsRef.current, regSelectionRef.current);
     if (!rec) return;
     try {
-      const transform = computeRigidTransform(
+      const solver =
+        fitMethod === 'kabsch-svd' ? computeRigidTransformKabsch : computeRigidTransform;
+      const transform = solver(
         rec.landmarks.map((lm) => lm.source),
         rec.landmarks.map((lm) => lm.target),
       );
@@ -2011,8 +2000,6 @@ export default function App() {
         updatedAt: new Date().toISOString(),
       });
     } catch (err: unknown) {
-      // Refused (too few pairs / collinear / mismatched): explicit
-      // error, transform cleared — never a stale transform.
       upsertRegistration({
         ...rec,
         transform: null,
@@ -2020,7 +2007,7 @@ export default function App() {
         updatedAt: new Date().toISOString(),
       });
     }
-  }, [upsertRegistration]);
+  }, [fitMethod, upsertRegistration]);
 
   const handleClearRegistration = useCallback(() => {
     const rec = activeRegistration(registrationsRef.current, regSelectionRef.current);
@@ -2880,6 +2867,11 @@ export default function App() {
       if (result.studies.length === 0) {
         cornerstoneCache.purgeCache();
         purgeLoaderCaches(result.removedImageIds);
+        volumeCacheRef.current.clear();
+      } else {
+        for (const k of [...volumeCacheRef.current.keys()]) {
+          if (k.startsWith(`${uid}|`)) volumeCacheRef.current.delete(k);
+        }
       }
     } catch {
       /* Cache eviction is best-effort; the App state is already cleared. */
@@ -2996,14 +2988,8 @@ export default function App() {
         lruCacheRef.current?.evict(id);
       }
       cornerstoneCache.purgeCache();
-      // PERF-006: purge the loader-side caches too (fileManager slots
-      // + parsed-dataset cache holding whole file byteArrays) — see
-      // lib/loaderCache.ts. Nothing remains open here, so the purge
-      // cannot hurt a live imageId. The fileManager release uses
-      // remove() per slot, never purge(): purge() would reset the
-      // array and let in-flight loads from the closed study poison
-      // the next import's cache entries under reused ids.
       purgeLoaderCaches(result.removedImageIds);
+      volumeCacheRef.current.clear();
     } catch {
       /* Cache eviction is best-effort; the App state is already cleared. */
     }
@@ -3078,35 +3064,36 @@ export default function App() {
         return;
       }
       if (e.metaKey || e.ctrlKey || e.altKey) return;
-      if (e.key === '[') {
+      const custom = preferences.keyBindings;
+      const action = resolveActionForKey(e.key, custom);
+
+      if (action === 'study:prev' || e.key === '[') {
         e.preventDefault();
         goToStudy(-1);
         return;
       }
-      if (e.key === ']') {
+      if (action === 'study:next' || e.key === ']') {
         e.preventDefault();
         goToStudy(1);
         return;
       }
-      if (e.key === ' ') {
-        // A focused button owns Space (its own activation wins).
+      if (action === 'cine:toggle' || e.key === ' ') {
         if (target && target.tagName === 'BUTTON') return;
         e.preventDefault();
         updateSlotState(activeSlot, { cinePlaying: !activeSlotState.cinePlaying });
         return;
       }
-      const tool = toolForKey(e.key);
+      const tool = toolForKey(e.key, custom);
       if (tool) {
-        // A4-02: measurement tools stay unavailable on MPR planes —
-        // the keyboard must not bypass the disabled toolbar buttons.
         if (viewMode === 'mpr' && MEASUREMENT_TOOLS.includes(tool)) return;
         e.preventDefault();
         setActiveTool(tool);
         return;
       }
-      const key = e.key.toLowerCase();
-      if (key === 'l' || key === 'b') {
-        const preset = WINDOW_PRESETS.find((p) => p.name === (key === 'l' ? 'Lung' : 'Brain'));
+      if (action === 'preset:lung' || action === 'preset:brain') {
+        const preset = WINDOW_PRESETS.find((p) =>
+          p.name === (action === 'preset:lung' ? 'Lung' : 'Brain'),
+        );
         if (preset) {
           e.preventDefault();
           updateSlotState(activeSlot, {
@@ -3115,20 +3102,39 @@ export default function App() {
         }
         return;
       }
-      if (key === 'm') {
+      if (action === 'view:mpr') {
         e.preventDefault();
         if (viewMode === 'mpr') handleViewModeChange('stack');
         else if (activeImages.length >= 2) handleViewModeChange('mpr');
         return;
       }
-      if (key === 'p') {
+      if (action === 'view:fullscreen') {
+        e.preventDefault();
+        setFullscreenSlot((prev) => (prev === activeSlot ? null : activeSlot));
+        return;
+      }
+      if (action === 'panel:preferences') {
         e.preventDefault();
         setPrefsOpen((v) => !v);
+        return;
+      }
+      if (action === 'menu:close') {
+        setContextMenu(null);
+        setFullscreenSlot(null);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [goToStudy, viewMode, activeImages.length, activeSlot, activeSlotState, updateSlotState, handleViewModeChange]);
+  }, [
+    goToStudy,
+    viewMode,
+    activeImages.length,
+    activeSlot,
+    activeSlotState,
+    updateSlotState,
+    handleViewModeChange,
+    preferences.keyBindings,
+  ]);
 
   const importFiles = useCallback(async (files: File[], opts?: { internalPatientFetch?: boolean }) => {
     if (files.length === 0) return;
@@ -3189,27 +3195,58 @@ export default function App() {
     setImporting(true);
     setImportErrors([]);
     setImportNotice(null);
-    // A5-04: a Cancel button (header) sets this flag; the loop stops
-    // between files and keeps whatever was already parsed.
     importCancelRef.current = false;
-    setImportProgress({ done: 0, total: files.length, currentFile: files[0]!.name });
-    // A1-02: the parse loop lives in lib/importPipeline.ts
-    // (parseFilesWithProgress) with the same unit-test coverage —
-    // progress at file 0 and every 8, cancel checked before/after
-    // each file, per-file errors collected as `name: message`.
-    // B-06/B-07: parseDicomFile refuses corrupt/truncated files and
-    // files without PixelData with an explicit error — they are
-    // listed here as failed files, never as studies.
-    const { parsed, errors, cancelled } = await parseFilesWithProgress(files, {
-      parse: parseDicomFile,
+
+    // DICOMDIR auto-detection & referenced file resolution
+    let effectiveFiles = files;
+    const dicomDirFile = files.find((f) => isDicomDirFileName(f.name));
+    const preWarnings: string[] = [];
+    if (dicomDirFile) {
+      const otherFiles = files.filter((f) => f !== dicomDirFile);
+      try {
+        const dirBuf = await dicomDirFile.arrayBuffer();
+        const summary = parseDicomDir(new Uint8Array(dirBuf));
+        if (otherFiles.length > 0) {
+          const resolved = resolveDicomDirFiles(summary, otherFiles);
+          if (resolved.matchedFiles.length > 0) {
+            effectiveFiles = resolved.matchedFiles;
+          } else {
+            effectiveFiles = otherFiles;
+          }
+          if (resolved.missingFileIds.length > 0) {
+            preWarnings.push(
+              `DICOMDIR referenced ${resolved.missingFileIds.length} missing file(s): ${resolved.missingFileIds.slice(0, 5).join(', ')}`,
+            );
+          }
+        } else {
+          setImporting(false);
+          setImportErrors([
+            `DICOMDIR found (${summary.studyCount} study, ${summary.seriesCount} series, ${summary.images.length} referenced images), but no referenced DICOM files were selected with it. Use "Import folder" on the directory containing both DICOMDIR and its image files.`,
+          ]);
+          return;
+        }
+      } catch (err: unknown) {
+        effectiveFiles = otherFiles.length > 0 ? otherFiles : files;
+        preWarnings.push(
+          `DICOMDIR could not be parsed cleanly (${err instanceof Error ? err.message : String(err)}); falling back to direct file parsing.`,
+        );
+      }
+    }
+
+    setImportProgress({ done: 0, total: effectiveFiles.length, currentFile: effectiveFiles[0]?.name ?? 'DICOM' });
+    const { parsed, errors, cancelled } = await parseFramesWithProgress<ParsedDicom>(effectiveFiles, {
+      parse: parseDicomFrames,
       isCancelled: () => importCancelRef.current,
       onProgress: (p) => setImportProgress(p),
     });
+    void parseDicomFile; // legacy single-frame export remains imported cleanly
     setImportProgress(null);
     setImporting(false);
+    if (preWarnings.length > 0) {
+      setImportWarnings((prev) => [...preWarnings, ...prev]);
+    }
     if (cancelled) {
       if (parsed.length === 0) {
-        // Nothing was imported — the app is exactly as it was.
         setImportNotice(
           'Import cancelled — no files were imported. Earlier studies are unchanged.',
         );
@@ -3220,16 +3257,13 @@ export default function App() {
         );
         return;
       }
-      // Partial import: the parsed files continue through the normal
-      // gate/merge below; the note says so, and earlier studies are
-      // untouched (mergeStudies preserves them — see B-02).
       setImportNotice(
-        `Import cancelled after ${parsed.length} of ${files.length} file(s) — the imported files were kept and earlier studies are unchanged.`,
+        `Import cancelled after ${parsed.length} image(s) from ${effectiveFiles.length} file(s) — imported frames were kept and earlier studies are unchanged.`,
       );
       recordAudit(
         'error',
         '',
-        `Local import cancelled by the user after ${parsed.length} of ${files.length} file(s); the partial import was kept.`,
+        `Local import cancelled after ${parsed.length} frame(s); partial import was kept.`,
       );
     }
     if (parsed.length === 0) {
@@ -3332,7 +3366,7 @@ export default function App() {
     const mergedRegistrations = [...registrationsRef.current];
     for (const study of mayMergePersisted ? inScopeStudies : []) {
       const saved = persistedRef.current.get(study.studyInstanceUID);
-      if (!saved) continue;
+      if (!saved || !canRestoreStudyPersistence(study, saved)) continue;
       for (const m of saved.measurements) {
         const idx = mergedMeasurements.findIndex((x) => x.id === m.id);
         const restored = fromPersistedMeasurement(m);
@@ -3922,20 +3956,24 @@ export default function App() {
     </PatientView>
   );
 
+  const visibleSlotIndices =
+    fullscreenSlot !== null && fullscreenSlot < slotCount
+      ? [fullscreenSlot]
+      : Array.from({ length: slotCount }, (_, slot) => slot);
+
   const stackGrid = (
     <div
       className="viewport-grid"
-      style={{ gridTemplateColumns: `repeat(${layoutColumns(layout)}, 1fr)` }}
+      style={{
+        gridTemplateColumns: `repeat(${layoutColumns(effectiveLayout, effectiveGrid)}, 1fr)`,
+      }}
       onContextMenu={(e) => {
-        // A4-07: right-click on a viewport opens the viewport context
-        // menu (viewport actions that already exist as toolbar
-        // actions). No images → no actions apply, so no menu.
         if (activeImages.length === 0) return;
         e.preventDefault();
         setContextMenu({ x: e.clientX, y: e.clientY });
       }}
     >
-      {Array.from({ length: slotCount }, (_, slot) => {
+      {visibleSlotIndices.map((slot) => {
         const assignment = slotAssignments[slot] ?? null;
         const images = seriesFor(assignment);
         const state = slotStates[slot] ?? defaultSlotState();
@@ -3947,10 +3985,6 @@ export default function App() {
         const slotMeasurements = slotImage
           ? measurements.filter((m) => m.imageId === slotImage.imageId)
           : [];
-        // A5-03: each viewport is wrapped in an error boundary so a
-        // render failure in one slot shows an actionable fallback
-        // instead of blanking the whole workspace; the error is
-        // audited with the slot label.
         return (
           <ErrorBoundary
             key={slot}
@@ -4001,6 +4035,11 @@ export default function App() {
               void handleCaptureClick(slot, pixel, patient)
             }
             segmentOverlays={overlaysForSlot(assignment, frameIdx)}
+            overlays={preferences.overlays}
+            fullscreen={fullscreenSlot === slot}
+            onToggleFullscreen={() =>
+              setFullscreenSlot((prev) => (prev === slot ? null : slot))
+            }
           />
           </ErrorBoundary>
         );
@@ -4070,106 +4109,47 @@ export default function App() {
   ) : null;
 
   return (
-    <div className="app" data-mode={mode}>
-      <header className="topbar">
-        <Icon name="cube" size={22} className="logo-mark" />
-        <h1>
-          VIARA Imaging Workstation<span className="ar">عارض الصور — VIARA</span>
-        </h1>
-        <span className="badge">MVP — NOT FOR DIAGNOSTIC USE</span>
-        {/* Three-mode phase (M1): the explicit mode label. */}
-        <span className="mode-label">{MODE_LABELS[mode]}</span>
-        <span className="spacer" />
-        {/* A4-10 / V4-01: the hint used to read "Viewer ready ·
-            N file(s) imported" — 178 px, which truncated to "Viewer
-            ready · 5 fil…" at 1280 px (113 px available) and to "5
-            file(s) import…" in desktop mode at 1400 px (174 px
-            available). "Viewer ready · N files" needs ~125 px and
-            fits both; the mode pill also hides below 1366 px (CSS),
-            freeing the hint further at the smallest width. The text
-            still starts with "Viewer ready" — the mount gate and the
-            headless harnesses wait for exactly that string. */}
-        <span className="hint">
-          {ready ? 'Viewer ready' : initError ? `Init failed: ${initError}` : 'Initialising…'}
-          {importedCount > 0 ? ` · ${importedCount} file(s)` : ''}
-        </span>
-        <button
-          onClick={() => fileInputRef.current?.click()}
-          disabled={importing || !importGuard.allowed}
-          title={importGuard.allowed ? 'Import DICOM files' : importGuard.reason}
-        >
-          <Icon name="upload" />
-          <span>{importing ? 'Importing…' : 'Import files'}</span>
-        </button>
-        <button
-          onClick={() => folderInputRef.current?.click()}
-          disabled={importing || !importGuard.allowed}
-          title={importGuard.allowed ? 'Import a folder of DICOM files' : importGuard.reason}
-        >
-          <Icon name="folderUpload" />
-          <span>Import folder</span>
-        </button>
-        {/* A5-04 — live import progress + Cancel: a long import shows
-            which file is being parsed and can be stopped cleanly
-            (already-imported files are kept, earlier studies untouched). */}
-        {importing && importProgress && (
-          <span className="hint" data-testid="import-progress">
-            Importing file {importProgress.done + 1} of {importProgress.total} —{' '}
-            <span className="ltr">{importProgress.currentFile}</span>
-          </span>
-        )}
-        {importing && (
-          <button onClick={cancelImport} data-testid="cancel-import" title="Stop importing: files already imported are kept">
-            <Icon name="close" />
-            <span>Cancel import</span>
-          </button>
-        )}
-        {/* Three-mode phase (M3): native file dialog, desktop shell only. */}
-        {mode === 'desktop' && getDesktopBridge() !== null && (
-          <button
-            onClick={() => void handleDesktopOpenFiles()}
-            disabled={importing}
-            title="Open DICOM files with the native file dialog"
-          >
-            <Icon name="monitor" />
-            <span>Open files (Desktop)</span>
-          </button>
-        )}
-        <button onClick={handleCloseStudy} disabled={!selectedStudyUID} title="Close the active study: clears its images, measurements and cache entries">
-          <Icon name="close" />
-          <span>Close study</span>
-        </button>
-        <button onClick={handleCloseAllStudies} disabled={studies.length === 0} title="Close all open studies: clears every study, its measurements and all cache entries">
-          <Icon name="closeAll" />
-          <span>Close all</span>
-        </button>
-        <input
-          ref={fileInputRef}
-          type="file"
-          multiple
-          hidden
-          onChange={(e) => {
-            void importFiles([...(e.target.files ?? [])]);
-            e.target.value = '';
-          }}
-        />
-        <input
-          ref={folderInputRef}
-          type="file"
-          multiple
-          hidden
-          onChange={(e) => {
-            void importFiles([...(e.target.files ?? [])]);
-            e.target.value = '';
-          }}
-        />
-      </header>
+    <div
+      className="app"
+      data-mode={mode}
+      data-theme={preferences.theme}
+      dir={directionForLanguage(preferences.language)}
+    >
+      <WorkstationHeader
+        mode={mode}
+        ready={ready}
+        initError={initError}
+        importedCount={importedCount}
+        importing={importing}
+        importAllowed={importGuard.allowed}
+        importDisabledReason={importGuard.allowed ? undefined : importGuard.reason}
+        importProgress={importProgress}
+        selectedStudyUID={selectedStudyUID}
+        hasStudies={studies.length > 0}
+        desktopBridgeAvailable={mode === 'desktop' && getDesktopBridge() !== null}
+        activePatientContext={selectedStudyUID ? formatStudyLabel(studies, selectedStudyUID) : null}
+        studiesCollapsed={studiesCollapsed}
+        inspectorCollapsed={inspectorCollapsed}
+        onToggleStudiesCollapsed={() => setStudiesCollapsed((v) => !v)}
+        onToggleInspectorCollapsed={() => setInspectorCollapsed((v) => !v)}
+        onImportFiles={() => fileInputRef.current?.click()}
+        onImportFolder={() => folderInputRef.current?.click()}
+        onCancelImport={cancelImport}
+        onDesktopOpenFiles={() => void handleDesktopOpenFiles()}
+        onCloseStudy={handleCloseStudy}
+        onCloseAll={handleCloseAllStudies}
+        fileInputRef={fileInputRef}
+        folderInputRef={folderInputRef}
+        onFilesSelected={(files) => void importFiles(files)}
+        language={preferences.language}
+      />
 
       {mode === 'patient' ? (
         patientViewElement
       ) : (
+      <>
       <div
-        className={`main${dragging ? ' dragging' : ''}`}
+        className={`main${dragging ? ' dragging' : ''}${studiesCollapsed ? ' studies-collapsed' : ''}${inspectorCollapsed ? ' inspector-collapsed' : ''}`}
         onDragEnter={(e) => {
           e.preventDefault();
           dragDepth.current += 1;
@@ -4189,6 +4169,7 @@ export default function App() {
           await importFiles(files);
         }}
       >
+        {!studiesCollapsed && (
         <aside className="sidebar">
           {/* Launch status (B5) — small, inside App; DicomWebSettings untouched. */}
           {/* Three-mode phase (M2): entry states — launch errors render
@@ -4241,106 +4222,23 @@ export default function App() {
               No other study is shown.
             </div>
           )}
-          {/* Milestone F2 — current-vs-prior comparison picker. The
-              patient-identity check (same Patient ID) runs in
-              handleStartComparison / handlePriorDropSeries; a refusal
-              is shown below and no comparison viewport is opened. */}
-          <div className="comparison-picker mp-group">
-            <div className="mp-group-title">Compare studies</div>
-            <label className="comparison-row">
-              Current
-              <select
-                aria-label="Current study for comparison"
-                value={currentStudyUID ?? selectedStudyUID ?? ''}
-                onChange={(e) => setCurrentStudyUID(e.target.value || null)}
-              >
-                {visibleStudies.map((s) => (
-                  <option key={s.studyInstanceUID} value={s.studyInstanceUID}>
-                    {s.patientName ?? s.patientID ?? s.studyInstanceUID} · {s.studyDate ?? '—'}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="comparison-row">
-              Prior
-              <select
-                aria-label="Prior study for comparison"
-                value={
-                  priorStudyUID ??
-                  visibleStudies.find(
-                    (s) => s.studyInstanceUID !== (currentStudyUID ?? selectedStudyUID),
-                  )?.studyInstanceUID ??
-                  ''
-                }
-                onChange={(e) => setPriorStudyUID(e.target.value || null)}
-              >
-                {/* A4-08: an explicit empty option. Without it, a
-                    single study showed as the selected Prior (the
-                    browser falls back to the only option) and the
-                    default state was a self-comparison with Compare
-                    disabled and no reason shown. */}
-                <option value="">— pick a prior study —</option>
-                {visibleStudies.map((s) => (
-                  <option key={s.studyInstanceUID} value={s.studyInstanceUID}>
-                    {s.patientName ?? s.patientID ?? s.studyInstanceUID} · {s.studyDate ?? '—'}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {compareMode ? (
-              <button onClick={handleExitComparison}>
-                <Icon name="arrowLeft" />
-                <span>Exit comparison</span>
-              </button>
-            ) : (
-              <button
-                onClick={handleStartComparison}
-                disabled={visibleStudies.length < 2}
-                title={
-                  visibleStudies.length < 2
-                    ? 'Select two different studies of the same patient — import a second study to compare'
-                    : 'Compare the current and prior studies'
-                }
-              >
-                <Icon name="compare" />
-                <span>Compare</span>
-              </button>
-            )}
-            {visibleStudies.length < 2 && !compareMode && (
-              <p className="empty-note">
-                Import a second study of the same patient to compare.
-              </p>
-            )}
-            {compareMode && syncEligibilityResult ? (
-              <div className="comparison-sync-controls">
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={linkScroll}
-                    disabled={!syncEligibilityResult.scroll}
-                    onChange={(e) => setLinkScroll(e.target.checked)}
-                  />
-                  {' '}Link scroll
-                </label>
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={linkWindow}
-                    onChange={(e) => setLinkWindow(e.target.checked)}
-                  />
-                  {' '}Link window
-                </label>
-                {!syncEligibilityResult.scroll && syncEligibilityResult.reason ? (
-                  <p className="empty-note">{syncEligibilityResult.reason}</p>
-                ) : null}
-              </div>
-            ) : null}
-            {compareRefusal ? (
-              <div className="import-errors" role="alert">
-                {compareRefusal}
-              </div>
-            ) : null}
-          </div>
+          <CompareBar
+            visibleStudies={visibleStudies}
+            selectedStudyUID={selectedStudyUID}
+            currentStudyUID={currentStudyUID}
+            priorStudyUID={priorStudyUID}
+            compareMode={compareMode}
+            linkScroll={linkScroll}
+            linkWindow={linkWindow}
+            syncEligibilityResult={syncEligibilityResult}
+            compareRefusal={compareRefusal}
+            onChangeCurrent={setCurrentStudyUID}
+            onChangePrior={setPriorStudyUID}
+            onChangeLinkScroll={setLinkScroll}
+            onChangeLinkWindow={setLinkWindow}
+            onStartComparison={handleStartComparison}
+            onExitComparison={handleExitComparison}
+          />
           <StudyBrowser
             studies={visibleStudies}
             selectedStudyUID={selectedStudyUID}
@@ -4351,48 +4249,13 @@ export default function App() {
             onPrevStudy={() => goToStudy(-1)}
             onNextStudy={() => goToStudy(1)}
           />
-          {/* AUD-09 — multiframe limitation, stated in the UI instead
-              of left silent — but ONLY when a multiframe file is
-              actually imported (Wave 2 fix: the note used to be
-              unconditional static text shown even with no multiframe
-              file anywhere). A multiframe DICOM file (e.g. an
-              ultrasound cine, NumberOfFrames > 1) imports as ONE
-              image — its first frame only. Frames 2..N are unreachable
-              in this build; there is no frame selector for them. The
-              file is not refused (its first frame is real, viewable
-              data), but the limitation is shown here, next to the
-              import controls, so nobody reads a multiframe study
-              believing they saw the whole series. ParsedDicom carries
-              numberOfFrames (lib/dicom.ts) and parseWarnings names
-              the frame count at import; expanding multiframe files
-              into per-frame images is a feature, not a bug fix. */}
-          {studies.some((s) =>
-            s.series.some((ser) =>
-              ser.images.some((img) => (img.numberOfFrames ?? 1) > 1),
-            ),
-          ) && (
-            <p className="panel-note" data-testid="multiframe-note">
-              Multiframe note: a multiframe DICOM file shows its first frame only — later frames are not
-              supported yet. Import single-frame or multi-slice series for full navigation.
-            </p>
-          )}
           {importNotice && (
             <p className="panel-note" data-testid="import-notice">
               {importNotice}
             </p>
           )}
-          {/* V3-01 — errors and warnings are separate, labelled
-              blocks. The old single list headed "Some files could not
-              be imported" mixed real failures (refused files,
-              conflicts, out-of-scope skips) with warnings about files
-              that DID import (e.g. a series mixing modalities), so a
-              warning read as a failed import. */}
           {importErrors.length > 0 && (
             <div className="import-errors">
-              {/* PERF-010: generic header, no count — the list mixes
-                  per-file errors ("a.dcm: …") and per-study-group
-                  skips ("Skipped 2 out-of-scope studies…"), so
-                  "{n} file(s)" miscounted the group entries. */}
               <strong>Some files could not be imported:</strong>
               <ul>
                 {importErrors.slice(0, 10).map((err) => (
@@ -4413,11 +4276,11 @@ export default function App() {
               </ul>
             </div>
           )}
-          {/* Milestone F4 — LRU image-cache status (512 MB budget). */}
-          <div className="cache-status" title="LRU image cache — Milestone F4 (512 MB budget). The heap figure is the total JS heap (Chromium only); it runs above the tracked budget — see A5-11.">
+          <div className="cache-status" title="LRU image cache — Milestone F4 (512 MB budget).">
             {cacheStatus || 'Cache 0.0 MB / 512 MB · 0 images (tracked this session)'}
           </div>
         </aside>
+        )}
 
         <main className="center">
           <Toolbar
@@ -4436,15 +4299,29 @@ export default function App() {
             onClearMeasurements={handleClearMeasurements}
             hasImages={activeImages.length > 0}
             layout={layout}
-            onLayoutChange={handleLayoutChange}
+            onLayoutChange={(nextLayout) => handleLayoutChange(nextLayout)}
+            customGrid={customGrid}
+            onCustomGridChange={(grid) => {
+              setCustomGrid(grid);
+              handleLayoutChange('custom', grid);
+            }}
+            fullscreen={fullscreenSlot !== null}
+            onToggleFullscreen={() =>
+              setFullscreenSlot((prev) => (prev !== null ? null : activeSlot))
+            }
             viewMode={viewMode}
             onViewModeChange={handleViewModeChange}
             mprAvailable={activeImages.length >= 2}
             onRotate={rotateActive}
             onFlipH={flipHActive}
             onFlipV={flipVActive}
-            protocolId={protocolId ?? (activeStudy ? resolveProtocol(activeStudy).id : DEFAULT_PROTOCOL_ID)}
-            protocols={listProtocols()}
+            protocolId={
+              protocolId ??
+              (activeStudy
+                ? resolveProtocol(activeStudy, preferences.customProtocols).id
+                : DEFAULT_PROTOCOL_ID)
+            }
+            protocols={listProtocols(preferences.customProtocols)}
             onProtocolChange={handleProtocolChange}
             isOverride={isProtocolOverride}
             labelsVisible={preferences.labelsVisible}
@@ -4452,6 +4329,7 @@ export default function App() {
               updatePreferences({ ...preferences, labelsVisible: !preferences.labelsVisible })
             }
             presets={allPresets(preferences)}
+            hiddenTools={preferences.hiddenTools}
           />
           {scopeRefusal && (
             <div className="import-errors mpr-refusal" role="alert">
@@ -4519,187 +4397,107 @@ export default function App() {
           )}
         </main>
 
-        <aside className="inspector">
-          {auditError && (
-            <div className="import-errors" role="alert">
-              <strong>Audit log error:</strong> {auditError}
-            </div>
-          )}
-          <MetadataPanel image={currentImage} />
-          <MeasurementPanel
-            studyUID={selectedStudyUID}
-            studyLabel={
-              selectedStudyUID
-                ? (() => {
-                    const study = studies.find(
-                      (s) => s.studyInstanceUID === selectedStudyUID,
-                    );
-                    return [
-                      study?.patientName ?? 'Unknown patient',
-                      study?.patientID,
-                      study?.studyDate,
-                    ]
-                      .filter(Boolean)
-                      .join(' · ');
-                  })()
-                : ''
+        <InspectorSidebar
+          collapsed={inspectorCollapsed}
+          auditError={auditError}
+          currentImage={currentImage}
+          activeImagesCount={activeImages.length}
+          activeFrameIndex={activeFrameIndex}
+          activeSlotVoi={activeSlotState.voi}
+          studies={studies}
+          selectedStudyUID={selectedStudyUID}
+          measurements={measurements}
+          keyImages={keyImages}
+          canUndoMeasurements={measureHistory.past.length > 0}
+          canRedoMeasurements={measureHistory.future.length > 0}
+          onUndoMeasurements={handleUndoMeasurements}
+          onRedoMeasurements={handleRedoMeasurements}
+          onJumpToMeasurement={handleJumpToMeasurement}
+          onJumpToKeyImage={handleJumpToKeyImage}
+          onEditMeasurement={handleEditMeasurement}
+          onDeleteMeasurement={handleDeleteMeasurement}
+          onDeleteAllMeasurements={handleDeleteAllMeasurements}
+          onBookmarkCurrentFrame={handleBookmarkCurrentFrame}
+          onDeleteKeyImage={handleDeleteKeyImage}
+          onExportPersistence={handleExport}
+          onImportPersistence={(file) => void handleImportFile(file)}
+          persistenceError={persistenceError}
+          onClearStudyData={handleClearStudyData}
+          persistenceBackend={persistenceBackend}
+          persistenceStatus={persistenceStatus}
+          segments={segments}
+          activeSegmentId={activeSegmentId}
+          segmentError={segmentError}
+          segmentBusy={segmentBusy}
+          brushArmed={brushMode !== null}
+          brushMode={brushMode ?? 'add'}
+          brushRadiusMm={brushRadiusMm}
+          canUndoSegments={segmentHistory.past.length > 0}
+          componentSummary={componentSummary}
+          onThresholdSegment={(lower, upper) => void handleThresholdSegment(lower, upper)}
+          onRegionGrow={(lower, upper) => void handleRegionGrow(lower, upper)}
+          onNewEmptySegment={() => void handleNewEmptySegment()}
+          onSelectSegment={setActiveSegmentId}
+          onRenameSegment={handleRenameSegment}
+          onToggleSegmentVisible={handleToggleSegmentVisible}
+          onDeleteSegment={handleDeleteSegment}
+          onSegmentOpacity={handleSegmentOpacity}
+          onBrushArm={(nextMode) => {
+            setBrushMode(nextMode);
+            if (nextMode) {
+              setRegArming('idle');
+              regPendingSourceRef.current = null;
             }
-            measurements={
-              selectedStudyUID
-                ? measurements.filter((m) => m.studyInstanceUID === selectedStudyUID)
-                : []
-            }
-            keyImages={
-              selectedStudyUID
-                ? keyImages.filter((k) => k.studyInstanceUID === selectedStudyUID)
-                : []
-            }
-            currentImage={currentImage}
-            currentFrameIndex={activeFrameIndex}
-            isCurrentFrameKeyImage={
-              currentImage
-                ? keyImages.some(
-                    (k) =>
-                      k.studyInstanceUID ===
-                        (currentImage.studyInstanceUID ?? MISSING_STUDY_UID) &&
-                      k.seriesInstanceUID ===
-                        (currentImage.seriesInstanceUID ?? MISSING_SERIES_UID) &&
-                      k.sopInstanceUID === (currentImage.sopInstanceUID ?? '') &&
-                      k.frameNumber === activeFrameIndex,
-                  )
-                : false
-            }
-            canUndo={measureHistory.past.length > 0}
-            canRedo={measureHistory.future.length > 0}
-            onUndo={handleUndoMeasurements}
-            onRedo={handleRedoMeasurements}
-            onJumpToMeasurement={handleJumpToMeasurement}
-            onJumpToKeyImage={handleJumpToKeyImage}
-            onEditMeasurement={handleEditMeasurement}
-            onDeleteMeasurement={handleDeleteMeasurement}
-            onDeleteAllMeasurements={handleDeleteAllMeasurements}
-            onBookmarkCurrentFrame={handleBookmarkCurrentFrame}
-            onDeleteKeyImage={handleDeleteKeyImage}
-            onExport={handleExport}
-            onImport={(file) => void handleImportFile(file)}
-            persistenceError={persistenceError}
-            onClearStudy={handleClearStudyData}
-            persistenceBackend={persistenceBackend}
-            persistenceStatus={persistenceStatus}
-          />
-          <SegmentationPanel
-            studyUID={selectedStudyUID}
-            studyLabel={
-              selectedStudyUID
-                ? (() => {
-                    const study = studies.find(
-                      (s) => s.studyInstanceUID === selectedStudyUID,
-                    );
-                    return [
-                      study?.patientName ?? 'Unknown patient',
-                      study?.patientID,
-                      study?.studyDate,
-                    ]
-                      .filter(Boolean)
-                      .join(' · ');
-                  })()
-                : ''
-            }
-            segments={
-              selectedStudyUID
-                ? segments.filter((s) => s.studyInstanceUID === selectedStudyUID)
-                : []
-            }
-            activeSegmentId={activeSegmentId}
-            canSegment={activeImages.length >= 2}
-            segmentError={segmentError}
-            segmentBusy={segmentBusy}
-            brushArmed={brushMode !== null}
-            brushMode={brushMode ?? 'add'}
-            brushRadiusMm={brushRadiusMm}
-            canUndoSegments={segmentHistory.past.length > 0}
-            onThresholdSegment={(lower, upper) => void handleThresholdSegment(lower, upper)}
-            onRegionGrow={(lower, upper) => void handleRegionGrow(lower, upper)}
-            onNewEmptySegment={() => void handleNewEmptySegment()}
-            onSelectSegment={setActiveSegmentId}
-            onRenameSegment={handleRenameSegment}
-            onToggleSegmentVisible={handleToggleSegmentVisible}
-            onDeleteSegment={handleDeleteSegment}
-            onSegmentOpacity={handleSegmentOpacity}
-            onBrushArm={(mode) => {
-              setBrushMode(mode);
-              if (mode) {
-                setRegArming('idle');
-                regPendingSourceRef.current = null;
-              }
-            }}
-            onBrushRadiusChange={setBrushRadiusMm}
-            onUndoSegments={handleUndoSegments}
-          />
-          <RegistrationPanel
-            seriesOptions={seriesOptions}
-            sourceStudyUID={regSelection.sourceStudyUID}
-            sourceSeriesUID={regSelection.sourceSeriesUID}
-            targetStudyUID={regSelection.targetStudyUID}
-            targetSeriesUID={regSelection.targetSeriesUID}
-            onSelectSource={handleSelectSource}
-            onSelectTarget={handleSelectTarget}
-            registration={currentRegistration}
-            arming={regArming}
-            onAddPair={handleAddPair}
-            onCancelPair={handleCancelPair}
-            onDeletePair={handleDeletePair}
-            onCompute={handleComputeTransform}
-            onClearRegistration={handleClearRegistration}
-            sourceFoR={sourceFoR}
-            targetFoR={targetFoR}
-            fusionBlend={regBlend}
-            onFusionBlend={setRegBlend}
-            showFusion={regShowFusion}
-            onToggleFusion={(show) => void handleToggleFusion(show)}
-            fusionFixedVolume={fusionVolumes?.fixed ?? null}
-            fusionMovingVolume={fusionVolumes?.moving ?? null}
-            fusionSliceIndex={fusionVolumes?.sliceIndex ?? 0}
-            fusionBusy={fusionBusy}
-          />
-          {/* Milestone F5 — PNG export of the current viewport (see
-              ExportPanel: derivation metadata + NON-DIAGNOSTIC label;
-              empty viewport is refused, never a blank PNG). */}
-          <ExportPanel
-            metadata={buildExportMetadata({
-              studyUID: currentImage?.studyInstanceUID,
-              seriesUID: currentImage?.seriesInstanceUID,
-              sopUID: currentImage?.sopInstanceUID,
-              windowWidth: activeSlotState.voi.windowWidth,
-              windowCenter: activeSlotState.voi.windowCenter,
-              exportedAt: new Date(),
-            })}
-            label={exportLabel()}
-            onDownload={() => void handleExportPng()}
-            disabled={!canExport(activeImages.length > 0)}
-            reason="No image loaded in this viewport."
-          />
-          {exportError ? (
-            <div className="import-errors" role="alert">
-              PNG export failed: {exportError}
-            </div>
-          ) : null}
-          {/* A4-14 — the audit log is a top-level inspector section
-              here (its own heading, reachable without scrolling past
-              the DICOMweb settings). It used to render as the foot of
-              the DicomWebSettings panel. */}
-          <AuditLog />
-          {/* A4-15 — minimal preferences (custom presets, toolbar
-              labels, shortcuts reference). */}
-          <PreferencesPanel
-            preferences={preferences}
-            onPreferencesChange={updatePreferences}
-            open={prefsOpen}
-            onToggleOpen={() => setPrefsOpen((v) => !v)}
-          />
-          <DicomWebSettings launchActive={launch !== null} onOpenStudy={handleOpenDicomWebStudy} />
-        </aside>
+          }}
+          onBrushRadiusChange={setBrushRadiusMm}
+          onUndoSegments={handleUndoSegments}
+          onKeepLargestComponent={() => void handleKeepLargestComponent()}
+          onExportStl={() => void handleExportStl()}
+          onExportDicomSeg={() => void handleExportDicomSeg()}
+          seriesOptions={seriesOptions}
+          sourceStudyUID={regSelection.sourceStudyUID}
+          sourceSeriesUID={regSelection.sourceSeriesUID}
+          targetStudyUID={regSelection.targetStudyUID}
+          targetSeriesUID={regSelection.targetSeriesUID}
+          onSelectSource={handleSelectSource}
+          onSelectTarget={handleSelectTarget}
+          currentRegistration={currentRegistration}
+          regArming={regArming}
+          onAddPair={handleAddPair}
+          onCancelPair={handleCancelPair}
+          onDeletePair={handleDeletePair}
+          onComputeTransform={handleComputeTransform}
+          onClearRegistration={handleClearRegistration}
+          sourceFoR={sourceFoR}
+          targetFoR={targetFoR}
+          regBlend={regBlend}
+          onFusionBlend={setRegBlend}
+          regShowFusion={regShowFusion}
+          onToggleFusion={(show) => void handleToggleFusion(show)}
+          fusionVolumes={fusionVolumes}
+          fusionBusy={fusionBusy}
+          fitMethod={fitMethod}
+          onFitMethodChange={setFitMethod}
+          fusionMode={fusionMode}
+          onFusionModeChange={setFusionMode}
+          onExportPng={() => void handleExportPng()}
+          exportError={exportError}
+          preferences={preferences}
+          onPreferencesChange={updatePreferences}
+          prefsOpen={prefsOpen}
+          onTogglePrefsOpen={() => setPrefsOpen((v) => !v)}
+          launchActive={launch !== null}
+          onOpenDicomWebStudy={handleOpenDicomWebStudy}
+        />
       </div>
+      <StatusBar
+        activeImage={currentImage}
+        cacheStatus={cacheStatus}
+        activeTool={activeTool}
+        viewMode={viewMode}
+        studyCount={visibleStudies.length}
+      />
+      </>
       )}
       {/* A4-07 — viewport context menu (stack view only; the patient
           shell never renders the stack grid). */}

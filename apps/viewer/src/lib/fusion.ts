@@ -133,6 +133,87 @@ export function computeFusionPixels(
   return { rows, cols, slice, data };
 }
 
+export type FusionMode = 'alpha' | 'checkerboard' | 'difference' | 'hot';
+
+export function hotColormap(t: number): [number, number, number] {
+  const x = Math.max(0, Math.min(1, t));
+  const r = Math.min(255, Math.round(x * 3 * 255));
+  const g = Math.min(255, Math.max(0, Math.round((x - 1 / 3) * 3 * 255)));
+  const b = Math.min(255, Math.max(0, Math.round((x - 2 / 3) * 3 * 255)));
+  return [r, g, b];
+}
+
+export function computeFusionPixelsWithMode(
+  fixedVolume: Volume,
+  movingVolume: Volume,
+  transform: RigidTransform,
+  sliceIndex: number,
+  blend: number,
+  mode: FusionMode = 'alpha',
+  checkerSizePx = 16,
+): FusionPixels {
+  if (mode === 'alpha') {
+    return computeFusionPixels(fixedVolume, movingVolume, transform, sliceIndex, blend);
+  }
+  const rows = fixedVolume.rows;
+  const cols = fixedVolume.columns;
+  const slice = Math.min(Math.max(0, sliceIndex), fixedVolume.slices - 1);
+  const data = new Uint8ClampedArray(rows * cols * 4);
+  const r = transform.rotation;
+  const t = transform.translation;
+
+  for (let row = 0; row < rows; row++) {
+    for (let col = 0; col < cols; col++) {
+      const fixedValue = fixedVolume.sliceData[slice]!.pixelData[row * cols + col]!;
+      const grey = Math.round(fusionWindowValue(fixedValue) * 255);
+      const p = fusionVoxelToPatient(fixedVolume, slice, row, col);
+      const d: Vec3 = [p[0] - t[0], p[1] - t[1], p[2] - t[2]];
+      const pm: Vec3 = [
+        r[0]![0]! * d[0] + r[1]![0]! * d[1] + r[2]![0]! * d[2],
+        r[0]![1]! * d[0] + r[1]![1]! * d[1] + r[2]![1]! * d[2],
+        r[0]![2]! * d[0] + r[1]![2]! * d[1] + r[2]![2]! * d[2],
+      ];
+      const movingValue = fusionSampleVolume(movingVolume, pm);
+      const i = (row * cols + col) * 4;
+
+      if (mode === 'checkerboard') {
+        const tile = (Math.floor(row / checkerSizePx) + Math.floor(col / checkerSizePx)) % 2;
+        if (tile === 1 && movingValue !== null) {
+          const mg = Math.round(fusionWindowValue(movingValue) * 255);
+          data[i] = mg;
+          data[i + 1] = Math.round(mg * 0.92);
+          data[i + 2] = Math.min(255, Math.round(mg + 20));
+        } else {
+          data[i] = grey;
+          data[i + 1] = grey;
+          data[i + 2] = grey;
+        }
+      } else if (mode === 'difference') {
+        const mv = movingValue ?? fixedValue;
+        const diff = Math.min(255, Math.round((Math.abs(fixedValue - mv) / 400) * 255));
+        data[i] = diff;
+        data[i + 1] = Math.round(diff * 0.45);
+        data[i + 2] = Math.max(0, 200 - diff);
+      } else {
+        // 'hot' colormap overlay
+        if (movingValue === null || movingValue <= -500) {
+          data[i] = grey;
+          data[i + 1] = grey;
+          data[i + 2] = grey;
+        } else {
+          const a = fusionWindowValue(movingValue) * blend;
+          const [hr, hg, hb] = hotColormap(fusionWindowValue(movingValue));
+          data[i] = Math.round(grey * (1 - a) + hr * a);
+          data[i + 1] = Math.round(grey * (1 - a) + hg * a);
+          data[i + 2] = Math.round(grey * (1 - a) + hb * a);
+        }
+      }
+      data[i + 3] = 255;
+    }
+  }
+  return { rows, cols, slice, data };
+}
+
 /**
  * A3-07 ground-truth helper: the red-channel centroid of fused
  * pixels (pixels where R exceeds G by at least `threshold`), in

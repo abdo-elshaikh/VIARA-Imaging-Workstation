@@ -50,7 +50,7 @@
  * `wadouri` object. All calls are best-effort (try/catch at the call
  * site in App): a loader-cache failure must never break closing a study.
  */
-import { wadouri } from '@cornerstonejs/dicom-image-loader';
+import { wadouri, wadors } from '@cornerstonejs/dicom-image-loader';
 
 /** Minimal shape of the loader namespaces this module touches. */
 export interface LoaderFileManager {
@@ -58,14 +58,24 @@ export interface LoaderFileManager {
   purge(): void;
 }
 export interface LoaderDataSetCacheManager {
+  unload?(uri: string): void;
+  purge(): void;
+}
+export interface LoaderMetaDataManager {
+  remove?(imageId: string): void;
   purge(): void;
 }
 export interface LoaderNamespaces {
   fileManager: LoaderFileManager;
   dataSetCacheManager: LoaderDataSetCacheManager;
+  metaDataManager?: LoaderMetaDataManager;
 }
 
-const DEFAULT_LOADER: LoaderNamespaces = wadouri as unknown as LoaderNamespaces;
+const DEFAULT_LOADER: LoaderNamespaces = {
+  fileManager: (wadouri as unknown as { fileManager: LoaderFileManager }).fileManager,
+  dataSetCacheManager: (wadouri as unknown as { dataSetCacheManager: LoaderDataSetCacheManager }).dataSetCacheManager,
+  metaDataManager: (wadors as unknown as { metaDataManager: LoaderMetaDataManager }).metaDataManager,
+};
 
 /**
  * High-water mark of fileManager indices ever parsed by this module
@@ -85,7 +95,7 @@ let maxFileManagerIndexSeen = -1;
  * returns null and is ignored by the removers below.
  */
 export function fileManagerIndexForImageId(imageId: string): number | null {
-  const m = /^dicomfile:(\d+)$/.exec(imageId);
+  const m = /^dicomfile:(\d+)(?:[?&]frame=\d+)?$/.exec(imageId);
   if (!m) return null;
   const n = Number(m[1]);
   if (!Number.isSafeInteger(n) || n < 0) return null;
@@ -101,9 +111,15 @@ export function fileManagerIndexForImageId(imageId: string): number | null {
 export function removeFileManagerEntries(
   imageIds: readonly string[],
   fileManager: LoaderFileManager = DEFAULT_LOADER.fileManager,
+  metaDataManager: LoaderMetaDataManager | undefined = DEFAULT_LOADER.metaDataManager,
 ): number {
   let removed = 0;
   for (const id of imageIds) {
+    try {
+      metaDataManager?.remove?.(id);
+    } catch {
+      /* best-effort metadata release */
+    }
     const index = fileManagerIndexForImageId(id);
     if (index === null) continue;
     fileManager.remove(index);
@@ -139,4 +155,9 @@ export function purgeLoaderCaches(
   for (let i = 0; i <= maxFileManagerIndexSeen; i++) toRemove.add(i);
   for (const index of toRemove) loader.fileManager.remove(index);
   loader.dataSetCacheManager.purge();
+  try {
+    loader.metaDataManager?.purge();
+  } catch {
+    /* optional in unit mocks */
+  }
 }

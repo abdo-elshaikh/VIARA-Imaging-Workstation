@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
+  DIMSE_ARCHITECTURAL_BOUNDARY,
   DicomWebError,
   DICOMWEB_BASE_URL_KEY,
   DICOMWEB_TOKEN_KEY,
@@ -454,6 +455,9 @@ export default function DicomWebSettings({ launchActive = false, onOpenStudy }: 
           inspector section rendered by App (after the Export panel),
           so it is reachable without scrolling past the DICOMweb
           settings. */}
+      <p className="panel-note" data-testid="dimse-boundary-note">
+        {DIMSE_ARCHITECTURAL_BOUNDARY}
+      </p>
     </div>
   );
 }

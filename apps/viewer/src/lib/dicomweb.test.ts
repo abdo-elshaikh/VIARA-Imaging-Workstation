@@ -814,4 +814,24 @@ describe('Wave 2 — A5-09 bounded retry + A3-14 cancel (fetchImpl injection)', 
     expect(caught).not.toBeInstanceOf(DicomWebError);
     expect((caught as Error).message).toBe('DICOMweb request cancelled.');
   });
+
+  it('STOW-RS storeInstances posts multipart/related DICOM payloads to the mock server cleanly', async () => {
+    const { storeInstances, DIMSE_ARCHITECTURAL_BOUNDARY } = await import('./dicomweb');
+    expect(DIMSE_ARCHITECTURAL_BOUNDARY).toMatch(/C-STORE/);
+    const server = await startMockDicomwebServer();
+    try {
+      const dummyDcm = new Uint8Array([0x44, 0x49, 0x43, 0x4d]);
+      const res = await storeInstances(server.url, TOKEN, [dummyDcm], {
+        studyInstanceUID: '1.2.3.4',
+      });
+      expect(res.status).toBe(200);
+      expect(res.storedCount).toBe(1);
+      expect(res.failedCount).toBe(0);
+      const last = server.requests[server.requests.length - 1];
+      expect(last?.method).toBe('POST');
+      expect(last?.pathname).toBe('/studies/1.2.3.4');
+    } finally {
+      await server.close();
+    }
+  });
 });

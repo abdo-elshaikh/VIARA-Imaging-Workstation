@@ -114,6 +114,7 @@ import type { ParsedDicom } from '../lib/dicom';
 import type { Voi } from './Viewport';
 import Icon from './Icon';
 import MprPlaneControls from './MprPlaneControls';
+import ObliqueCprPane from './ObliqueCprPane';
 
 export interface MprRefusal {
   code: VolumeErrorCode;
@@ -199,6 +200,7 @@ export default function MprView({
     sagittal: { mode: 'slice', slabMm: DEFAULT_SLAB_THICKNESS_MM },
   }));
   const [show3d, setShow3d] = useState(false);
+  const [showObliqueCpr, setShowObliqueCpr] = useState(false);
   const [preset3d, setPreset3d] = useState<Mpr3dPreset>('CT-Bone');
   const [threeDError, setThreeDError] = useState<string | null>(null);
   /**
@@ -985,6 +987,14 @@ export default function MprView({
           Crosshair: {formatPatientPoint(crosshair)}
         </span>
         <button
+          onClick={() => setShowObliqueCpr((v) => !v)}
+          disabled={phase !== 'ready' || !volume}
+          title="Open Double-Oblique MPR + Curved Planar Reconstruction (CPR)"
+        >
+          <Icon name="sliders" />
+          <span>{showObliqueCpr ? 'Hide Oblique/CPR' : 'Oblique / CPR'}</span>
+        </button>
+        <button
           onClick={() => setShow3d((v) => !v)}
           disabled={phase !== 'ready'}
           title="Show a 3D volume render of the same volume in its own slot"
@@ -1042,7 +1052,7 @@ export default function MprView({
       <div
         className="mpr-grid"
         style={{
-          gridTemplateColumns: show3d ? '1fr 1fr' : 'repeat(3, 1fr)',
+          gridTemplateColumns: show3d || showObliqueCpr ? '1fr 1fr' : 'repeat(3, 1fr)',
         }}
       >
         {MPR_PLANES.map((plane) => {
@@ -1149,6 +1159,14 @@ export default function MprView({
               </span>
             </div>
           </div>
+        )}
+        {showObliqueCpr && volume && (
+          <ObliqueCprPane
+            key="oblique-cpr"
+            volume={volume}
+            crosshair={crosshair}
+            voi={voiByPlane.axial}
+          />
         )}
       </div>
     </div>

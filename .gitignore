@@ -1,0 +1,23 @@
+# Dependencies & environments
+**/node_modules/
+.venv/
+**/__pycache__/
+
+# Build outputs & large binaries (>100 MB exceeds GitHub limit)
+apps/viewer/dist/
+apps/viewer/tsconfig.tsbuildinfo
+apps/desktop/dist/
+apps/desktop/release/
+apps/desktop/viewer-dist/
+
+# Generated release staging directory (duplicate source + binary installer)
+VIARA/builds/
+VIARA/source/
+*.exe
+*.AppImage
+*.blockmap
+*.nsis.7z
+
+# Scratch & local logs
+.verify-tmp/
+*.log

@@ -40,18 +40,18 @@ function setValue(el: HTMLInputElement | HTMLSelectElement, value: string) {
 
 interface ToolbarHarness {
   container: HTMLElement;
-  onToolChange: ReturnType<typeof vi.fn>;
-  onVoiChange: ReturnType<typeof vi.fn>;
-  onInvertChange: ReturnType<typeof vi.fn>;
-  onCineToggle: ReturnType<typeof vi.fn>;
-  onCineFpsChange: ReturnType<typeof vi.fn>;
-  onClearMeasurements: ReturnType<typeof vi.fn>;
-  onLayoutChange: ReturnType<typeof vi.fn>;
-  onViewModeChange: ReturnType<typeof vi.fn>;
-  onRotate: ReturnType<typeof vi.fn>;
-  onFlipH: ReturnType<typeof vi.fn>;
-  onFlipV: ReturnType<typeof vi.fn>;
-  onProtocolChange: ReturnType<typeof vi.fn>;
+  onToolChange: ReturnType<typeof vi.fn<(tool: ActiveTool) => void>>;
+  onVoiChange: ReturnType<typeof vi.fn<(voi: Voi) => void>>;
+  onInvertChange: ReturnType<typeof vi.fn<(invert: boolean) => void>>;
+  onCineToggle: ReturnType<typeof vi.fn<() => void>>;
+  onCineFpsChange: ReturnType<typeof vi.fn<(fps: number) => void>>;
+  onClearMeasurements: ReturnType<typeof vi.fn<() => void>>;
+  onLayoutChange: ReturnType<typeof vi.fn<(layout: LayoutId) => void>>;
+  onViewModeChange: ReturnType<typeof vi.fn<(mode: ViewMode) => void>>;
+  onRotate: ReturnType<typeof vi.fn<(degrees: number) => void>>;
+  onFlipH: ReturnType<typeof vi.fn<() => void>>;
+  onFlipV: ReturnType<typeof vi.fn<() => void>>;
+  onProtocolChange: ReturnType<typeof vi.fn<(id: string) => void>>;
 }
 
 function renderToolbar(opts: {
@@ -69,18 +69,18 @@ function renderToolbar(opts: {
   document.body.appendChild(container);
   const h: ToolbarHarness = {
     container,
-    onToolChange: vi.fn(),
-    onVoiChange: vi.fn(),
-    onInvertChange: vi.fn(),
-    onCineToggle: vi.fn(),
-    onCineFpsChange: vi.fn(),
-    onClearMeasurements: vi.fn(),
-    onLayoutChange: vi.fn(),
-    onViewModeChange: vi.fn(),
-    onRotate: vi.fn(),
-    onFlipH: vi.fn(),
-    onFlipV: vi.fn(),
-    onProtocolChange: vi.fn(),
+    onToolChange: vi.fn<(tool: ActiveTool) => void>(),
+    onVoiChange: vi.fn<(voi: Voi) => void>(),
+    onInvertChange: vi.fn<(invert: boolean) => void>(),
+    onCineToggle: vi.fn<() => void>(),
+    onCineFpsChange: vi.fn<(fps: number) => void>(),
+    onClearMeasurements: vi.fn<() => void>(),
+    onLayoutChange: vi.fn<(layout: LayoutId) => void>(),
+    onViewModeChange: vi.fn<(mode: ViewMode) => void>(),
+    onRotate: vi.fn<(degrees: number) => void>(),
+    onFlipH: vi.fn<() => void>(),
+    onFlipV: vi.fn<() => void>(),
+    onProtocolChange: vi.fn<(id: string) => void>(),
   };
   renderInto(
     container,

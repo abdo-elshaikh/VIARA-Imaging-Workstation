@@ -17,16 +17,40 @@ import {
   type ImageGeometry,
   type Vec3,
 } from './geometry';
+import {
+  hasPatientIdentityConflict,
+  type IdentityScope,
+  type PatientAuthority,
+  type PatientIdentity,
+} from './patientIdentity';
+import {
+  applyModalityLut,
+  extractPixelPadding,
+  isPixelPadding,
+  parseLutSequence,
+  parseRwvmSequence,
+  type ParsedLut,
+  type PixelPaddingRange,
+  type RwvmInfo,
+} from './lut';
 
-export interface ParsedDicom {
+export interface PerFrameMetadata {
+  temporalPositionIndex?: number;
+  stackId?: string;
+  inStackPositionNumber?: number;
+  acquisitionDateTime?: string;
+}
+
+export interface ParsedDicom extends PatientIdentity {
   file: File;
-  /** Cornerstone imageId, e.g. `wadouri:0`. */
+  /** Cornerstone imageId, e.g. `dicomfile:0` or `dicomfile:0?frame=2`. */
   imageId: string;
   patientID?: string;
   /** Issuer of Patient ID (0010,0021) — part of the patient identity
    * (A2-06): the same PatientID under different issuers is a
    * different patient and must never merge silently. */
   issuerOfPatientID?: string;
+  patientAuthority?: PatientAuthority;
   patientName?: string;
   studyInstanceUID?: string;
   seriesInstanceUID?: string;
@@ -46,6 +70,12 @@ export interface ParsedDicom {
   voiLutPresent?: boolean;
   /** A2-04 — a Real World Value Mapping Sequence (0040,9210) with at least one item is present. */
   rwvmPresent?: boolean;
+  /** Validated parsed Modality LUT (applied to pixel probe, ROI, and thumbnail). */
+  modalityLut?: ParsedLut | null;
+  /** Validated parsed VOI LUT. */
+  voiLut?: ParsedLut | null;
+  /** Validated RWVM parameters. */
+  rwvmInfo?: RwvmInfo;
   /**
    * A2-05 — where the image geometry came from: the top-level
    * IPP/IOP/PixelSpacing tags, or the Shared/Per-Frame Functional
@@ -59,6 +89,9 @@ export interface ParsedDicom {
   rows?: number;
   columns?: number;
   bitsStored?: number;
+  pixelRepresentation?: number;
+  samplesPerPixel?: number;
+  pixelPadding?: PixelPaddingRange;
   photometricInterpretation?: string;
   pixelSpacing?: [number, number];
   imagePositionPatient?: Vec3;
@@ -70,10 +103,16 @@ export interface ParsedDicom {
   windowWidth?: number;
   /** Frame of Reference UID (0020,0052), when the file carries one. */
   frameOfReferenceUID?: string;
-  /** Number of Frames (0028,0008), 1 when absent. Multiframe files are
-   * imported as a single image showing frame 1 only (AUD-09) — see the
-   * parseWarnings entry added at import when this is > 1. */
+  /** Number of Frames (0028,0008), 1 when absent. */
   numberOfFrames?: number;
+  /** 1-based frame index inside a multiframe object (1 for single-frame). */
+  frameNumber?: number;
+  /** Nominal frame duration in ms (0018,1063 FrameTime or derived from CineRate). */
+  frameTimeMs?: number;
+  /** Recommended cine playback rate in fps (0018,0040 / 0008,2144 / FrameTime). */
+  recommendedFps?: number;
+  /** Per-frame content metadata from (0020,9111). */
+  perFrameMeta?: PerFrameMetadata;
   /** Null when the geometry tags needed for calibration are absent. */
   geometry: ImageGeometry | null;
   parseWarnings: string[];
@@ -83,14 +122,18 @@ export interface Series {
   seriesInstanceUID: string;
   modality?: string;
   seriesDescription?: string;
+  isMultiframe?: boolean;
+  recommendedFps?: number;
   images: ParsedDicom[];
 }
 
-export interface Study {
+export interface Study extends PatientIdentity {
   studyInstanceUID: string;
   patientID?: string;
   /** Issuer of Patient ID (0010,0021) — part of the study identity (A2-06). */
   issuerOfPatientID?: string;
+  patientAuthority?: PatientAuthority;
+  identityScope?: IdentityScope;
   patientName?: string;
   studyDate?: string;
   modalities: string[];
@@ -392,8 +435,12 @@ export async function computeContentHash(byteArray: Uint8Array): Promise<string>
  * parseDicomFile, which always hashes SOP-less files).
  */
 export function dedupeKey(img: ParsedDicom): string | null {
-  if (img.sopInstanceUID) return `sop:${img.sopInstanceUID}`;
-  if (img.contentHash) return `content:${img.contentHash}`;
+  const frameSuffix =
+    img.numberOfFrames && img.numberOfFrames > 1
+      ? `#frame=${img.frameNumber ?? 1}`
+      : '';
+  if (img.sopInstanceUID) return `sop:${img.sopInstanceUID}${frameSuffix}`;
+  if (img.contentHash) return `content:${img.contentHash}${frameSuffix}`;
   return null;
 }
 
@@ -585,29 +632,46 @@ export interface FunctionalGroupGeometry {
  */
 export function readFunctionalGroupGeometry(
   dataSet: dicomParser.DataSet,
-): FunctionalGroupGeometry {
-  const result: FunctionalGroupGeometry = { source: null };
+  frameIndex0 = 0,
+): FunctionalGroupGeometry & {
+  rescaleSlope?: number;
+  rescaleIntercept?: number;
+  windowCenter?: number;
+  windowWidth?: number;
+  perFrameMeta?: PerFrameMetadata;
+} {
+  const result: FunctionalGroupGeometry & {
+    rescaleSlope?: number;
+    rescaleIntercept?: number;
+    windowCenter?: number;
+    windowWidth?: number;
+    perFrameMeta?: PerFrameMetadata;
+  } = { source: null };
+  const perFrameItems = sequenceDataSets(dataSet, 'x52009230');
+  const perFrameItem = perFrameItems[frameIndex0];
   const groups: { source: 'shared' | 'per-frame'; dataSet: dicomParser.DataSet }[] = [
     ...sequenceDataSets(dataSet, 'x52009229').map((d) => ({
       source: 'shared' as const,
       dataSet: d,
     })),
-    ...sequenceDataSets(dataSet, 'x52009230')
-      .slice(0, 1)
-      .map((d) => ({ source: 'per-frame' as const, dataSet: d })),
+    ...(perFrameItem ? [{ source: 'per-frame' as const, dataSet: perFrameItem }] : []),
   ];
   for (const { source: groupSource, dataSet: group } of groups) {
     const positionItems = sequenceDataSets(group, 'x00209113');
     const orientationItems = sequenceDataSets(group, 'x00209116');
     const measuresItems = sequenceDataSets(group, 'x00289110');
-    if (result.imagePositionPatient === undefined && positionItems.length > 0) {
+    const pvtItems = sequenceDataSets(group, 'x00289145');
+    const voiItems = sequenceDataSets(group, 'x00289132');
+    const contentItems = sequenceDataSets(group, 'x00209111');
+
+    if (positionItems.length > 0) {
       const v = toVec3((i) => positionItems[0]!.floatString('x00200032', i));
       if (v) {
         result.imagePositionPatient = v;
         result.source = groupSource;
       }
     }
-    if (result.imageOrientationPatient === undefined && orientationItems.length > 0) {
+    if (orientationItems.length > 0) {
       const v = toVec3Pair((i) => orientationItems[0]!.floatString('x00200037', i));
       if (v) {
         result.imageOrientationPatient = v;
@@ -616,24 +680,78 @@ export function readFunctionalGroupGeometry(
     }
     if (measuresItems.length > 0) {
       const measures = measuresItems[0]!;
-      if (result.pixelSpacing === undefined) {
-        const s0 = measures.floatString('x00280030', 0);
-        const s1 = measures.floatString('x00280030', 1);
-        if (s0 !== undefined && s1 !== undefined) {
-          result.pixelSpacing = [s0, s1];
-          result.source = groupSource;
-        }
+      const s0 = measures.floatString('x00280030', 0);
+      const s1 = measures.floatString('x00280030', 1);
+      if (s0 !== undefined && s1 !== undefined) {
+        result.pixelSpacing = [s0, s1];
+        result.source = groupSource;
       }
-      if (result.sliceThickness === undefined) {
-        const t = measures.floatString('x00180050');
-        if (t !== undefined) {
-          result.sliceThickness = t;
-          result.source = groupSource;
-        }
+      const t = measures.floatString('x00180050');
+      if (t !== undefined) {
+        result.sliceThickness = t;
+        result.source = groupSource;
       }
+    }
+    if (pvtItems.length > 0) {
+      const pvt = pvtItems[0]!;
+      const slope = pvt.floatString('x00281053');
+      const intercept = pvt.floatString('x00281052');
+      if (slope !== undefined) result.rescaleSlope = slope;
+      if (intercept !== undefined) result.rescaleIntercept = intercept;
+    }
+    if (voiItems.length > 0) {
+      const voi = voiItems[0]!;
+      const wc = voi.floatString('x00281050');
+      const ww = voi.floatString('x00281051');
+      if (wc !== undefined) result.windowCenter = wc;
+      if (ww !== undefined) result.windowWidth = ww;
+    }
+    if (contentItems.length > 0) {
+      const fc = contentItems[0]!;
+      result.perFrameMeta = {
+        temporalPositionIndex: fc.uint32('x00209128') ?? fc.intString('x00209128'),
+        stackId: fc.string('x00209056')?.trim() || undefined,
+        inStackPositionNumber: fc.uint32('x00209057') ?? fc.intString('x00209057'),
+        acquisitionDateTime: fc.string('x00089007')?.trim() || undefined,
+      };
     }
   }
   return result;
+}
+
+export function readPatientAuthority(dataSet: dicomParser.DataSet): PatientAuthority | undefined {
+  const issuer = dataSet.string('x00100021')?.trim() || undefined;
+  const sequence = dataSet.elements['x00100024'];
+  if (!sequence) return issuer ? { issuer } : undefined;
+  const qualifiers = sequence.items?.[0]?.dataSet;
+  if (sequence.items?.length !== 1 || !qualifiers) return { issuer, invalid: true };
+  return {
+    issuer,
+    universalID: qualifiers.string('x00400032')?.trim() || undefined,
+    universalIDType: qualifiers.string('x00400033')?.trim() || undefined,
+    identifierType: qualifiers.string('x00400035')?.trim() || undefined,
+    invalid: Boolean(qualifiers.elements['x00400039'] || qualifiers.elements['x0040003a']),
+  };
+}
+
+function readFrameTiming(
+  dataSet: dicomParser.DataSet,
+  frameIndex0: number,
+): { frameTimeMs?: number; recommendedFps?: number } {
+  // FrameTimeVector (0018,1065) gives per-frame interval in ms when present.
+  const ftVec = dataSet.floatString('x00181065', frameIndex0);
+  const frameTimeMs = ftVec ?? dataSet.floatString('x00181063');
+  const cineRate =
+    dataSet.floatString('x00180040') ??
+    dataSet.intString('x00082144');
+  let recommendedFps = cineRate;
+  if ((!recommendedFps || recommendedFps <= 0) && frameTimeMs && frameTimeMs > 0) {
+    recommendedFps = Math.round((1000 / frameTimeMs) * 10) / 10;
+  }
+  return {
+    frameTimeMs: frameTimeMs && frameTimeMs > 0 ? frameTimeMs : undefined,
+    recommendedFps: recommendedFps && recommendedFps > 0 ? recommendedFps : undefined,
+  };
 }
 
 /** Deflated Explicit VR Little Endian — valid DICOM, but this viewer
@@ -694,10 +812,10 @@ export function readTransferSyntaxUID(byteArray: Uint8Array): string | null {
   return null;
 }
 
-export async function parseDicomFile(file: File): Promise<ParsedDicom> {
-  // A6-02: per-file size cap, checked on `file.size` BEFORE any byte
-  // is read — a 1 GiB+ file used to be read fully into the tab (38 s
-  // for 1.07 GiB) and then imported with no refusal at all.
+async function parseDicomInternal(
+  file: File,
+  expandFrames: boolean,
+): Promise<ParsedDicom[]> {
   if (file.size > MAX_IMPORT_FILE_BYTES) {
     throw new Error(
       `File ${file.name} is ${(file.size / (1024 * 1024 * 1024)).toFixed(2)} GiB — over the ${formatGiB(MAX_IMPORT_FILE_BYTES)} per-file import limit. The file was refused at import.`,
@@ -705,12 +823,6 @@ export async function parseDicomFile(file: File): Promise<ParsedDicom> {
   }
   const buffer = await file.arrayBuffer();
   const byteArray = new Uint8Array(buffer);
-  // A2-03: refuse a Deflated file up front with the real reason.
-  // dicom-parser has no inflater for the Deflated transfer syntax
-  // (1.2.840.10008.1.2.1.99) and its own failure for such a file is
-  // the opaque "i.copy is not a function" — the old wrapper then
-  // mislabelled a valid file as "Not a readable DICOM file". The
-  // meta-header scan names the transfer syntax instead.
   if (readTransferSyntaxUID(byteArray) === DEFLATED_TRANSFER_SYNTAX_UID) {
     throw new Error(
       `Deflated transfer syntax (1.2.840.10008.1.2.1.99) is not supported by this viewer — ${file.name} is a valid DICOM file, but it cannot be decoded because no inflater is available for the Deflated transfer syntax. The file was refused at import (not imported as a study).`,
@@ -721,37 +833,54 @@ export async function parseDicomFile(file: File): Promise<ParsedDicom> {
     dataSet = dicomParser.parseDicom(byteArray);
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
-    // A2-03 (second net): if the meta header could not be scanned
-    // but the parser still names the Deflated syntax, report it.
     if (/deflat/i.test(message)) {
       throw new Error(
         `Deflated transfer syntax (1.2.840.10008.1.2.1.99) is not supported by this viewer — ${file.name} is a valid DICOM file, but it cannot be decoded because no inflater is available for the Deflated transfer syntax. The file was refused at import (not imported as a study).`,
       );
     }
+    throw new Error(`Not a readable DICOM file: ${message}`);
+  }
+
+  validateDicomIntegrity(byteArray, dataSet, file.name);
+
+  const pixelRepresentation = dataSet.uint16('x00280103') ?? 0;
+  const isSigned = pixelRepresentation === 1;
+  const samplesPerPixel = dataSet.uint16('x00280002') ?? 1;
+  const pixelPadding = extractPixelPadding(dataSet, pixelRepresentation);
+
+  // Section 7: validate Modality LUT, VOI LUT, and RWVM cleanly.
+  // Corrupt/malformed LUT sequences are refused safely rather than
+  // displaying clinically misleading pixel values.
+  const modLutSeq = parseLutSequence(dataSet, 'x00283000', isSigned);
+  if (modLutSeq.present && modLutSeq.lut && !modLutSeq.lut.valid) {
     throw new Error(
-      `Not a readable DICOM file: ${message}`,
+      `Modality LUT Sequence (0028,3000) in ${file.name} is corrupt or unreadable (${modLutSeq.lut.error ?? 'invalid descriptor'}) — refused to prevent misleading display.`,
+    );
+  }
+  const voiLutSeq = parseLutSequence(dataSet, 'x00283010', isSigned);
+  if (voiLutSeq.present && voiLutSeq.lut && !voiLutSeq.lut.valid) {
+    throw new Error(
+      `VOI LUT Sequence (0028,3010) in ${file.name} is corrupt or unreadable (${voiLutSeq.lut.error ?? 'invalid descriptor'}) — refused to prevent misleading display.`,
+    );
+  }
+  const rwvmInfo = parseRwvmSequence(dataSet);
+  if (rwvmInfo.present && !rwvmInfo.valid && rwvmInfo.unsupportedNonLinear) {
+    throw new Error(
+      `Real World Value Mapping Sequence (0040,9210) in ${file.name} uses an unsupported non-linear LUT — refused to prevent misleading measurements.`,
     );
   }
 
-  const warnings: string[] = [];
-  // B-06/B-07: integrity is validated BEFORE the file is registered
-  // with the Cornerstone loader or returned to the caller, so a
-  // corrupt / PixelData-less file can never be listed as a study.
-  validateDicomIntegrity(byteArray, dataSet, file.name);
   const sopInstanceUID = dataSet.string('x00080018');
-  // A2-08: a file without a SOP Instance UID gets a stable dedupe
-  // identity from its content hash, so a re-import is recognised as
-  // a duplicate instead of silently doubling the stack.
-  const contentHash = sopInstanceUID
-    ? undefined
-    : await computeContentHash(byteArray);
-  if (!dataSet.string('x0020000d')) {
-    warnings.push('StudyInstanceUID (0020,000D) missing — grouped under "missing UID"');
-  }
-  if (!dataSet.string('x0020000e')) {
-    warnings.push('SeriesInstanceUID (0020,000E) missing — grouped under "missing UID"');
-  }
+  const contentHash = sopInstanceUID ? undefined : await computeContentHash(byteArray);
+  const sopClassUID = dataSet.string('x00080016');
+  const isEnhancedSopClass =
+    sopClassUID !== undefined && ENHANCED_SOP_CLASS_UIDS.has(sopClassUID);
+  const functionalGroupsPresent =
+    sequenceDataSets(dataSet, 'x52009229').length > 0 ||
+    sequenceDataSets(dataSet, 'x52009230').length > 0;
 
+  const rows = dataSet.uint16('x00280010');
+  const columns = dataSet.uint16('x00280011');
   const pixelSpacing0 = dataSet.floatString('x00280030', 0);
   const pixelSpacing1 = dataSet.floatString('x00280030', 1);
   const topPixelSpacing =
@@ -760,160 +889,176 @@ export async function parseDicomFile(file: File): Promise<ParsedDicom> {
       : undefined;
   const topImagePositionPatient = toVec3((i) => dataSet.floatString('x00200032', i));
   const topImageOrientationPatient = toVec3Pair((i) => dataSet.floatString('x00200037', i));
-  const rows = dataSet.uint16('x00280010');
-  const columns = dataSet.uint16('x00280011');
+  const topWindowCenter = dataSet.floatString('x00281050');
+  const topWindowWidth = dataSet.floatString('x00281051');
+  const topSlope = dataSet.floatString('x00281053');
+  const topIntercept = dataSet.floatString('x00281052');
+  const topSliceThickness = dataSet.floatString('x00180050');
 
-  // A2-05 — enhanced objects carry geometry ONLY in the Shared /
-  // Per-Frame Functional Groups; the top-level tags are legitimately
-  // absent there. Read the functional groups and let them fill any
-  // top-level gap, BEFORE the missing-geometry warnings below run —
-  // otherwise an enhanced object would be warned about top-level
-  // tags it was never supposed to carry.
-  const sopClassUID = dataSet.string('x00080016');
-  const isEnhancedSopClass =
-    sopClassUID !== undefined && ENHANCED_SOP_CLASS_UIDS.has(sopClassUID);
-  const functionalGroupsPresent =
-    sequenceDataSets(dataSet, 'x52009229').length > 0 ||
-    sequenceDataSets(dataSet, 'x52009230').length > 0;
-  const fgGeometry = readFunctionalGroupGeometry(dataSet);
-  const imagePositionPatient =
-    topImagePositionPatient ?? fgGeometry.imagePositionPatient;
-  const imageOrientationPatient =
-    topImageOrientationPatient ?? fgGeometry.imageOrientationPatient;
-  const pixelSpacing = topPixelSpacing ?? fgGeometry.pixelSpacing;
-  const geometryFromFunctionalGroups =
-    (topImagePositionPatient === undefined && fgGeometry.imagePositionPatient !== undefined) ||
-    (topImageOrientationPatient === undefined && fgGeometry.imageOrientationPatient !== undefined) ||
-    (topPixelSpacing === undefined && fgGeometry.pixelSpacing !== undefined);
-
-  // A2-04 — Modality LUT / VOI LUT / Real World Value Mapping: read
-  // the sequences and warn explicitly for any non-identity mapping
-  // (they are not applied — the stored rescale / WW-WL is used).
-  // An identity LUT earns no warning: it changes no value.
   const lutInspection = inspectLutSequences(dataSet);
-  warnings.push(...lutSequenceWarnings(lutInspection));
+  const lutWarnings = lutSequenceWarnings(lutInspection);
+  const patientAuthority = readPatientAuthority(dataSet);
+  const numberOfFrames = Math.max(1, dataSet.intString('x00280008') ?? 1);
+  const frameCountToEmit = expandFrames ? numberOfFrames : 1;
 
-  // DIC-03 (remediation 2026-12-01): missing / unusable geometry is
-  // an import-time WARNING, not silence. The file still imports (the
-  // pixels render and the viewport footer already shows
-  // "uncalibrated — pixels only"), but the reason is now named at
-  // import in parseWarnings, which MetadataPanel renders under the
-  // selected image — the same mechanism as the missing-UID warnings.
-  // Zero / negative / non-finite spacing is unusable exactly like a
-  // missing value: geometry.ts treats it as uncalibrated.
-  // A2-05: an enhanced object (or any file carrying functional
-  // groups) whose groups hold no usable geometry gets ONE warning
-  // naming the functional groups — not the three generic top-level
-  // warnings, which would blame tags such objects never carry.
-  const geometryUsable =
-    imagePositionPatient !== undefined &&
-    imageOrientationPatient !== undefined &&
-    pixelSpacing !== undefined &&
-    Number.isFinite(pixelSpacing[0]) &&
-    Number.isFinite(pixelSpacing[1]) &&
-    pixelSpacing[0] > 0 &&
-    pixelSpacing[1] > 0;
-  if (!geometryUsable && (functionalGroupsPresent || isEnhancedSopClass)) {
-    warnings.push(
-      `Enhanced object${sopClassUID ? ` (SOP Class ${sopClassUID})` : ''} carries geometry only in functional groups, but no usable geometry could be read from the Shared/Per-Frame Functional Groups — measurements will be pixels-only (uncalibrated)`,
-    );
-  } else {
-    if (!imagePositionPatient) {
-      warnings.push(
-        'Image Position (Patient) (0020,0032) missing — no usable geometry, measurements will be pixels-only (uncalibrated)',
-      );
-    }
-    if (!imageOrientationPatient) {
-      warnings.push(
-        'Image Orientation (Patient) (0020,0037) missing — no usable geometry, measurements will be pixels-only (uncalibrated)',
-      );
-    }
-    if (pixelSpacing === undefined) {
-      warnings.push(
-        'PixelSpacing (0028,0030) missing — no usable geometry, measurements will be pixels-only (uncalibrated)',
-      );
-    } else if (
-      !Number.isFinite(pixelSpacing[0]) ||
-      !Number.isFinite(pixelSpacing[1]) ||
-      pixelSpacing[0] <= 0 ||
-      pixelSpacing[1] <= 0
-    ) {
-      warnings.push(
-        `PixelSpacing (0028,0030) is zero or invalid (${pixelSpacing[0]}, ${pixelSpacing[1]}) — no usable geometry, measurements will be pixels-only (uncalibrated)`,
-      );
-    }
-  }
+  // Register file ONCE with Cornerstone wadouri file loader.
+  const baseImageId = wadouri.fileManager.add(file);
+  const out: ParsedDicom[] = [];
 
-  let geometry: ImageGeometry | null = null;
-  if (imagePositionPatient && imageOrientationPatient && pixelSpacing && rows && columns) {
-    geometry = {
-      imagePositionPatient,
-      imageOrientationPatient,
-      pixelSpacing,
+  for (let frameIdx0 = 0; frameIdx0 < frameCountToEmit; frameIdx0++) {
+    const frameNumber = frameIdx0 + 1;
+    const warnings: string[] = [];
+    if (!dataSet.string('x0020000d')) {
+      warnings.push('StudyInstanceUID (0020,000D) missing — grouped under "missing UID"');
+    }
+    if (!dataSet.string('x0020000e')) {
+      warnings.push('SeriesInstanceUID (0020,000E) missing — grouped under "missing UID"');
+    }
+
+    const fgGeometry = readFunctionalGroupGeometry(dataSet, frameIdx0);
+    const imagePositionPatient =
+      topImagePositionPatient ?? fgGeometry.imagePositionPatient;
+    const imageOrientationPatient =
+      topImageOrientationPatient ?? fgGeometry.imageOrientationPatient;
+    const pixelSpacing = topPixelSpacing ?? fgGeometry.pixelSpacing;
+    const geometryFromFunctionalGroups =
+      (topImagePositionPatient === undefined && fgGeometry.imagePositionPatient !== undefined) ||
+      (topImageOrientationPatient === undefined && fgGeometry.imageOrientationPatient !== undefined) ||
+      (topPixelSpacing === undefined && fgGeometry.pixelSpacing !== undefined);
+
+    warnings.push(...lutWarnings);
+
+    const geometryUsable =
+      imagePositionPatient !== undefined &&
+      imageOrientationPatient !== undefined &&
+      pixelSpacing !== undefined &&
+      Number.isFinite(pixelSpacing[0]) &&
+      Number.isFinite(pixelSpacing[1]) &&
+      pixelSpacing[0] > 0 &&
+      pixelSpacing[1] > 0;
+    if (!geometryUsable && (functionalGroupsPresent || isEnhancedSopClass)) {
+      warnings.push(
+        `Enhanced object${sopClassUID ? ` (SOP Class ${sopClassUID})` : ''} carries geometry only in functional groups, but no usable geometry could be read from the Shared/Per-Frame Functional Groups — measurements will be pixels-only (uncalibrated)`,
+      );
+    } else {
+      if (!imagePositionPatient) {
+        warnings.push(
+          'Image Position (Patient) (0020,0032) missing — no usable geometry, measurements will be pixels-only (uncalibrated)',
+        );
+      }
+      if (!imageOrientationPatient) {
+        warnings.push(
+          'Image Orientation (Patient) (0020,0037) missing — no usable geometry, measurements will be pixels-only (uncalibrated)',
+        );
+      }
+      if (pixelSpacing === undefined) {
+        warnings.push(
+          'PixelSpacing (0028,0030) missing — no usable geometry, measurements will be pixels-only (uncalibrated)',
+        );
+      } else if (
+        !Number.isFinite(pixelSpacing[0]) ||
+        !Number.isFinite(pixelSpacing[1]) ||
+        pixelSpacing[0] <= 0 ||
+        pixelSpacing[1] <= 0
+      ) {
+        warnings.push(
+          `PixelSpacing (0028,0030) is zero or invalid (${pixelSpacing[0]}, ${pixelSpacing[1]}) — no usable geometry, measurements will be pixels-only (uncalibrated)`,
+        );
+      }
+    }
+
+    let geometry: ImageGeometry | null = null;
+    if (imagePositionPatient && imageOrientationPatient && pixelSpacing && rows && columns) {
+      geometry = {
+        imagePositionPatient,
+        imageOrientationPatient,
+        pixelSpacing,
+        rows,
+        columns,
+      };
+    }
+
+    if (!expandFrames && numberOfFrames > 1) {
+      warnings.push(
+        `Multiframe file (${numberOfFrames} frames) — only frame 1 is displayed; frames 2–${numberOfFrames} are not reachable in this viewer`,
+      );
+    }
+
+    const timing = readFrameTiming(dataSet, frameIdx0);
+    const imageId =
+      numberOfFrames > 1 && expandFrames
+        ? `${baseImageId}?frame=${frameNumber}`
+        : baseImageId;
+
+    out.push({
+      file,
+      imageId,
+      patientID: dataSet.string('x00100020'),
+      issuerOfPatientID: patientAuthority?.issuer,
+      patientAuthority,
+      patientName: dataSet.string('x00100010'),
+      studyInstanceUID: dataSet.string('x0020000d'),
+      seriesInstanceUID: dataSet.string('x0020000e'),
+      sopInstanceUID,
+      contentHash,
+      transferSyntaxUID: dataSet.string('x00020010'),
+      sopClassUID,
+      modalityLutPresent: lutInspection.modalityLut.present,
+      voiLutPresent: lutInspection.voiLut.present,
+      rwvmPresent: lutInspection.realWorldValueMappingPresent,
+      modalityLut: modLutSeq.lut,
+      voiLut: voiLutSeq.lut,
+      rwvmInfo,
+      geometrySource: geometry
+        ? geometryFromFunctionalGroups
+          ? 'functional-groups'
+          : 'top-level'
+        : undefined,
+      modality: dataSet.string('x00080060'),
+      studyDate: dataSet.string('x00080020'),
+      seriesDescription: dataSet.string('x0008103e'),
+      instanceNumber: dataSet.intString('x00200013'),
       rows,
       columns,
-    };
+      bitsStored: dataSet.uint16('x00280101'),
+      pixelRepresentation,
+      samplesPerPixel,
+      pixelPadding,
+      photometricInterpretation: dataSet.string('x00280004'),
+      pixelSpacing,
+      imagePositionPatient,
+      imageOrientationPatient,
+      rescaleSlope: fgGeometry.rescaleSlope ?? topSlope,
+      rescaleIntercept: fgGeometry.rescaleIntercept ?? topIntercept,
+      sliceThickness: topSliceThickness ?? fgGeometry.sliceThickness,
+      windowCenter: fgGeometry.windowCenter ?? topWindowCenter,
+      windowWidth: fgGeometry.windowWidth ?? topWindowWidth,
+      frameOfReferenceUID: dataSet.string('x00200052'),
+      numberOfFrames,
+      frameNumber,
+      frameTimeMs: timing.frameTimeMs,
+      recommendedFps: timing.recommendedFps,
+      perFrameMeta: fgGeometry.perFrameMeta,
+      geometry,
+      parseWarnings: warnings,
+    });
   }
 
-  const windowCenterRaw = dataSet.floatString('x00281050');
-  const windowWidthRaw = dataSet.floatString('x00281051');
-  // AUD-09 (remediation 2026-12-01): multiframe files are imported as a
-  // single image showing frame 1 only. State that explicitly at import
-  // (named frame count) instead of leaving frames 2..N silently
-  // unreachable. Expanding multiframe files into per-frame images is
-  // NOT done here — that is a feature, not a bug fix.
-  const numberOfFrames = dataSet.intString('x00280008') ?? 1;
-  if (numberOfFrames > 1) {
-    warnings.push(
-      `Multiframe file (${numberOfFrames} frames) — only frame 1 is displayed; frames 2–${numberOfFrames} are not reachable in this viewer`,
-    );
-  }
-  // Register with the Cornerstone wadouri file loader. This only hands
-  // the File object to the loader; decoding happens on demand.
-  const imageId = wadouri.fileManager.add(file);
+  return out;
+}
 
-  return {
-    file,
-    imageId,
-    patientID: dataSet.string('x00100020'),
-    issuerOfPatientID: dataSet.string('x00100021'),
-    patientName: dataSet.string('x00100010'),
-    studyInstanceUID: dataSet.string('x0020000d'),
-    seriesInstanceUID: dataSet.string('x0020000e'),
-    sopInstanceUID,
-    contentHash,
-    transferSyntaxUID: dataSet.string('x00020010'),
-    sopClassUID,
-    modalityLutPresent: lutInspection.modalityLut.present,
-    voiLutPresent: lutInspection.voiLut.present,
-    rwvmPresent: lutInspection.realWorldValueMappingPresent,
-    geometrySource: geometry
-      ? geometryFromFunctionalGroups
-        ? 'functional-groups'
-        : 'top-level'
-      : undefined,
-    modality: dataSet.string('x00080060'),
-    studyDate: dataSet.string('x00080020'),
-    seriesDescription: dataSet.string('x0008103e'),
-    instanceNumber: dataSet.intString('x00200013'),
-    rows,
-    columns,
-    bitsStored: dataSet.uint16('x00280101'),
-    photometricInterpretation: dataSet.string('x00280004'),
-    pixelSpacing,
-    imagePositionPatient,
-    imageOrientationPatient,
-    rescaleSlope: dataSet.floatString('x00281053'),
-    rescaleIntercept: dataSet.floatString('x00281052'),
-    sliceThickness:
-      dataSet.floatString('x00180050') ?? fgGeometry.sliceThickness,
-    windowCenter: windowCenterRaw,
-    windowWidth: windowWidthRaw,
-    frameOfReferenceUID: dataSet.string('x00200052'),
-    numberOfFrames,
-    geometry,
-    parseWarnings: warnings,
-  };
+export async function parseDicomFile(file: File): Promise<ParsedDicom> {
+  const frames = await parseDicomInternal(file, false);
+  return frames[0]!;
+}
+
+/**
+ * Full frame-aware DICOM ingestion: returns one ParsedDicom per frame
+ * (1..NumberOfFrames), extracting per-frame geometry, rescale, VOI, and
+ * cine timing from functional groups while registering the File once.
+ */
+export async function parseDicomFrames(file: File): Promise<ParsedDicom[]> {
+  return parseDicomInternal(file, true);
 }
 
 /** Group parsed images into studies -> series. Images inside a series are sorted by geometry.
@@ -941,6 +1086,7 @@ export function groupIntoStudies(parsed: ParsedDicom[]): Study[] {
         studyInstanceUID: studyUID,
         patientID: img.patientID,
         issuerOfPatientID: img.issuerOfPatientID,
+        patientAuthority: img.patientAuthority,
         patientName: img.patientName,
         studyDate: img.studyDate,
         modalities: [],
@@ -950,6 +1096,9 @@ export function groupIntoStudies(parsed: ParsedDicom[]): Study[] {
     }
     if (!study.issuerOfPatientID && img.issuerOfPatientID) {
       study.issuerOfPatientID = img.issuerOfPatientID;
+    }
+    if (!study.patientAuthority && img.patientAuthority) {
+      study.patientAuthority = img.patientAuthority;
     }
     if (img.modality && !study.modalities.includes(img.modality)) {
       study.modalities.push(img.modality);
@@ -961,10 +1110,14 @@ export function groupIntoStudies(parsed: ParsedDicom[]): Study[] {
         seriesInstanceUID: seriesUID2,
         modality: img.modality,
         seriesDescription: img.seriesDescription,
+        isMultiframe: (img.numberOfFrames ?? 1) > 1,
+        recommendedFps: img.recommendedFps,
         images: [],
       };
       study.series.push(series);
     }
+    if ((img.numberOfFrames ?? 1) > 1) series.isMultiframe = true;
+    if (!series.recommendedFps && img.recommendedFps) series.recommendedFps = img.recommendedFps;
     series.images.push(img);
   }
   for (const study of studyMap.values()) {
@@ -1070,25 +1223,28 @@ export function checkImportBatch(
   // { patientID, issuer, studyUID }; Study UID -> { patientID, issuer }.
   const knownIdentity = new Map<
     string,
-    { patientID?: string; issuerOfPatientID?: string; studyUID?: string }
+    { patientID?: string; issuerOfPatientID?: string; patientAuthority?: PatientAuthority; studyUID?: string }
   >();
   const studyPatient = new Map<
     string,
-    { patientID: string; issuerOfPatientID?: string }
+    { patientID: string; issuerOfPatientID?: string; patientAuthority?: PatientAuthority }
   >();
   const remember = (img: ParsedDicom): void => {
     const key = dedupeKey(img);
+    const authority = img.patientAuthority ?? (img.issuerOfPatientID ? { issuer: img.issuerOfPatientID } : undefined);
     if (key && !knownIdentity.has(key)) {
       knownIdentity.set(key, {
         patientID: img.patientID,
-        issuerOfPatientID: img.issuerOfPatientID,
+        issuerOfPatientID: img.issuerOfPatientID ?? authority?.issuer,
+        patientAuthority: authority,
         studyUID: img.studyInstanceUID,
       });
     }
     if (img.studyInstanceUID && img.patientID && !studyPatient.has(img.studyInstanceUID)) {
       studyPatient.set(img.studyInstanceUID, {
         patientID: img.patientID,
-        issuerOfPatientID: img.issuerOfPatientID,
+        issuerOfPatientID: img.issuerOfPatientID ?? authority?.issuer,
+        patientAuthority: authority,
       });
     }
     noteModality(img);
@@ -1099,9 +1255,11 @@ export function checkImportBatch(
     }
     // A study whose patientID is known even when no image carries it.
     if (study.studyInstanceUID && study.patientID && !studyPatient.has(study.studyInstanceUID)) {
+      const authority = study.patientAuthority ?? (study.issuerOfPatientID ? { issuer: study.issuerOfPatientID } : undefined);
       studyPatient.set(study.studyInstanceUID, {
         patientID: study.patientID,
-        issuerOfPatientID: study.issuerOfPatientID,
+        issuerOfPatientID: study.issuerOfPatientID ?? authority?.issuer,
+        patientAuthority: authority,
       });
     }
   }
@@ -1129,8 +1287,8 @@ export function checkImportBatch(
         // A2-06: same PatientID, different IssuerOfPatientID — a
         // different patient. Both issuers are named; a missing
         // issuer on either side is not conflicting data.
-        const knownIssuer = known.issuerOfPatientID;
-        const newIssuer = img.issuerOfPatientID;
+        const knownIssuer = known.issuerOfPatientID ?? known.patientAuthority?.issuer;
+        const newIssuer = img.issuerOfPatientID ?? img.patientAuthority?.issuer;
         if (
           knownPid && newPid && knownPid === newPid &&
           knownIssuer && newIssuer && knownIssuer !== newIssuer
@@ -1143,6 +1301,23 @@ export function checkImportBatch(
               `already imported with IssuerOfPatientID ${knownIssuer}, this file claims IssuerOfPatientID ${newIssuer}. ` +
               `The same PatientID under different issuers is a different patient — ` +
               `the conflicting file was refused and was not merged into the study.`,
+          });
+          continue;
+        }
+        const knownAuth = known.patientAuthority;
+        const imgAuth = img.patientAuthority ?? (img.issuerOfPatientID ? { issuer: img.issuerOfPatientID } : undefined);
+        if (
+          knownAuth && imgAuth &&
+          hasPatientIdentityConflict(
+            { patientID: known.patientID, patientAuthority: knownAuth },
+            { patientID: img.patientID, patientAuthority: imgAuth },
+          )
+        ) {
+          conflicts.push({
+            fileName,
+            message:
+              `Patient identity authority conflict for PatientID ${knownPid ?? 'unknown'}: ` +
+              `the assigning authority qualifiers do not match the existing study — file refused.`,
           });
           continue;
         }
@@ -1177,19 +1352,38 @@ export function checkImportBatch(
         });
         continue;
       }
-      // A2-06: same Study UID, same PatientID, different issuer.
+      // A2-06: same Study UID, same PatientID, different issuer / qualifiers.
+      const knownStudyIssuer = known?.issuerOfPatientID ?? known?.patientAuthority?.issuer;
+      const imgIssuer = img.issuerOfPatientID ?? img.patientAuthority?.issuer;
       if (
         known && known.patientID === img.patientID &&
-        known.issuerOfPatientID && img.issuerOfPatientID &&
-        known.issuerOfPatientID !== img.issuerOfPatientID
+        knownStudyIssuer && imgIssuer &&
+        knownStudyIssuer !== imgIssuer
       ) {
         conflicts.push({
           fileName,
           message:
             `IssuerOfPatientID conflict on StudyInstanceUID ${img.studyInstanceUID} for PatientID ${img.patientID}: ` +
-            `study already imported with IssuerOfPatientID ${known.issuerOfPatientID}, this file claims IssuerOfPatientID ${img.issuerOfPatientID}. ` +
+            `study already imported with IssuerOfPatientID ${knownStudyIssuer}, this file claims IssuerOfPatientID ${imgIssuer}. ` +
             `The same PatientID under different issuers is a different patient — ` +
             `the conflicting file was refused and was not merged into the study.`,
+        });
+        continue;
+      }
+      const knownAuth2 = known?.patientAuthority;
+      const imgAuth2 = img.patientAuthority ?? (img.issuerOfPatientID ? { issuer: img.issuerOfPatientID } : undefined);
+      if (
+        known && knownAuth2 && imgAuth2 &&
+        hasPatientIdentityConflict(
+          { patientID: known.patientID, patientAuthority: knownAuth2 },
+          { patientID: img.patientID, patientAuthority: imgAuth2 },
+        )
+      ) {
+        conflicts.push({
+          fileName,
+          message:
+            `Patient identity authority conflict on StudyInstanceUID ${img.studyInstanceUID} for PatientID ${img.patientID}: ` +
+            `assigning authority qualifiers do not match the existing study — file refused.`,
         });
         continue;
       }
@@ -1246,6 +1440,9 @@ export function mergeStudies(existing: Study[], incoming: Study[]): Study[] {
     if (!study.issuerOfPatientID && inStudy.issuerOfPatientID) {
       study.issuerOfPatientID = inStudy.issuerOfPatientID;
     }
+    if (!study.patientAuthority && inStudy.patientAuthority) {
+      study.patientAuthority = inStudy.patientAuthority;
+    }
     if (!study.patientName && inStudy.patientName) study.patientName = inStudy.patientName;
     if (!study.studyDate && inStudy.studyDate) study.studyDate = inStudy.studyDate;
     for (const mod of inStudy.modalities) {
@@ -1299,17 +1496,20 @@ export async function renderThumbnail(
   }
   const ts = dataSet.string('x00020010');
   if (!ts || !SUPPORTED_TRANSFER_SYNTAXES.has(ts)) {
-    return { ok: false, reason: `unsupported transfer syntax ${ts ?? '—'}` };
+    return { ok: false, reason: `compressed/external TS ${ts ?? '—'}` };
   }
   const samplesPerPixel = dataSet.uint16('x00280002') ?? 1;
   const photometric = dataSet.string('x00280004');
   const bitsAllocated = dataSet.uint16('x00280100') ?? 8;
+  const pixelRep = dataSet.uint16('x00280103') ?? 0;
   const rows = dataSet.uint16('x00280010');
   const columns = dataSet.uint16('x00280011');
   const pixelDataElement = dataSet.elements['x7fe00010'];
+  const isMono = photometric === 'MONOCHROME1' || photometric === 'MONOCHROME2';
+  const isRgb = samplesPerPixel === 3 && photometric === 'RGB' && bitsAllocated === 8;
   if (
-    samplesPerPixel !== 1 ||
-    (photometric !== 'MONOCHROME1' && photometric !== 'MONOCHROME2') ||
+    (!isMono && !isRgb) ||
+    (isMono && samplesPerPixel !== 1) ||
     (bitsAllocated !== 8 && bitsAllocated !== 16) ||
     !rows ||
     !columns ||
@@ -1319,32 +1519,75 @@ export async function renderThumbnail(
   }
   const count = rows * columns;
   const offset = pixelDataElement.dataOffset;
-  // B-06: a truncated file's declared PixelData can run past the end
-  // of the buffer — the DataView below would throw a RangeError. Treat
-  // it as an unreadable thumbnail, never as an exception.
-  const bytesPerPixel = bitsAllocated === 16 ? 2 : 1;
-  if (
-    offset < 0 ||
-    offset + count * bytesPerPixel > byteArray.length
-  ) {
+  const bytesPerPixel = (bitsAllocated === 16 ? 2 : 1) * samplesPerPixel;
+  if (offset < 0 || offset + count * bytesPerPixel > byteArray.length) {
     return { ok: false, reason: 'truncated pixel data' };
   }
-  const values = new Float32Array(count);
-  const slope = dataSet.floatString('x00281053') ?? 1;
-  const intercept = dataSet.floatString('x00281052') ?? 0;
+
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return { ok: false, reason: 'no 2d canvas context' };
+  const imageData = ctx.createImageData(size, size);
+
+  if (isRgb) {
+    const planar = dataSet.uint16('x00280006') ?? 0;
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const srcRow = Math.min(rows - 1, Math.floor((y / size) * rows));
+        const srcCol = Math.min(columns - 1, Math.floor((x / size) * columns));
+        const idx = srcRow * columns + srcCol;
+        const o = (y * size + x) * 4;
+        if (planar === 1) {
+          imageData.data[o] = byteArray[offset + idx]!;
+          imageData.data[o + 1] = byteArray[offset + count + idx]!;
+          imageData.data[o + 2] = byteArray[offset + count * 2 + idx]!;
+        } else {
+          const p = offset + idx * 3;
+          imageData.data[o] = byteArray[p]!;
+          imageData.data[o + 1] = byteArray[p + 1]!;
+          imageData.data[o + 2] = byteArray[p + 2]!;
+        }
+        imageData.data[o + 3] = 255;
+      }
+    }
+    ctx.putImageData(imageData, 0, 0);
+    return { ok: true };
+  }
+
+  const padding = extractPixelPadding(dataSet, pixelRep);
+  const modLutSeq = parseLutSequence(dataSet, 'x00283000', pixelRep === 1);
+  const useModLut = Boolean(modLutSeq.present && modLutSeq.lut?.valid && !modLutSeq.lut.identity);
+  const rawStored = new Float32Array(count);
   if (bitsAllocated === 16) {
     const view = new DataView(byteArray.buffer, byteArray.byteOffset + offset, count * 2);
     for (let i = 0; i < count; i++) {
-      values[i] = view.getUint16(i * 2, true) * slope + intercept;
+      rawStored[i] = pixelRep === 1 ? view.getInt16(i * 2, true) : view.getUint16(i * 2, true);
     }
   } else {
     for (let i = 0; i < count; i++) {
-      values[i] = byteArray[offset + i] * slope + intercept;
+      const b = byteArray[offset + i]!;
+      rawStored[i] = pixelRep === 1 && b >= 128 ? b - 256 : b;
     }
   }
+
+  let values: Float32Array;
+  if (useModLut && modLutSeq.lut) {
+    values = applyModalityLut(rawStored, modLutSeq.lut);
+  } else {
+    const slope = dataSet.floatString('x00281053') ?? 1;
+    const intercept = dataSet.floatString('x00281052') ?? 0;
+    values = new Float32Array(count);
+    for (let i = 0; i < count; i++) {
+      values[i] = rawStored[i]! * slope + intercept;
+    }
+  }
+
   let min = Infinity;
   let max = -Infinity;
-  for (const v of values) {
+  for (let i = 0; i < count; i++) {
+    if (isPixelPadding(rawStored[i]!, padding)) continue;
+    const v = values[i]!;
     if (v < min) min = v;
     if (v > max) max = v;
   }
@@ -1352,17 +1595,11 @@ export async function renderThumbnail(
     return { ok: false, reason: 'empty pixel data' };
   }
   const invert = photometric === 'MONOCHROME1';
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return { ok: false, reason: 'no 2d canvas context' };
-  const imageData = ctx.createImageData(size, size);
-  // Nearest-neighbour downsample to the square thumbnail.
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
       const srcRow = Math.min(rows - 1, Math.floor((y / size) * rows));
       const srcCol = Math.min(columns - 1, Math.floor((x / size) * columns));
-      let g = ((values[srcRow * columns + srcCol] - min) / (max - min)) * 255;
+      let g = ((values[srcRow * columns + srcCol]! - min) / (max - min)) * 255;
       if (invert) g = 255 - g;
       const o = (y * size + x) * 4;
       imageData.data[o] = g;

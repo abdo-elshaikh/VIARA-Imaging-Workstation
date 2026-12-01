@@ -34,6 +34,8 @@
  */
 
 import {
+  distanceMm,
+  distancePixels,
   pixelToPatient,
   type ImageGeometry,
   type PixelCoord,
@@ -45,8 +47,12 @@ export type { ImageGeometry, PixelCoord, Vec3 } from './geometry';
 export type MeasurementKind =
   | 'distance'
   | 'angle'
+  | 'cobb-angle'
+  | 'bidirectional'
   | 'ellipse-roi'
   | 'rect-roi'
+  | 'polygon-roi'
+  | 'freehand-roi'
   | 'point'
   | 'text';
 
@@ -79,6 +85,26 @@ export interface AngleMeasurement extends BaseMeasurement {
   valueDeg: number | null;
 }
 
+export interface CobbAngleMeasurement extends BaseMeasurement {
+  kind: 'cobb-angle';
+  line1: [PixelCoord, PixelCoord];
+  line2: [PixelCoord, PixelCoord];
+  /** Acute angle between the two lines in patient space (0..90 deg); null when uncalibrated. */
+  valueDeg: number | null;
+  /** Pixel-space angle fallback (0..90 deg). */
+  valuePxDeg: number;
+}
+
+export interface BidirectionalMeasurement extends BaseMeasurement {
+  kind: 'bidirectional';
+  longAxis: [PixelCoord, PixelCoord];
+  shortAxis: [PixelCoord, PixelCoord];
+  longMm: number | null;
+  shortMm: number | null;
+  longPx: number;
+  shortPx: number;
+}
+
 export interface RoiMeasurement extends BaseMeasurement {
   kind: 'ellipse-roi' | 'rect-roi';
   center: PixelCoord;
@@ -95,6 +121,21 @@ export interface RoiMeasurement extends BaseMeasurement {
   areaMm2: number | null;
   /** Area in pixel units (always present). */
   areaPx: number;
+}
+
+export interface PolygonRoiMeasurement extends BaseMeasurement {
+  kind: 'polygon-roi' | 'freehand-roi';
+  points: PixelCoord[];
+  count: number;
+  min: number;
+  max: number;
+  mean: number;
+  stddev: number;
+  median: number;
+  areaMm2: number | null;
+  areaPx: number;
+  perimeterMm: number | null;
+  perimeterPx: number;
 }
 
 export interface PointAnnotation extends BaseMeasurement {
@@ -307,4 +348,205 @@ export function roiAreaMm2(geom: ImageGeometry, areaPx: number): number {
     );
   }
   return areaPx * rowSpacing * colSpacing;
+}
+
+/**
+ * Cobb angle: acute angle (0..90 deg) between two non-intersecting line
+ * segments in 3D patient space (or 2D pixel space when uncalibrated).
+ */
+export function cobbAngleDegrees(
+  geom: ImageGeometry,
+  l1a: PixelCoord,
+  l1b: PixelCoord,
+  l2a: PixelCoord,
+  l2b: PixelCoord,
+): number {
+  const p1a = pixelToPatient(geom, l1a);
+  const p1b = pixelToPatient(geom, l1b);
+  const p2a = pixelToPatient(geom, l2a);
+  const p2b = pixelToPatient(geom, l2b);
+  const v1: Vec3 = [p1b[0] - p1a[0], p1b[1] - p1a[1], p1b[2] - p1a[2]];
+  const v2: Vec3 = [p2b[0] - p2a[0], p2b[1] - p2a[1], p2b[2] - p2a[2]];
+  const n1 = Math.hypot(v1[0], v1[1], v1[2]);
+  const n2 = Math.hypot(v2[0], v2[1], v2[2]);
+  if (n1 === 0 || n2 === 0) {
+    throw new Error('cobbAngleDegrees: one of the line segments has zero length.');
+  }
+  const cos = Math.abs(v1[0] * v2[0] + v1[1] * v2[1] + v1[2] * v2[2]) / (n1 * n2);
+  return (Math.acos(Math.min(1, Math.max(0, cos))) * 180) / Math.PI;
+}
+
+export function cobbAnglePixels(
+  l1a: PixelCoord,
+  l1b: PixelCoord,
+  l2a: PixelCoord,
+  l2b: PixelCoord,
+): number {
+  const v1r = l1b.row - l1a.row;
+  const v1c = l1b.col - l1a.col;
+  const v2r = l2b.row - l2a.row;
+  const v2c = l2b.col - l2a.col;
+  const n1 = Math.hypot(v1r, v1c);
+  const n2 = Math.hypot(v2r, v2c);
+  if (n1 === 0 || n2 === 0) {
+    throw new Error('cobbAnglePixels: one of the line segments has zero length.');
+  }
+  const cos = Math.abs(v1r * v2r + v1c * v2c) / (n1 * n2);
+  return (Math.acos(Math.min(1, Math.max(0, cos))) * 180) / Math.PI;
+}
+
+/**
+ * Bidirectional measurement (long axis + orthogonal short axis).
+ * Reports patient-space mm when `calibrated && geom !== null`, otherwise null
+ * for mm while always preserving pixel lengths.
+ */
+export function bidirectionalDimensions(
+  geom: ImageGeometry | null,
+  calibrated: boolean,
+  longA: PixelCoord,
+  longB: PixelCoord,
+  shortA: PixelCoord,
+  shortB: PixelCoord,
+): {
+  longPx: number;
+  shortPx: number;
+  longMm: number | null;
+  shortMm: number | null;
+} {
+  const longPx = distancePixels(longA, longB);
+  const shortPx = distancePixels(shortA, shortB);
+  if (!calibrated || !geom) {
+    return { longPx, shortPx, longMm: null, shortMm: null };
+  }
+  return {
+    longPx,
+    shortPx,
+    longMm: distanceMm(geom, longA, longB),
+    shortMm: distanceMm(geom, shortA, shortB),
+  };
+}
+
+/** Ray-casting point-in-polygon inclusion test in (row, col) pixel space. */
+export function pointInPolygon(
+  row: number,
+  col: number,
+  points: readonly PixelCoord[],
+): boolean {
+  if (points.length < 3) return false;
+  let inside = false;
+  for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
+    const ri = points[i]!.row;
+    const ci = points[i]!.col;
+    const rj = points[j]!.row;
+    const cj = points[j]!.col;
+    const intersect =
+      (ri > row) !== (rj > row) &&
+      col < ((cj - ci) * (row - ri)) / (rj - ri) + ci;
+    if (intersect) inside = !inside;
+  }
+  return inside;
+}
+
+export function polygonAreaPx(points: readonly PixelCoord[]): number {
+  if (points.length < 3) return 0;
+  let sum = 0;
+  for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
+    sum += points[j]!.col * points[i]!.row - points[i]!.col * points[j]!.row;
+  }
+  return Math.abs(sum) / 2;
+}
+
+export function polygonPerimeterPx(points: readonly PixelCoord[]): number {
+  if (points.length < 2) return 0;
+  let total = 0;
+  for (let i = 0; i < points.length; i++) {
+    const a = points[i]!;
+    const b = points[(i + 1) % points.length]!;
+    total += Math.hypot(b.row - a.row, b.col - a.col);
+  }
+  return total;
+}
+
+export function polygonAreaMm2(geom: ImageGeometry, points: readonly PixelCoord[]): number {
+  return roiAreaMm2(geom, polygonAreaPx(points));
+}
+
+export function polygonPerimeterMm(geom: ImageGeometry, points: readonly PixelCoord[]): number {
+  if (points.length < 2) return 0;
+  let total = 0;
+  for (let i = 0; i < points.length; i++) {
+    const pa = pixelToPatient(geom, points[i]!);
+    const pb = pixelToPatient(geom, points[(i + 1) % points.length]!);
+    total += Math.hypot(pb[0] - pa[0], pb[1] - pa[1], pb[2] - pa[2]);
+  }
+  return total;
+}
+
+/**
+ * Statistics over pixel centres inside a closed polygon/freehand ROI.
+ * Shares the exact same empty-ROI contract and population stddev rule
+ * as `computeRoiStats`.
+ */
+export function computePolygonRoiStats(
+  values: ArrayLike<number>,
+  rows: number,
+  cols: number,
+  points: readonly PixelCoord[],
+): RoiStats {
+  if (!Number.isInteger(rows) || !Number.isInteger(cols) || rows <= 0 || cols <= 0) {
+    throw new RangeError(`computePolygonRoiStats: invalid rows=${rows} cols=${cols}`);
+  }
+  if (values.length !== rows * cols) {
+    throw new RangeError(`computePolygonRoiStats: values.length !== rows * cols`);
+  }
+  if (points.length < 3) {
+    return { count: 0, min: null, max: null, mean: null, stddev: null, median: null };
+  }
+  let minR = Infinity;
+  let maxR = -Infinity;
+  let minC = Infinity;
+  let maxC = -Infinity;
+  for (const p of points) {
+    if (p.row < minR) minR = p.row;
+    if (p.row > maxR) maxR = p.row;
+    if (p.col < minC) minC = p.col;
+    if (p.col > maxC) maxC = p.col;
+  }
+  const rStart = Math.max(0, Math.floor(minR));
+  const rEnd = Math.min(rows - 1, Math.ceil(maxR));
+  const cStart = Math.max(0, Math.floor(minC));
+  const cEnd = Math.min(cols - 1, Math.ceil(maxC));
+
+  const included: number[] = [];
+  for (let r = rStart; r <= rEnd; r++) {
+    for (let c = cStart; c <= cEnd; c++) {
+      if (pointInPolygon(r, c, points)) {
+        const v = values[r * cols + c];
+        if (Number.isFinite(v)) included.push(v);
+      }
+    }
+  }
+  const count = included.length;
+  if (count === 0) {
+    return { count: 0, min: null, max: null, mean: null, stddev: null, median: null };
+  }
+  let min = included[0]!;
+  let max = included[0]!;
+  let sum = 0;
+  for (const v of included) {
+    if (v < min) min = v;
+    if (v > max) max = v;
+    sum += v;
+  }
+  const mean = sum / count;
+  let sqDiff = 0;
+  for (const v of included) {
+    const d = v - mean;
+    sqDiff += d * d;
+  }
+  const stddev = Math.sqrt(sqDiff / count);
+  const sorted = [...included].sort((a, b) => a - b);
+  const mid = Math.floor(count / 2);
+  const median = count % 2 === 1 ? sorted[mid]! : (sorted[mid - 1]! + sorted[mid]!) / 2;
+  return { count, min, max, mean, stddev, median };
 }

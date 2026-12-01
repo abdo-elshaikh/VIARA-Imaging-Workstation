@@ -126,6 +126,7 @@ import type { ModeCapabilities } from '../lib/modes';
 import type { LaunchErrorCode, LaunchRequest } from '../lib/launch';
 import type { KeyImage } from '../lib/persistence';
 import type { Voi } from './Viewport';
+import './patient.css';
 
 /** Tools the patient shell is allowed to drive. Measurement tools are NOT here. */
 export type PatientTool = 'windowlevel' | 'zoom' | 'pan';
@@ -360,7 +361,17 @@ export default function PatientView({
 
       {/* Viewport supplied by App. Only rendered when the scope is
           valid AND images exist — a refused scope never shows it. */}
-      <div className="patient-viewport" data-testid="patient-viewport">
+      <div
+        className="patient-viewport"
+        data-testid="patient-viewport"
+        onWheel={(e) => {
+          if (!hasImages) return;
+          if (Math.abs(e.deltaY) >= 8) {
+            e.preventDefault();
+            onFrameChange(clampFrame(frameIndex + (e.deltaY > 0 ? 1 : -1)));
+          }
+        }}
+      >
         {scope.ok && hasImages ? children : <p className="empty-note">{PATIENT_LABELS.noStudy}</p>}
       </div>
 

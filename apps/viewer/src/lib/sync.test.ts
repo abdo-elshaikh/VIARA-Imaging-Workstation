@@ -100,6 +100,7 @@ function makeStudy(patientID: string | undefined, studyDate = '20261101'): Study
   const study: Study = {
     studyInstanceUID: '1.2.3.study',
     studyDate,
+    patientAuthority: { issuer: 'TEST_HOSPITAL' },
     modalities: ['CT'],
     series: [],
   };
@@ -312,8 +313,10 @@ describe('Wave 1 — A2-06 canCompare refuses same PatientID under different iss
   it('same PatientID + same issuer compares', () => {
     const a = makeStudy('P123');
     a.issuerOfPatientID = 'HOSPITAL-A';
+    a.patientAuthority = { issuer: 'HOSPITAL-A' };
     const b = makeStudy('P123');
     b.issuerOfPatientID = 'HOSPITAL-A';
+    b.patientAuthority = { issuer: 'HOSPITAL-A' };
     const result = canCompare(a, b);
     expect(result.ok).toBe(true);
   });
@@ -321,20 +324,27 @@ describe('Wave 1 — A2-06 canCompare refuses same PatientID under different iss
   it('same PatientID under different issuers is refused, naming both issuers', () => {
     const a = makeStudy('P123');
     a.issuerOfPatientID = 'HOSPITAL-A';
+    a.patientAuthority = { issuer: 'HOSPITAL-A' };
     const b = makeStudy('P123');
     b.issuerOfPatientID = 'HOSPITAL-B';
+    b.patientAuthority = { issuer: 'HOSPITAL-B' };
     const result = canCompare(a, b);
     expect(result.ok).toBe(false);
-    expect(result.error).toBe('patient-mismatch');
+    expect(result.error).toBe('patient-authority-mismatch');
     expect(result.message).toContain('HOSPITAL-A');
     expect(result.message).toContain('HOSPITAL-B');
   });
 
-  it('a missing issuer on one side is not a mismatch', () => {
+  it('V8-01: a missing issuer on one side fails closed with missing-patient-authority', () => {
     const a = makeStudy('P123');
     a.issuerOfPatientID = 'HOSPITAL-A';
-    const result = canCompare(a, makeStudy('P123'));
-    expect(result.ok).toBe(true);
+    a.patientAuthority = { issuer: 'HOSPITAL-A' };
+    const b = makeStudy('P123');
+    b.patientAuthority = undefined;
+    b.issuerOfPatientID = undefined;
+    const result = canCompare(a, b);
+    expect(result.ok).toBe(false);
+    expect(result.error).toBe('missing-patient-authority');
   });
 });
 

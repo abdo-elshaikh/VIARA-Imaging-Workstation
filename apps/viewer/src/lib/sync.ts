@@ -28,6 +28,11 @@
 import type { ParsedDicom, Series, Study } from './dicom';
 import { calibrationStatus, slicePosition, type Vec3 } from './geometry';
 import { checkFrameOfReference } from './registration';
+import {
+  resolveSamePatient,
+  type EnterpriseIdentityMapping,
+  type ScopedIdentity,
+} from './patientIdentity';
 
 /** Tolerance for comparing ImageOrientationPatient direction cosines. */
 const IOP_EPS = 1e-3;
@@ -38,7 +43,18 @@ const RANGE_EPS = 1e-3;
 export type CompareErrorCode =
   | 'patient-mismatch'
   | 'missing-patient-id'
+  | 'missing-patient-authority'
+  | 'patient-authority-mismatch'
+  | 'patient-scope-mismatch'
+  | 'enterprise-identity-unresolved'
   | 'missing-study';
+
+export interface CompareOptions {
+  /** Trusted deployment mapping; never supplied by imported DICOM data. */
+  enterpriseMappings?: readonly EnterpriseIdentityMapping[];
+  /** Require both studies to resolve through the enterprise mapping. */
+  requireEnterpriseMapping?: boolean;
+}
 
 export interface CompareResult {
   ok: boolean;
@@ -83,15 +99,26 @@ function issuerOrNull(study: Study | null | undefined): string | null {
   return issuer;
 }
 
+function toScopedIdentity(study: Study): ScopedIdentity {
+  const issuer = issuerOrNull(study);
+  return {
+    patientID: study.patientID,
+    patientAuthority: study.patientAuthority ?? (issuer ? { issuer } : undefined),
+    identityScope: study.identityScope,
+  };
+}
+
 /**
- * Gate for F2 comparison: both studies must be for the same patient.
- * Exact string equality on PatientID; a missing PatientID on either
- * side refuses (never match by patient name). Different IDs refuse
- * with error 'patient-mismatch'.
+ * Gate for F2 comparison: both studies must resolve to the same patient.
+ * Identity equivalence is delegated to `resolveSamePatient` (exact local
+ * Patient ID + complete assigning authority, tenant/branch claims, or a
+ * trusted enterprise mapping). A missing ID or authority is an explicit
+ * refusal; patient name is never used as a substitute.
  */
 export function canCompare(
   current: Study | null | undefined,
   prior: Study | null | undefined,
+  options: CompareOptions = {},
 ): CompareResult {
   if (!current || !prior) {
     return {
@@ -101,49 +128,100 @@ export function canCompare(
         'Comparison refused: two studies are required — select a current study and a prior study.',
     };
   }
-  const currentId = patientIdOrNull(current);
-  const priorId = patientIdOrNull(prior);
-  if (!currentId || !priorId) {
-    const side =
-      !currentId && !priorId
-        ? 'both studies'
-        : !currentId
-          ? 'the current study'
-          : 'the prior study';
-    return {
-      ok: false,
-      error: 'missing-patient-id',
-      message:
-        `Comparison refused: Patient ID is missing on ${side} — patient identity cannot be confirmed. ` +
-        'Patient name is never used as a substitute for Patient ID.',
-    };
+  const resolution = resolveSamePatient(
+    toScopedIdentity(current),
+    toScopedIdentity(prior),
+    options,
+  );
+  if (resolution.ok) return { ok: true };
+
+  switch (resolution.error) {
+    case 'missing-patient-id': {
+      const currentId = patientIdOrNull(current);
+      const priorId = patientIdOrNull(prior);
+      const side =
+        !currentId && !priorId
+          ? 'both studies'
+          : !currentId
+            ? 'the current study'
+            : 'the prior study';
+      return {
+        ok: false,
+        error: 'missing-patient-id',
+        message:
+          `Comparison refused: Patient ID is missing on ${side} — patient identity cannot be confirmed. ` +
+          'Patient name is never used as a substitute for Patient ID.',
+      };
+    }
+    case 'patient-id-mismatch':
+      return {
+        ok: false,
+        error: 'patient-mismatch',
+        message:
+          `Comparison refused: Patient ID mismatch — current study is Patient ${patientIdOrNull(current)} ` +
+          `and prior study is Patient ${patientIdOrNull(prior)}. The two studies are not for the same patient.`,
+      };
+    case 'tenant-mismatch':
+      return {
+        ok: false,
+        error: 'patient-scope-mismatch',
+        message:
+          'Comparison refused: the studies were opened in different tenants. Patient identity cannot cross a tenant boundary.',
+      };
+    case 'branch-mismatch':
+      return {
+        ok: false,
+        error: 'patient-scope-mismatch',
+        message:
+          'Comparison refused: the studies were opened in different branches with independently assigned identifiers.',
+      };
+    case 'enterprise-unmapped':
+      return {
+        ok: false,
+        error: 'enterprise-identity-unresolved',
+        message:
+          'Comparison refused: the enterprise patient index does not map both studies to the same trusted patient. ' +
+          'Unresolved enterprise identity is not treated as a match.',
+      };
+    case 'enterprise-ambiguous':
+      return {
+        ok: false,
+        error: 'enterprise-identity-unresolved',
+        message:
+          'Comparison refused: more than one enterprise identity mapping matches a study. The mapping is ambiguous and was not applied.',
+      };
+    case 'enterprise-mismatch':
+      return {
+        ok: false,
+        error: 'enterprise-identity-unresolved',
+        message:
+          'Comparison refused: the studies resolve to different enterprise patients.',
+      };
+    case 'missing-authority':
+      return {
+        ok: false,
+        error: 'missing-patient-authority',
+        message: 'Comparison refused: both studies require a complete Patient ID issuer.',
+      };
+    case 'authority-mismatch': {
+      const currentIssuer = issuerOrNull(current) ?? 'qualifier mismatch';
+      const priorIssuer = issuerOrNull(prior) ?? 'qualifier mismatch';
+      return {
+        ok: false,
+        error: 'patient-authority-mismatch',
+        message:
+          `Comparison refused: IssuerOfPatientID mismatch for PatientID ${patientIdOrNull(current)} — ` +
+          `current study was issued by ${currentIssuer} and prior study by ${priorIssuer}. ` +
+          'The same PatientID under different issuers is a different patient.',
+      };
+    }
+    default:
+      return {
+        ok: false,
+        error: 'patient-mismatch',
+        message: 'Comparison refused: patient identity could not be established.',
+      };
   }
-  if (currentId !== priorId) {
-    return {
-      ok: false,
-      error: 'patient-mismatch',
-      message:
-        `Comparison refused: Patient ID mismatch — current study is Patient ${currentId} ` +
-        `and prior study is Patient ${priorId}. The two studies are not for the same patient.`,
-    };
-  }
-  // A2-06: the same PatientID under different IssuerOfPatientID
-  // values is a different patient — comparison across issuers is
-  // refused, naming both issuers. A missing issuer on either side
-  // is not conflicting data.
-  const currentIssuer = issuerOrNull(current);
-  const priorIssuer = issuerOrNull(prior);
-  if (currentIssuer && priorIssuer && currentIssuer !== priorIssuer) {
-    return {
-      ok: false,
-      error: 'patient-mismatch',
-      message:
-        `Comparison refused: IssuerOfPatientID mismatch for PatientID ${currentId} — ` +
-        `current study was issued by ${currentIssuer} and prior study by ${priorIssuer}. ` +
-        `The same PatientID under different issuers is a different patient.`,
-    };
-  }
-  return { ok: true };
 }
 
 /** Distinct non-empty Frame of Reference UIDs carried by a series' images. */

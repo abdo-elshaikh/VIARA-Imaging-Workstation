@@ -87,3 +87,13 @@ EV-0085,artifacts/audit/screenshots/before/14-adv01-warning.png,screenshot,artif
 EV-0086,artifacts/audit/screenshots/before/15-after-rightclick.png,screenshot,artifacts/audit,
 EV-0087,artifacts/audit/screenshots/before/16-layout-2x2.png,screenshot,artifacts/audit,
 EV-0088,artifacts/audit/screenshots/before/17-dicomweb-search.png,screenshot,artifacts/audit,
+EV-0089,BASELINE_SOURCE_SHA256.txt,manifest,baseline,"SHA-256 baseline manifest for all 1,054 extracted source files (git baseline ac2898e9)"
+EV-0090,docs/validation/DICOM_CONFORMANCE_STATEMENT.md,conformance statement,validation,"Version-specific v0.1.0 DICOM Conformance Statement covering supported syntaxes, SOPs, STOW-RS/DICOMDIR/SEG"
+EV-0091,artifacts/validation/ui_and_functional_metrics.json,telemetry,headless/ui,"Chromium 1255 measurements: 1280x720..3840x2160 (44px toolbar, 0 clipped, 0 overflowX), 390x844 patient, multiframe, Oblique/CPR, DICOMDIR, RTL, 5x heap cycles"
+EV-0092,artifacts/validation/performance_benchmark.json,benchmark,performance,"Measured DICOM ingestion & study grouping benchmark across 50, 200, 500, 1000, 2000, 5000 instances (2554..4082 img/s)"
+EV-0093,apps/desktop/release/VIARA Desktop Workstation-0.1.0-setup.exe,installer,desktop/windows,"Native Windows NSIS installer (123,867,371 bytes) + Win-unpacked Electron 45 smoke test + IPC 15/15 + NavPolicy 7/7"
+EV-0094,audit/remediation/osv-scan-results.json,security scan,security,Live OSV vulnerability scan: viewer 0/261 vulnerabilities; desktop 2 dev-only build-tool hits
+EV-0095,artifacts/audit/screenshots/after-new/desktop-1440x900.png,screenshot,design/after-new,"Redesigned 1440x900 workstation screenshot (44px single-row toolbar, 0 clipping, 2x2 viewports)"
+EV-0096,artifacts/audit/screenshots/after-new/desktop-1280x720.png,screenshot,design/after-new,"Redesigned 1280x720 compact laptop workstation screenshot (0 clipped buttons, 0 overflowX)"
+EV-0097,artifacts/audit/screenshots/after-new/patient-390x844.png,screenshot,design/after-new,"Responsive 390x844 bilingual Arabic/English Patient Viewer screenshot (0px horizontal overflow, no overlap)"
+EV-0098,artifacts/audit/screenshots/after-new/mpr-oblique-1440x900.png,screenshot,design/after-new,MPR + interactive Double-Oblique & CPR workspace screenshot at 1440x900

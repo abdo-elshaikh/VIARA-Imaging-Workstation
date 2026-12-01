@@ -30,6 +30,7 @@
  *   brush disc (radius 3 mm): added/removed count ±5%.
  */
 
+import type { Vec3 } from './geometry';
 import type { Volume } from './volume';
 import type { MprPlane } from './volume';
 
@@ -380,4 +381,420 @@ export function maskSlice(
     }
   }
   return out;
+}
+
+// ---------------------------------------------------------------------------
+// Multilabel segmentation, 3D connected components, surface mesh & STL
+// ---------------------------------------------------------------------------
+
+export interface LabelMapVolume {
+  rows: number;
+  columns: number;
+  slices: number;
+  /** Integer label id per voxel (0 = background, 1..255 = segment label). */
+  data: Uint8Array;
+  names: Map<number, string>;
+}
+
+export function createLabelMap(volume: Volume): LabelMapVolume {
+  return {
+    rows: volume.rows,
+    columns: volume.columns,
+    slices: volume.slices,
+    data: new Uint8Array(volume.rows * volume.columns * volume.slices),
+    names: new Map(),
+  };
+}
+
+export function assignLabelFromMask(
+  labelMap: LabelMapVolume,
+  mask: SegmentMask,
+  labelId: number,
+  name?: string,
+): void {
+  if (!Number.isInteger(labelId) || labelId < 1 || labelId > 255) {
+    throw new RangeError(`assignLabelFromMask: labelId must be an integer 1..255, got ${labelId}`);
+  }
+  if (mask.length !== labelMap.data.length) {
+    throw new RangeError(`assignLabelFromMask: mask length ${mask.length} !== ${labelMap.data.length}`);
+  }
+  for (let i = 0; i < mask.length; i++) {
+    if (mask[i] === 1) labelMap.data[i] = labelId;
+  }
+  if (name) labelMap.names.set(labelId, name);
+}
+
+export function extractMaskForLabel(
+  labelMap: LabelMapVolume,
+  labelId: number,
+): SegmentMask {
+  const out = new Uint8Array(labelMap.data.length);
+  for (let i = 0; i < labelMap.data.length; i++) {
+    if (labelMap.data[i] === labelId) out[i] = 1;
+  }
+  return out;
+}
+
+export function multilabelStats(
+  labelMap: LabelMapVolume,
+  volume: Volume,
+): Map<number, SegmentStats> {
+  const result = new Map<number, SegmentStats>();
+  const present = new Set<number>();
+  for (let i = 0; i < labelMap.data.length; i++) {
+    const lbl = labelMap.data[i]!;
+    if (lbl > 0) present.add(lbl);
+  }
+  for (const lbl of present) {
+    result.set(lbl, segmentStats(extractMaskForLabel(labelMap, lbl), volume));
+  }
+  return result;
+}
+
+export interface ConnectedComponentInfo {
+  id: number;
+  voxelCount: number;
+  volumeMm3: number;
+  centroidVoxel: { slice: number; row: number; col: number };
+  centroidPatient: Vec3;
+  boundingBox: {
+    minSlice: number;
+    maxSlice: number;
+    minRow: number;
+    maxRow: number;
+    minCol: number;
+    maxCol: number;
+  };
+}
+
+export interface ConnectedComponentsResult {
+  componentCount: number;
+  labels: Int32Array;
+  components: ConnectedComponentInfo[];
+}
+
+/**
+ * Iterative 3D connected-component labeling using 6- or 26-connectivity.
+ * Components are sorted descending by voxel count and renumbered 1..K.
+ */
+export function connectedComponents3D(
+  mask: SegmentMask,
+  volume: Volume,
+  connectivity: 6 | 26 = 6,
+): ConnectedComponentsResult {
+  const { rows, columns, slices } = volume;
+  const total = rows * columns * slices;
+  if (mask.length !== total) {
+    throw new RangeError(`connectedComponents3D: mask length ${mask.length} !== ${total}`);
+  }
+  const rawLabels = new Int32Array(total);
+  const voxelVol = volume.rowSpacing * volume.colSpacing * volume.sliceSpacing;
+
+  const offsets: [number, number, number][] = [];
+  for (let ds = -1; ds <= 1; ds++) {
+    for (let dr = -1; dr <= 1; dr++) {
+      for (let dc = -1; dc <= 1; dc++) {
+        if (ds === 0 && dr === 0 && dc === 0) continue;
+        if (connectivity === 6 && Math.abs(ds) + Math.abs(dr) + Math.abs(dc) !== 1) continue;
+        offsets.push([ds, dr, dc]);
+      }
+    }
+  }
+
+  let nextId = 1;
+  const rawInfos: {
+    rawId: number;
+    voxelCount: number;
+    sumS: number;
+    sumR: number;
+    sumC: number;
+    minS: number;
+    maxS: number;
+    minR: number;
+    maxR: number;
+    minC: number;
+    maxC: number;
+  }[] = [];
+
+  const stack: number[] = [];
+  for (let i = 0; i < total; i++) {
+    if (mask[i] !== 1 || rawLabels[i] !== 0) continue;
+    const id = nextId++;
+    rawLabels[i] = id;
+    stack.push(i);
+    let voxelCount = 0;
+    let sumS = 0;
+    let sumR = 0;
+    let sumC = 0;
+    let minS = slices;
+    let maxS = -1;
+    let minR = rows;
+    let maxR = -1;
+    let minC = columns;
+    let maxC = -1;
+
+    while (stack.length > 0) {
+      const u = stack.pop()!;
+      const s = Math.floor(u / (rows * columns));
+      const rem = u - s * rows * columns;
+      const r = Math.floor(rem / columns);
+      const c = rem - r * columns;
+      voxelCount++;
+      sumS += s;
+      sumR += r;
+      sumC += c;
+      if (s < minS) minS = s;
+      if (s > maxS) maxS = s;
+      if (r < minR) minR = r;
+      if (r > maxR) maxR = r;
+      if (c < minC) minC = c;
+      if (c > maxC) maxC = c;
+
+      for (const [ds, dr, dc] of offsets) {
+        const ns = s + ds;
+        const nr = r + dr;
+        const nc = c + dc;
+        if (ns < 0 || ns >= slices || nr < 0 || nr >= rows || nc < 0 || nc >= columns) continue;
+        const v = (ns * rows + nr) * columns + nc;
+        if (mask[v] === 1 && rawLabels[v] === 0) {
+          rawLabels[v] = id;
+          stack.push(v);
+        }
+      }
+    }
+
+    rawInfos.push({
+      rawId: id,
+      voxelCount,
+      sumS,
+      sumR,
+      sumC,
+      minS,
+      maxS,
+      minR,
+      maxR,
+      minC,
+      maxC,
+    });
+  }
+
+  rawInfos.sort((a, b) => b.voxelCount - a.voxelCount || a.rawId - b.rawId);
+  const remap = new Int32Array(nextId);
+  const components: ConnectedComponentInfo[] = rawInfos.map((info, idx) => {
+    const newId = idx + 1;
+    remap[info.rawId] = newId;
+    const cs = info.sumS / info.voxelCount;
+    const cr = info.sumR / info.voxelCount;
+    const cc = info.sumC / info.voxelCount;
+    const centroidPatient: Vec3 = [
+      volume.origin[0] +
+        cc * volume.colSpacing * volume.rowDirection[0] +
+        cr * volume.rowSpacing * volume.colDirection[0] +
+        cs * volume.sliceSpacing * volume.sliceNormal[0],
+      volume.origin[1] +
+        cc * volume.colSpacing * volume.rowDirection[1] +
+        cr * volume.rowSpacing * volume.colDirection[1] +
+        cs * volume.sliceSpacing * volume.sliceNormal[1],
+      volume.origin[2] +
+        cc * volume.colSpacing * volume.rowDirection[2] +
+        cr * volume.rowSpacing * volume.colDirection[2] +
+        cs * volume.sliceSpacing * volume.sliceNormal[2],
+    ];
+    return {
+      id: newId,
+      voxelCount: info.voxelCount,
+      volumeMm3: info.voxelCount * voxelVol,
+      centroidVoxel: { slice: cs, row: cr, col: cc },
+      centroidPatient,
+      boundingBox: {
+        minSlice: info.minS,
+        maxSlice: info.maxS,
+        minRow: info.minR,
+        maxRow: info.maxR,
+        minCol: info.minC,
+        maxCol: info.maxC,
+      },
+    };
+  });
+
+  const labels = new Int32Array(total);
+  for (let i = 0; i < total; i++) {
+    if (rawLabels[i] > 0) labels[i] = remap[rawLabels[i]!]!;
+  }
+
+  return {
+    componentCount: components.length,
+    labels,
+    components,
+  };
+}
+
+export function keepLargestComponent(
+  mask: SegmentMask,
+  volume: Volume,
+  connectivity: 6 | 26 = 6,
+): SegmentMask {
+  const { labels } = connectedComponents3D(mask, volume, connectivity);
+  const out = new Uint8Array(mask.length);
+  for (let i = 0; i < labels.length; i++) {
+    if (labels[i] === 1) out[i] = 1;
+  }
+  return out;
+}
+
+export interface SurfaceTriangle {
+  v0: Vec3;
+  v1: Vec3;
+  v2: Vec3;
+  normal: Vec3;
+}
+
+export interface SurfaceMesh {
+  triangles: SurfaceTriangle[];
+  surfaceAreaMm2: number;
+  triangleCount: number;
+}
+
+/**
+ * Watertight boundary surface extraction over a binary 3D segment mask in
+ * LPS physical space (mm): emits 2 outward-oriented triangles for every exposed
+ * voxel boundary face, producing a closed manifold surface suitable for STL
+ * export and surface area measurement.
+ */
+export function extractSurfaceMesh(mask: SegmentMask, volume: Volume): SurfaceMesh {
+  const { rows, columns, slices } = volume;
+  const total = rows * columns * slices;
+  if (mask.length !== total) {
+    throw new RangeError(`extractSurfaceMesh: mask length ${mask.length} !== ${total}`);
+  }
+
+  const X = volume.rowDirection;
+  const Y = volume.colDirection;
+  const N = volume.sliceNormal;
+  const cs = volume.colSpacing;
+  const rs = volume.rowSpacing;
+  const ss = volume.sliceSpacing;
+
+  const isInside = (s: number, r: number, c: number): boolean => {
+    if (s < 0 || s >= slices || r < 0 || r >= rows || c < 0 || c >= columns) return false;
+    return mask[(s * rows + r) * columns + c] === 1;
+  };
+
+  const cornerPt = (s: number, r: number, c: number): Vec3 => [
+    volume.origin[0] +
+      (c - 0.5) * cs * X[0] +
+      (r - 0.5) * rs * Y[0] +
+      (s - 0.5) * ss * N[0],
+    volume.origin[1] +
+      (c - 0.5) * cs * X[1] +
+      (r - 0.5) * rs * Y[1] +
+      (s - 0.5) * ss * N[1],
+    volume.origin[2] +
+      (c - 0.5) * cs * X[2] +
+      (r - 0.5) * rs * Y[2] +
+      (s - 0.5) * ss * N[2],
+  ];
+
+  const triangles: SurfaceTriangle[] = [];
+  let surfaceAreaMm2 = 0;
+
+  const pushQuad = (a: Vec3, b: Vec3, c: Vec3, d: Vec3, nrm: Vec3, area: number) => {
+    triangles.push({ v0: a, v1: b, v2: c, normal: nrm });
+    triangles.push({ v0: a, v1: c, v2: d, normal: nrm });
+    surfaceAreaMm2 += area;
+  };
+
+  for (let s = 0; s < slices; s++) {
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < columns; c++) {
+        if (!isInside(s, r, c)) continue;
+        // 6 faces in LPS coordinates
+        if (!isInside(s, r, c + 1)) {
+          pushQuad(
+            cornerPt(s, r, c + 1),
+            cornerPt(s, r + 1, c + 1),
+            cornerPt(s + 1, r + 1, c + 1),
+            cornerPt(s + 1, r, c + 1),
+            X,
+            rs * ss,
+          );
+        }
+        if (!isInside(s, r, c - 1)) {
+          pushQuad(
+            cornerPt(s, r, c),
+            cornerPt(s + 1, r, c),
+            cornerPt(s + 1, r + 1, c),
+            cornerPt(s, r + 1, c),
+            [-X[0], -X[1], -X[2]],
+            rs * ss,
+          );
+        }
+        if (!isInside(s, r + 1, c)) {
+          pushQuad(
+            cornerPt(s, r + 1, c),
+            cornerPt(s + 1, r + 1, c),
+            cornerPt(s + 1, r + 1, c + 1),
+            cornerPt(s, r + 1, c + 1),
+            Y,
+            cs * ss,
+          );
+        }
+        if (!isInside(s, r - 1, c)) {
+          pushQuad(
+            cornerPt(s, r, c),
+            cornerPt(s, r, c + 1),
+            cornerPt(s + 1, r, c + 1),
+            cornerPt(s + 1, r, c),
+            [-Y[0], -Y[1], -Y[2]],
+            cs * ss,
+          );
+        }
+        if (!isInside(s + 1, r, c)) {
+          pushQuad(
+            cornerPt(s + 1, r, c),
+            cornerPt(s + 1, r, c + 1),
+            cornerPt(s + 1, r + 1, c + 1),
+            cornerPt(s + 1, r + 1, c),
+            N,
+            cs * rs,
+          );
+        }
+        if (!isInside(s - 1, r, c)) {
+          pushQuad(
+            cornerPt(s, r, c),
+            cornerPt(s, r + 1, c),
+            cornerPt(s, r + 1, c + 1),
+            cornerPt(s, r, c + 1),
+            [-N[0], -N[1], -N[2]],
+            cs * rs,
+          );
+        }
+      }
+    }
+  }
+
+  return {
+    triangles,
+    surfaceAreaMm2,
+    triangleCount: triangles.length,
+  };
+}
+
+/** Serialize a `SurfaceMesh` as ASCII STL (mm units). */
+export function surfaceMeshToStl(mesh: SurfaceMesh, solidName = 'viara_segment'): string {
+  const safeName = solidName.replace(/\s+/g, '_') || 'viara_segment';
+  const lines: string[] = [`solid ${safeName}`];
+  for (const t of mesh.triangles) {
+    lines.push(
+      `  facet normal ${t.normal[0].toFixed(6)} ${t.normal[1].toFixed(6)} ${t.normal[2].toFixed(6)}`,
+    );
+    lines.push('    outer loop');
+    lines.push(`      vertex ${t.v0[0].toFixed(4)} ${t.v0[1].toFixed(4)} ${t.v0[2].toFixed(4)}`);
+    lines.push(`      vertex ${t.v1[0].toFixed(4)} ${t.v1[1].toFixed(4)} ${t.v1[2].toFixed(4)}`);
+    lines.push(`      vertex ${t.v2[0].toFixed(4)} ${t.v2[1].toFixed(4)} ${t.v2[2].toFixed(4)}`);
+    lines.push('    endloop');
+    lines.push('  endfacet');
+  }
+  lines.push(`endsolid ${safeName}`);
+  return `${lines.join('\n')}\n`;
 }

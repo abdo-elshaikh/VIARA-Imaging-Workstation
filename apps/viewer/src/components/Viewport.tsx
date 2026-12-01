@@ -93,14 +93,30 @@ import { decodedPixelCountError } from '../lib/dicom';
 import {
   angleDegrees,
   applyRescale,
+  bidirectionalDimensions,
+  cobbAngleDegrees,
+  cobbAnglePixels,
+  computePolygonRoiStats,
   computeRoiStats,
+  polygonAreaMm2,
+  polygonAreaPx,
+  polygonPerimeterMm,
+  polygonPerimeterPx,
   roiAreaMm2,
   type AngleMeasurement,
+  type BidirectionalMeasurement,
+  type CobbAngleMeasurement,
   type DistanceMeasurement,
   type PointAnnotation,
+  type PolygonRoiMeasurement,
   type RoiMeasurement,
   type TextAnnotation,
 } from '../lib/measurements';
+import { applyModalityLut } from '../lib/lut';
+import {
+  DEFAULT_OVERLAY_CONFIG,
+  type OverlayConfig,
+} from '../lib/preferences';
 import { voiRange } from '../lib/windowing';
 import {
   ANNOTATION_COLORS,
@@ -118,10 +134,16 @@ export type ActiveTool =
   | 'windowlevel'
   | 'zoom'
   | 'pan'
+  | 'probe'
+  | 'magnify'
   | 'measure'
   | 'angle'
+  | 'cobb'
+  | 'bidirectional'
   | 'roiEllipse'
   | 'roiRect'
+  | 'roiPolygon'
+  | 'roiFreehand'
   | 'point'
   | 'text';
 
@@ -136,8 +158,11 @@ export const CINE_FPS_OPTIONS = [1, 4, 8, 16, 30] as const;
 // ---- measurement types (from lib/measurements.ts) -----------------------
 export type {
   AngleMeasurement,
+  BidirectionalMeasurement,
+  CobbAngleMeasurement,
   DistanceMeasurement,
   PointAnnotation,
+  PolygonRoiMeasurement,
   RoiMeasurement,
   TextAnnotation,
 } from '../lib/measurements';
@@ -145,7 +170,10 @@ export type {
 export type AnyMeasurement =
   | DistanceMeasurement
   | AngleMeasurement
+  | CobbAngleMeasurement
+  | BidirectionalMeasurement
   | RoiMeasurement
+  | PolygonRoiMeasurement
   | PointAnnotation
   | TextAnnotation;
 
@@ -225,6 +253,12 @@ interface Props {
    * view-only one (slice / brightness) instead.
    */
   readOnlyHint?: boolean;
+  /** Configurable overlay flags (preferences.overlays). */
+  overlays?: OverlayConfig;
+  /** Fullscreen state for this viewport slot. */
+  fullscreen?: boolean;
+  /** Toggle fullscreen maximization for this viewport. */
+  onToggleFullscreen?: () => void;
 }
 
 const PRIMARY_TOOLS = [
@@ -233,7 +267,16 @@ const PRIMARY_TOOLS = [
   PanTool.toolName,
 ] as const;
 
-const CLICK_TOOLS: ActiveTool[] = ['measure', 'angle', 'point', 'text'];
+const CLICK_TOOLS: ActiveTool[] = [
+  'probe',
+  'measure',
+  'angle',
+  'cobb',
+  'bidirectional',
+  'roiPolygon',
+  'point',
+  'text',
+];
 const ROI_TOOLS: ActiveTool[] = ['roiEllipse', 'roiRect'];
 
 /**
@@ -293,6 +336,9 @@ export default function Viewport({
   onCaptureClick,
   segmentOverlays,
   readOnlyHint = false,
+  overlays = DEFAULT_OVERLAY_CONFIG,
+  fullscreen = false,
+  onToggleFullscreen,
 }: Props) {
   const elementRef = useRef<HTMLDivElement>(null);
   const viewportRef = useRef<StackViewport | null>(null);
@@ -322,8 +368,23 @@ export default function Viewport({
    * the stack changes.
    */
   const [frameRangeNotice, setFrameRangeNotice] = useState<string | null>(null);
-  // Pending clicks for multi-click tools (distance: 1 point, angle: up to 2).
+  // Pending clicks for multi-click tools (distance, angle, cobb, bidirectional, polygon).
   const [pendingPoints, setPendingPoints] = useState<PixelCoord[]>([]);
+  // Live freehand drag contour points.
+  const [pendingFreehand, setPendingFreehand] = useState<PixelCoord[]>([]);
+  // Live pixel probe readout at cursor.
+  const [probeReadout, setProbeReadout] = useState<{
+    row: number;
+    col: number;
+    value: number;
+    unit: string;
+    patient: Vec3 | null;
+    canvasX: number;
+    canvasY: number;
+  } | null>(null);
+  // Live magnifying lens cursor coordinates relative to viewport-element.
+  const [magnifyPos, setMagnifyPos] = useState<{ x: number; y: number } | null>(null);
+  const magnifyCanvasRef = useRef<HTMLCanvasElement | null>(null);
   // Live ROI drag preview (pixel bounds), cleared on pointer-up.
   const [pendingRect, setPendingRect] = useState<{
     row0: number;
@@ -709,7 +770,16 @@ export default function Viewport({
   // ---- load stack when the assigned series changes -----------------------
   useEffect(() => {
     const viewport = viewportRef.current;
-    if (!viewport || imageIds.length === 0) return;
+    if (!viewport) return;
+    if (imageIds.length === 0) {
+      try {
+        viewport.removeAllActors();
+        viewport.render();
+      } catch {
+        /* empty stack reset is best-effort */
+      }
+      return;
+    }
     let cancelled = false;
     const start = Math.min(Math.max(0, frameIndexRef.current), imageIds.length - 1);
     viewport
@@ -772,16 +842,28 @@ export default function Viewport({
 
   // ---- primary tool switching (per viewport tool group) --------------------
   useEffect(() => {
+    setPendingPoints([]);
+    setPendingRect(null);
+    setPendingFreehand([]);
+    if (activeTool !== 'probe') setProbeReadout(null);
+    if (activeTool !== 'magnify') setMagnifyPos(null);
+
     const toolGroup = ToolGroupManager.getToolGroup(toolGroupId);
     if (!toolGroup) return;
     for (const name of PRIMARY_TOOLS) {
       toolGroup.setToolPassive(name);
     }
     if (
+      activeTool === 'probe' ||
+      activeTool === 'magnify' ||
       activeTool === 'measure' ||
       activeTool === 'angle' ||
+      activeTool === 'cobb' ||
+      activeTool === 'bidirectional' ||
       activeTool === 'roiEllipse' ||
       activeTool === 'roiRect' ||
+      activeTool === 'roiPolygon' ||
+      activeTool === 'roiFreehand' ||
       activeTool === 'point' ||
       activeTool === 'text'
     ) {
@@ -1135,7 +1217,9 @@ export default function Viewport({
     const intercept = currentImage?.rescaleIntercept ?? 0;
     const values = px.alreadyRescaled
       ? px.values
-      : applyRescale(px.values, slope, intercept);
+      : currentImage?.modalityLut
+        ? applyModalityLut(px.values, currentImage.modalityLut)
+        : applyRescale(px.values, slope, intercept);
     let stats;
     try {
       stats = computeRoiStats(values, px.rows, px.cols, {
@@ -1179,6 +1263,95 @@ export default function Viewport({
     });
   };
 
+  const finishCobb = (a1: PixelCoord, b1: PixelCoord, a2: PixelCoord, b2: PixelCoord) => {
+    const base = measurementBase();
+    if (!base) return;
+    const geom = currentImage?.geometry ?? null;
+    try {
+      const valuePxDeg = cobbAnglePixels(a1, b1, a2, b2);
+      const valueDeg = geom && calib.calibrated ? cobbAngleDegrees(geom, a1, b1, a2, b2) : null;
+      addMeasurement({
+        ...base,
+        kind: 'cobb-angle',
+        line1: [a1, b1],
+        line2: [a2, b2],
+        valueDeg,
+        valuePxDeg,
+      });
+    } catch {
+      setRoiNotice('Cobb angle not saved: zero-length line segment.');
+    }
+  };
+
+  const finishBidirectional = (
+    l1: PixelCoord,
+    l2: PixelCoord,
+    s1: PixelCoord,
+    s2: PixelCoord,
+  ) => {
+    const base = measurementBase();
+    if (!base) return;
+    const geom = currentImage?.geometry ?? null;
+    const dims = bidirectionalDimensions(geom, calib.calibrated, l1, l2, s1, s2);
+    addMeasurement({
+      ...base,
+      kind: 'bidirectional',
+      longAxis: [l1, l2],
+      shortAxis: [s1, s2],
+      ...dims,
+    });
+  };
+
+  const finishPolygonRoi = (
+    kind: 'polygon-roi' | 'freehand-roi',
+    points: PixelCoord[],
+  ) => {
+    const base = measurementBase();
+    if (!base || points.length < 3) return;
+    const geom = currentImage?.geometry ?? null;
+    const px = currentPixelData();
+    if (!px) {
+      setRoiNotice('ROI not saved: decoded pixel data was unavailable for this slice.');
+      return;
+    }
+    const slope = currentImage?.rescaleSlope ?? 1;
+    const intercept = currentImage?.rescaleIntercept ?? 0;
+    const values = px.alreadyRescaled
+      ? px.values
+      : currentImage?.modalityLut
+        ? applyModalityLut(px.values, currentImage.modalityLut)
+        : applyRescale(px.values, slope, intercept);
+    const stats = computePolygonRoiStats(values, px.rows, px.cols, points);
+    if (
+      stats.count === 0 ||
+      stats.min === null ||
+      stats.max === null ||
+      stats.mean === null ||
+      stats.stddev === null ||
+      stats.median === null
+    ) {
+      setRoiNotice('ROI not saved: the polygon contained no pixel centres.');
+      return;
+    }
+    const areaPx = polygonAreaPx(points);
+    const perimeterPx = polygonPerimeterPx(points);
+    addMeasurement({
+      ...base,
+      kind,
+      points,
+      count: stats.count,
+      min: stats.min,
+      max: stats.max,
+      mean: stats.mean,
+      stddev: stats.stddev,
+      median: stats.median,
+      areaPx,
+      areaMm2: geom && calib.calibrated ? polygonAreaMm2(geom, points) : null,
+      perimeterPx,
+      perimeterMm: geom && calib.calibrated ? polygonPerimeterMm(geom, points) : null,
+    });
+  };
+
   const finishPoint = (point: PixelCoord) => {
     const base = measurementBase();
     if (!base) return;
@@ -1196,26 +1369,120 @@ export default function Viewport({
     addMeasurement({ ...base, kind: 'text', point, text: trimmed });
   };
 
+  const updateProbeAt = (clientX: number, clientY: number) => {
+    const element = elementRef.current;
+    const pixel = canvasPointToPixel(clientX, clientY);
+    const px = currentPixelData();
+    if (!element || !pixel || !px) {
+      setProbeReadout(null);
+      return;
+    }
+    const row = Math.round(pixel.row);
+    const col = Math.round(pixel.col);
+    if (row < 0 || row >= px.rows || col < 0 || col >= px.cols) {
+      setProbeReadout(null);
+      return;
+    }
+    const raw = px.values[row * px.cols + col] ?? 0;
+    const slope = currentImage?.rescaleSlope ?? 1;
+    const intercept = currentImage?.rescaleIntercept ?? 0;
+    let value = raw;
+    if (!px.alreadyRescaled) {
+      value = currentImage?.modalityLut
+        ? (applyModalityLut([raw], currentImage.modalityLut)[0] ?? raw)
+        : raw * slope + intercept;
+    }
+    const unit = currentImage?.modality === 'CT' ? 'HU' : 'val';
+    const patient =
+      currentImage?.geometry && calib.calibrated
+        ? pixelToPatient(currentImage.geometry, { row, col })
+        : null;
+    const rect = element.getBoundingClientRect();
+    setProbeReadout({
+      row,
+      col,
+      value,
+      unit,
+      patient,
+      canvasX: clientX - rect.left,
+      canvasY: clientY - rect.top,
+    });
+  };
+
+  useEffect(() => {
+    if (activeTool !== 'magnify' || !magnifyPos) return;
+    const element = elementRef.current;
+    const lensCanvas = magnifyCanvasRef.current;
+    const sourceCanvas = element?.querySelector('canvas');
+    if (!element || !lensCanvas || !sourceCanvas) return;
+    const ctx = lensCanvas.getContext('2d');
+    if (!ctx) return;
+    const rect = element.getBoundingClientRect();
+    const scaleX = sourceCanvas.width / Math.max(1, rect.width);
+    const scaleY = sourceCanvas.height / Math.max(1, rect.height);
+    const zoom = 2.5;
+    const lensSize = lensCanvas.width;
+    const srcHalf = lensSize / (2 * zoom);
+    const sx = magnifyPos.x * scaleX - srcHalf * scaleX;
+    const sy = magnifyPos.y * scaleY - srcHalf * scaleY;
+    ctx.clearRect(0, 0, lensSize, lensSize);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(
+      sourceCanvas,
+      sx,
+      sy,
+      srcHalf * 2 * scaleX,
+      srcHalf * 2 * scaleY,
+      0,
+      0,
+      lensSize,
+      lensSize,
+    );
+  }, [activeTool, magnifyPos, renderTick]);
+
   const handlePointerDown = (e: React.PointerEvent) => {
     onActivate();
-    // The pixel is captured HERE, in the pre-activation layout: activating
-    // the viewport can shift the element (the slot label grows when the
-    // "active" tag appears — see the label-wrap note in index.css), so a
-    // pixel re-read on pointerup would be mapped against the shifted
-    // rect. Clicks (capture / measure / angle / point / text) therefore
-    // use this down-frame pixel; drags keep re-reading the live rect,
-    // which is correct for a moving pointer because each endpoint is
-    // mapped in its own frame.
     const pixel =
       captureMode ||
       ROI_TOOLS.includes(activeTool) ||
-      CLICK_TOOLS.includes(activeTool)
+      CLICK_TOOLS.includes(activeTool) ||
+      activeTool === 'roiFreehand'
         ? canvasPointToPixel(e.clientX, e.clientY)
         : null;
     pointerDownRef.current = { x: e.clientX, y: e.clientY, pixel };
+    if (activeTool === 'roiFreehand' && pixel) {
+      setPendingFreehand([pixel]);
+    } else if (activeTool === 'probe') {
+      updateProbeAt(e.clientX, e.clientY);
+    }
   };
 
   const handlePointerMove = (e: React.PointerEvent) => {
+    if (activeTool === 'probe') {
+      updateProbeAt(e.clientX, e.clientY);
+      return;
+    }
+    if (activeTool === 'magnify') {
+      const rect = elementRef.current?.getBoundingClientRect();
+      if (rect) {
+        setMagnifyPos({ x: e.clientX - rect.left, y: e.clientY - rect.top });
+      }
+      return;
+    }
+    if (activeTool === 'roiFreehand') {
+      const down = pointerDownRef.current;
+      if (!down) return;
+      const pixel = canvasPointToPixel(e.clientX, e.clientY);
+      if (!pixel) return;
+      setPendingFreehand((prev) => {
+        const last = prev[prev.length - 1];
+        if (!last || Math.hypot(pixel.row - last.row, pixel.col - last.col) >= 2) {
+          return [...prev, pixel];
+        }
+        return prev;
+      });
+      return;
+    }
     if (!ROI_TOOLS.includes(activeTool)) return;
     const down = pointerDownRef.current;
     if (!down || !down.pixel) return;
@@ -1235,13 +1502,6 @@ export default function Viewport({
     if (!down) return;
     const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y);
 
-    // Milestone E — armed click capture wins over every measurement
-    // tool: a plain click reports the image pixel (+ patient point)
-    // to App (brush paint / landmark pick). A drag is not a click.
-    // The pixel is the down-frame one (see handlePointerDown): the
-    // rect can shift between down and up when activation grows the
-    // slot label, and re-reading it here mapped every landmark
-    // ~2.7 mm too high in y in narrow columns.
     if (captureMode) {
       if (moved > 6) return;
       const pixel = down.pixel ?? canvasPointToPixel(e.clientX, e.clientY);
@@ -1253,13 +1513,20 @@ export default function Viewport({
       return;
     }
 
+    if (activeTool === 'roiFreehand') {
+      const pts = pendingFreehand;
+      setPendingFreehand([]);
+      if (moved <= 6 || pts.length < 3) return;
+      finishPolygonRoi('freehand-roi', pts);
+      return;
+    }
+
     if (ROI_TOOLS.includes(activeTool)) {
       const pixel = canvasPointToPixel(e.clientX, e.clientY);
       if (!down.pixel || !pixel) {
         setPendingRect(null);
         return;
       }
-      // A drag of < 6 px is a click, not a region — ignore it.
       if (moved <= 6) {
         setPendingRect(null);
         return;
@@ -1270,11 +1537,13 @@ export default function Viewport({
       return;
     }
 
+    if (activeTool === 'probe') {
+      updateProbeAt(e.clientX, e.clientY);
+      return;
+    }
+
     if (!CLICK_TOOLS.includes(activeTool)) return;
-    if (moved > 6) return; // it was a drag, not a click
-    // Down-frame pixel (see handlePointerDown): the rect can shift
-    // between down and up on activation, and a fresh read here would
-    // map the click against the shifted layout.
+    if (moved > 6) return;
     const pixel = down.pixel ?? canvasPointToPixel(e.clientX, e.clientY);
     const img = currentImage;
     if (!pixel || !img) return;
@@ -1289,13 +1558,49 @@ export default function Viewport({
       return;
     }
     if (activeTool === 'angle') {
-      // Click order: vertex first, then the two points.
       if (pendingPoints.length < 2) {
         setPendingPoints([...pendingPoints, pixel]);
       } else {
         finishAngle(pendingPoints[0], pendingPoints[1], pixel);
         setPendingPoints([]);
       }
+      return;
+    }
+    if (activeTool === 'cobb') {
+      const next = [...pendingPoints, pixel];
+      if (next.length < 4) {
+        setPendingPoints(next);
+      } else {
+        finishCobb(next[0]!, next[1]!, next[2]!, next[3]!);
+        setPendingPoints([]);
+      }
+      return;
+    }
+    if (activeTool === 'bidirectional') {
+      const next = [...pendingPoints, pixel];
+      if (next.length < 4) {
+        setPendingPoints(next);
+      } else {
+        finishBidirectional(next[0]!, next[1]!, next[2]!, next[3]!);
+        setPendingPoints([]);
+      }
+      return;
+    }
+    if (activeTool === 'roiPolygon') {
+      if (pendingPoints.length >= 3) {
+        const firstCanvas = toCanvas(pendingPoints[0]!);
+        const curCanvas = toCanvas(pixel);
+        if (
+          firstCanvas &&
+          curCanvas &&
+          Math.hypot(firstCanvas.x - curCanvas.x, firstCanvas.y - curCanvas.y) <= 10
+        ) {
+          finishPolygonRoi('polygon-roi', pendingPoints);
+          setPendingPoints([]);
+          return;
+        }
+      }
+      setPendingPoints([...pendingPoints, pixel]);
       return;
     }
     if (activeTool === 'point') {
@@ -1305,6 +1610,18 @@ export default function Viewport({
     if (activeTool === 'text') {
       finishText(pixel);
     }
+  };
+
+  const handleDoubleClick = () => {
+    if (activeTool === 'roiPolygon' && pendingPoints.length >= 3) {
+      finishPolygonRoi('polygon-roi', pendingPoints);
+      setPendingPoints([]);
+    }
+  };
+
+  const handlePointerLeave = () => {
+    if (activeTool === 'probe') setProbeReadout(null);
+    if (activeTool === 'magnify') setMagnifyPos(null);
   };
 
   // ---- overlay geometry -------------------------------------------------------
@@ -1333,6 +1650,12 @@ export default function Viewport({
       : `${m.valuePx.toFixed(1)} px`;
 
   const latestSummary = (): string | null => {
+    if (activeTool === 'probe' && probeReadout) {
+      const lps = probeReadout.patient
+        ? ` · LPS (${probeReadout.patient[0].toFixed(1)}, ${probeReadout.patient[1].toFixed(1)}, ${probeReadout.patient[2].toFixed(1)})`
+        : '';
+      return `Probe (${probeReadout.row}, ${probeReadout.col}): ${probeReadout.value.toFixed(1)} ${probeReadout.unit}${lps}`;
+    }
     if (!latest) return null;
     switch (latest.kind) {
       case 'distance':
@@ -1341,8 +1664,18 @@ export default function Viewport({
         return latest.valueDeg !== null
           ? `Angle: ${latest.valueDeg.toFixed(1)}°`
           : 'Angle: uncalibrated — no value';
+      case 'cobb-angle':
+        return latest.valueDeg !== null
+          ? `Cobb Angle: ${latest.valueDeg.toFixed(1)}°`
+          : `Cobb Angle: ${latest.valuePxDeg.toFixed(1)}° (px)`;
+      case 'bidirectional':
+        return latest.longMm !== null && latest.shortMm !== null
+          ? `Bidirectional: ${latest.longMm.toFixed(1)} × ${latest.shortMm.toFixed(1)} mm`
+          : `Bidirectional: ${latest.longPx.toFixed(1)} × ${latest.shortPx.toFixed(1)} px`;
       case 'ellipse-roi':
-      case 'rect-roi': {
+      case 'rect-roi':
+      case 'polygon-roi':
+      case 'freehand-roi': {
         const area =
           latest.areaMm2 !== null
             ? `${latest.areaMm2.toFixed(1)} mm²`
@@ -1359,21 +1692,30 @@ export default function Viewport({
   };
 
   const toolHint = (): string => {
-    // A4-04: in the read-only patient viewport measurement is
-    // refused, so the hint must never prompt for a refused action —
-    // it is a view-only hint instead.
     if (readOnlyHint) {
       return 'View only — use Previous / Next to move through the images, drag to adjust brightness.';
     }
     switch (activeTool) {
+      case 'probe':
+        return 'Probe: hover or click to inspect pixel intensity and coordinates.';
+      case 'magnify':
+        return 'Magnify: move cursor over the image to inspect 2.5× zoom lens.';
       case 'measure':
         return 'Measure: click two points on the image.';
       case 'angle':
         return 'Angle: click the vertex first, then two points.';
+      case 'cobb':
+        return 'Cobb Angle: click two points for line 1, then two points for line 2.';
+      case 'bidirectional':
+        return 'Bidirectional: click long axis (2 pts), then short axis (2 pts).';
       case 'roiEllipse':
         return 'Ellipse ROI: drag to draw an ellipse.';
       case 'roiRect':
         return 'Rectangle ROI: drag to draw a rectangle.';
+      case 'roiPolygon':
+        return 'Polygon ROI: click vertices, click start point or double-click to close.';
+      case 'roiFreehand':
+        return 'Freehand ROI: drag to trace a closed region.';
       case 'point':
         return 'Point: click to drop a labelled point.';
       case 'text':
@@ -1485,6 +1827,59 @@ export default function Viewport({
         </g>
       );
     }
+    if (m.kind === 'cobb-angle') {
+      const a1 = toCanvas(m.line1[0]);
+      const b1 = toCanvas(m.line1[1]);
+      const a2 = toCanvas(m.line2[0]);
+      const b2 = toCanvas(m.line2[1]);
+      if (!a1 || !b1 || !a2 || !b2) return null;
+      const deg = m.valueDeg ?? m.valuePxDeg;
+      return (
+        <g key={m.id}>
+          <line x1={a1.x} y1={a1.y} x2={b1.x} y2={b1.y} stroke={ANNOTATION_COLORS.angle} strokeWidth={1.5} />
+          <line x1={a2.x} y1={a2.y} x2={b2.x} y2={b2.y} stroke={ANNOTATION_COLORS.angle} strokeWidth={1.5} />
+          <line x1={(a1.x + b1.x) / 2} y1={(a1.y + b1.y) / 2} x2={(a2.x + b2.x) / 2} y2={(a2.y + b2.y) / 2} stroke={ANNOTATION_COLORS.angle} strokeWidth={1} strokeDasharray="3 3" />
+          <text x={(a2.x + b2.x) / 2 + 8} y={(a2.y + b2.y) / 2 - 6} fill={ANNOTATION_COLORS.angle} fontSize={13} fontWeight={700}>
+            Cobb {deg.toFixed(1)}°{m.calibrated ? '' : ' (px)'}
+          </text>
+        </g>
+      );
+    }
+    if (m.kind === 'bidirectional') {
+      const l1 = toCanvas(m.longAxis[0]);
+      const l2 = toCanvas(m.longAxis[1]);
+      const s1 = toCanvas(m.shortAxis[0]);
+      const s2 = toCanvas(m.shortAxis[1]);
+      if (!l1 || !l2 || !s1 || !s2) return null;
+      const text =
+        m.longMm !== null && m.shortMm !== null
+          ? `${m.longMm.toFixed(1)}×${m.shortMm.toFixed(1)} mm`
+          : `${m.longPx.toFixed(1)}×${m.shortPx.toFixed(1)} px`;
+      return (
+        <g key={m.id}>
+          <line x1={l1.x} y1={l1.y} x2={l2.x} y2={l2.y} stroke={ANNOTATION_COLORS.bidirectional} strokeWidth={1.5} />
+          <line x1={s1.x} y1={s1.y} x2={s2.x} y2={s2.y} stroke={ANNOTATION_COLORS.bidirectional} strokeWidth={1.5} strokeDasharray={ANNOTATION_DASH.bidirectional} />
+          <text x={l2.x + 6} y={l2.y - 6} fill={ANNOTATION_COLORS.bidirectional} fontSize={13} fontWeight={700}>
+            {ANNOTATION_KIND_TAG.bidirectional} {text}
+          </text>
+        </g>
+      );
+    }
+    if (m.kind === 'polygon-roi' || m.kind === 'freehand-roi') {
+      const pts = m.points.map(toCanvas).filter((p): p is { x: number; y: number } => p !== null);
+      if (pts.length < 3) return null;
+      const polyAttr = pts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
+      const first = pts[0]!;
+      const label = `mean ${m.mean.toFixed(0)} · SD ${m.stddev.toFixed(0)}`;
+      return (
+        <g key={m.id}>
+          <polygon points={polyAttr} fill="none" stroke={ANNOTATION_COLORS.roi} strokeWidth={1.5} strokeDasharray={ANNOTATION_DASH.roi} />
+          <text x={first.x + 6} y={first.y - 6} fill={ANNOTATION_COLORS.roi} fontSize={13} fontWeight={700}>
+            {ANNOTATION_KIND_TAG.roi} {label}
+          </text>
+        </g>
+      );
+    }
     // text (the only remaining member after the guards above)
     if (m.kind === 'text') {
       const p = toCanvas(m.point);
@@ -1558,6 +1953,25 @@ export default function Viewport({
     return <g key={overlay.id}>{rects}</g>;
   };
 
+  const computeScaleBar = (): { widthPx: number; label: string } | null => {
+    if (!overlays.scaleIndicator || !calib.calibrated || !currentImage?.geometry) return null;
+    const p0 = toCanvas({ row: 0, col: 0 });
+    const p1 = toCanvas({ row: 0, col: 10 });
+    if (!p0 || !p1) return null;
+    const tenColCanvasPx = Math.hypot(p1.x - p0.x, p1.y - p0.y);
+    const colSpacing = currentImage.geometry.pixelSpacing[1];
+    if (!(tenColCanvasPx > 0.1) || !(colSpacing > 0)) return null;
+    const pxPerMm = tenColCanvasPx / (10 * colSpacing);
+    for (const mm of [100, 50, 20, 10, 5]) {
+      const widthPx = mm * pxPerMm;
+      if (widthPx >= 40 && widthPx <= 120) {
+        return { widthPx, label: `${mm} mm` };
+      }
+    }
+    return { widthPx: Math.max(24, Math.min(120, 20 * pxPerMm)), label: '20 mm' };
+  };
+  const scaleBar = computeScaleBar();
+
   const onDrop = (e: React.DragEvent) => {
     e.preventDefault();
     setDropHighlight(false);
@@ -1595,10 +2009,29 @@ export default function Viewport({
       <div className="viewport-slot-label">
         <span>{slotLabel}</span>
         {active && <span className="active-tag">active</span>}
-        {currentImage && (
+        {overlays.studyInfo && currentImage && (
           <span className="slot-series ltr">
             {currentImage.seriesDescription ?? currentImage.modality ?? 'Series'}
           </span>
+        )}
+        {overlays.patientInfo && currentImage?.patientName && (
+          <span className="slot-patient ltr" title={currentImage.patientID ?? ''}>
+            {currentImage.patientName}
+          </span>
+        )}
+        {onToggleFullscreen && (
+          <button
+            type="button"
+            className="viewport-fullscreen-btn"
+            aria-label={fullscreen ? 'Restore grid' : 'Maximize viewport'}
+            title={fullscreen ? 'Restore viewport grid (F)' : 'Maximize viewport (F)'}
+            onClick={(e) => {
+              e.stopPropagation();
+              onToggleFullscreen();
+            }}
+          >
+            <Icon name={fullscreen ? 'minimize' : 'maximize'} size={13} />
+          </button>
         )}
       </div>
       <div className="viewport-wrap">
@@ -1608,6 +2041,8 @@ export default function Viewport({
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
+          onDoubleClick={handleDoubleClick}
+          onPointerLeave={handlePointerLeave}
         />
         <svg
           key={renderTick}
@@ -1619,6 +2054,32 @@ export default function Viewport({
           {visibleMeasurements.map(renderMeasurement)}
           {(segmentOverlays ?? []).map(renderSegmentOverlay)}
           {pendingRectOverlay()}
+          {pendingFreehand.length > 1 && (
+            <polyline
+              points={pendingFreehand
+                .map((p) => toCanvas(p))
+                .filter((c): c is { x: number; y: number } => c !== null)
+                .map((c) => `${c.x.toFixed(1)},${c.y.toFixed(1)}`)
+                .join(' ')}
+              fill="none"
+              stroke={ANNOTATION_COLORS.roi}
+              strokeWidth={1.5}
+              strokeDasharray="4 2"
+            />
+          )}
+          {activeTool === 'roiPolygon' && pendingPoints.length > 1 && (
+            <polyline
+              points={pendingPoints
+                .map((p) => toCanvas(p))
+                .filter((c): c is { x: number; y: number } => c !== null)
+                .map((c) => `${c.x.toFixed(1)},${c.y.toFixed(1)}`)
+                .join(' ')}
+              fill="none"
+              stroke={ANNOTATION_COLORS.roi}
+              strokeWidth={1.5}
+              strokeDasharray="4 2"
+            />
+          )}
           {pendingPoints.map((p, i) => {
             const c = toCanvas(p);
             if (!c) return null;
@@ -1634,23 +2095,112 @@ export default function Viewport({
               />
             );
           })}
+          {probeReadout && (
+            <g>
+              <line
+                x1={probeReadout.canvasX - 6}
+                y1={probeReadout.canvasY}
+                x2={probeReadout.canvasX + 6}
+                y2={probeReadout.canvasY}
+                stroke="#00e5ff"
+                strokeWidth={1}
+              />
+              <line
+                x1={probeReadout.canvasX}
+                y1={probeReadout.canvasY - 6}
+                x2={probeReadout.canvasX}
+                y2={probeReadout.canvasY + 6}
+                stroke="#00e5ff"
+                strokeWidth={1}
+              />
+            </g>
+          )}
         </svg>
-        {markers ? (
-          <>
-            <span className="orientation-marker om-top">{markers.top}</span>
-            <span className="orientation-marker om-bottom">{markers.bottom}</span>
-            <span className="orientation-marker om-left">{markers.left}</span>
-            <span className="orientation-marker om-right">{markers.right}</span>
-          </>
-        ) : (
-          currentImage && (
-            <span className="orientation-marker om-top">orientation unknown</span>
+        {probeReadout && (
+          <div
+            className="probe-hud ltr"
+            data-testid="pixel-probe-readout"
+            style={{
+              position: 'absolute',
+              left: Math.max(8, probeReadout.canvasX + 12),
+              top: Math.max(8, probeReadout.canvasY - 28),
+              background: 'rgba(10, 14, 20, 0.88)',
+              border: '1px solid #30363d',
+              color: '#e6edf3',
+              fontSize: 11,
+              padding: '2px 6px',
+              borderRadius: 4,
+              pointerEvents: 'none',
+            }}
+          >
+            ({probeReadout.row},{probeReadout.col}) {probeReadout.value.toFixed(1)} {probeReadout.unit}
+          </div>
+        )}
+        {activeTool === 'magnify' && magnifyPos && (
+          <canvas
+            ref={magnifyCanvasRef}
+            width={132}
+            height={132}
+            data-testid="magnify-lens"
+            style={{
+              position: 'absolute',
+              left: Math.max(4, magnifyPos.x - 66),
+              top: Math.max(4, magnifyPos.y - 66),
+              width: 132,
+              height: 132,
+              borderRadius: '50%',
+              border: '2px solid #58a6ff',
+              boxShadow: '0 4px 16px rgba(0,0,0,0.65)',
+              pointerEvents: 'none',
+              background: '#000',
+            }}
+          />
+        )}
+        {scaleBar && (
+          <div
+            className="scale-indicator ltr"
+            data-testid="scale-indicator"
+            style={{
+              position: 'absolute',
+              left: 12,
+              bottom: 30,
+              pointerEvents: 'none',
+              color: '#e6edf3',
+              fontSize: 10,
+              fontFamily: 'monospace',
+            }}
+          >
+            <div
+              style={{
+                width: scaleBar.widthPx,
+                height: 6,
+                borderLeft: '2px solid #58a6ff',
+                borderRight: '2px solid #58a6ff',
+                borderBottom: '2px solid #58a6ff',
+              }}
+            />
+            <div>{scaleBar.label}</div>
+          </div>
+        )}
+        {overlays.orientationMarkers && (
+          markers ? (
+            <>
+              <span className="orientation-marker om-top">{markers.top}</span>
+              <span className="orientation-marker om-bottom">{markers.bottom}</span>
+              <span className="orientation-marker om-left">{markers.left}</span>
+              <span className="orientation-marker om-right">{markers.right}</span>
+            </>
+          ) : (
+            currentImage && (
+              <span className="orientation-marker om-top">orientation unknown</span>
+            )
           )
         )}
-        {imageIds.length > 0 && !initError && (
+        {imageIds.length > 0 && !initError && (overlays.sliceInfo || overlays.windowLevel) && (
           <div className="viewport-status ltr">
-            Slice {clampedIndex + 1} / {imageIds.length}
-            {'  ·  '}WW {voi.windowWidth} / WL {voi.windowCenter}
+            {overlays.sliceInfo && `Slice ${clampedIndex + 1} / ${imageIds.length}`}
+            {overlays.sliceInfo && overlays.windowLevel && '  ·  '}
+            {overlays.windowLevel && `WW ${voi.windowWidth} / WL ${voi.windowCenter}`}
             {invert ? '  ·  inverted' : ''}
             {cinePlaying ? `  ·  cine ${cineFps} fps` : ''}
           </div>

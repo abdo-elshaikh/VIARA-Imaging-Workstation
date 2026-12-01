@@ -21,6 +21,8 @@
  * The transform math lives in lib/registration.ts.
  */
 
+import { checkCapabilityGate } from '../lib/clinicalGates';
+import type { FusionMode } from '../lib/fusion';
 import { checkFrameOfReference, registrationError, transformToString, type RigidTransform } from '../lib/registration';
 import type { RegistrationRecord } from '../lib/persistence';
 import type { Vec3 } from '../lib/geometry';
@@ -64,6 +66,10 @@ interface Props {
   fusionMovingVolume: Volume | null;
   fusionSliceIndex: number;
   fusionBusy: boolean;
+  fitMethod?: '3-point-basis' | 'kabsch-svd';
+  onFitMethodChange?: (method: '3-point-basis' | 'kabsch-svd') => void;
+  fusionMode?: FusionMode;
+  onFusionModeChange?: (mode: FusionMode) => void;
 }
 
 function fmtPoint(p: Vec3): string {
@@ -96,7 +102,12 @@ export default function RegistrationPanel(props: Props) {
     fusionMovingVolume,
     fusionSliceIndex,
     fusionBusy,
+    fitMethod = 'kabsch-svd',
+    onFitMethodChange,
+    fusionMode = 'alpha',
+    onFusionModeChange,
   } = props;
+  const deformableGate = checkCapabilityGate('deformable-registration');
 
   const bothSelected = !!sourceSeriesUID && !!targetSeriesUID;
   const forCheck = bothSelected ? checkFrameOfReference(sourceFoR, targetFoR) : null;
@@ -295,6 +306,21 @@ export default function RegistrationPanel(props: Props) {
 
           <h2>Fusion</h2>
           <div className="mp-actions">
+            {onFitMethodChange && (
+              <label>
+                Solver
+                <select
+                  aria-label="Registration solver"
+                  value={fitMethod}
+                  onChange={(e) =>
+                    onFitMethodChange(e.target.value as '3-point-basis' | 'kabsch-svd')
+                  }
+                >
+                  <option value="kabsch-svd">Kabsch SVD (Least-Squares)</option>
+                  <option value="3-point-basis">3-Point Basis</option>
+                </select>
+              </label>
+            )}
             <button
               onClick={() => onToggleFusion(!showFusion)}
               disabled={!transform}
@@ -307,6 +333,22 @@ export default function RegistrationPanel(props: Props) {
 <Icon name="layers" />
               <span>{showFusion ? 'Hide fusion' : 'Show fusion'}</span>
             </button>
+            {onFusionModeChange && (
+              <label>
+                Mode
+                <select
+                  aria-label="Fusion display mode"
+                  value={fusionMode}
+                  disabled={!showFusion || !transform}
+                  onChange={(e) => onFusionModeChange(e.target.value as FusionMode)}
+                >
+                  <option value="alpha">Alpha tint</option>
+                  <option value="checkerboard">Checkerboard</option>
+                  <option value="difference">Difference</option>
+                  <option value="hot">Hot overlay</option>
+                </select>
+              </label>
+            )}
             <label>
               Blend
               <input
@@ -317,10 +359,13 @@ export default function RegistrationPanel(props: Props) {
                 value={fusionBlend}
                 disabled={!showFusion || !transform}
                 aria-label="Fusion blend"
-                onChange={(e) => onFusionBlend(Number(e.target.value))}
+                onChange={(e) => onFusionModeChange ? onFusionBlend(Number(e.target.value)) : onFusionBlend(Number(e.target.value))}
               />
             </label>
           </div>
+          <p className="panel-note" data-testid="deformable-gate-note">
+            <strong>{deformableGate.label}:</strong> {deformableGate.status} — {deformableGate.reason}
+          </p>
           {showFusion && !transform && (
             <p className="empty-note">Compute a transform first to show fusion.</p>
           )}
@@ -334,6 +379,7 @@ export default function RegistrationPanel(props: Props) {
               transform={transform}
               sliceIndex={fusionSliceIndex}
               blend={fusionBlend}
+              mode={fusionMode}
             />
           )}
           {showFusion && transform && !fusionBusy && (!fusionFixedVolume || !fusionMovingVolume) && (

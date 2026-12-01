@@ -1,0 +1,381 @@
+/**
+ * ObliqueCprPane.tsx — Interactive Oblique / Double-Oblique MPR + Calibrated
+ * Reconstructed-Plane Measurements + Curved Planar Reconstruction (CPR).
+ *
+ * Uses pure patient-space algorithms from lib/mpr.ts and lib/cpr.ts against
+ * the validated Volume built by MprView.
+ */
+
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { PixelCoord, Vec3 } from '../lib/geometry';
+import {
+  computeStraightenedCpr,
+  computeStretchedCpr,
+  extractVesselCenterline,
+} from '../lib/cpr';
+import {
+  doubleObliqueBasis,
+  obliqueAngleDegrees,
+  obliqueDistanceMm,
+  resampleIsotropicVolume,
+  resliceObliquePlane,
+  type MprPlane,
+  type MprProjectionMode,
+} from '../lib/mpr';
+import type { Volume } from '../lib/volume';
+import type { Voi } from './Viewport';
+
+interface Props {
+  volume: Volume;
+  crosshair: Vec3 | null;
+  voi: Voi;
+}
+
+function drawFloatSliceToCanvas(
+  canvas: HTMLCanvasElement,
+  values: Float32Array,
+  rows: number,
+  cols: number,
+  voi: Voi,
+) {
+  canvas.width = cols;
+  canvas.height = rows;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  const img = ctx.createImageData(cols, rows);
+  const low = voi.windowCenter - voi.windowWidth / 2;
+  const invW = 1 / Math.max(1, voi.windowWidth);
+  for (let i = 0; i < values.length; i++) {
+    const t = Math.max(0, Math.min(1, (values[i]! - low) * invW));
+    const g = Math.round(t * 255);
+    const j = i * 4;
+    img.data[j] = g;
+    img.data[j + 1] = g;
+    img.data[j + 2] = g;
+    img.data[j + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+}
+
+export default function ObliqueCprPane({ volume, crosshair, voi }: Props) {
+  const [subTab, setSubTab] = useState<'oblique' | 'cpr'>('oblique');
+
+  // ---- Oblique state ------------------------------------------------------
+  const [basePlane, setBasePlane] = useState<MprPlane>('axial');
+  const [pitch, setPitch] = useState(15);
+  const [roll, setRoll] = useState(-10);
+  const [yaw, setYaw] = useState(0);
+  const [projMode, setProjMode] = useState<MprProjectionMode>('slice');
+  const [slabMm, setSlabMm] = useState(5);
+  const [useIsotropic, setUseIsotropic] = useState(false);
+  const [measureMode, setMeasureMode] = useState<'distance' | 'angle'>('distance');
+  const [measurePts, setMeasurePts] = useState<PixelCoord[]>([]);
+  const [measureReadout, setMeasureReadout] = useState<string | null>(null);
+  const obliqueCanvasRef = useRef<HTMLCanvasElement>(null);
+
+  // ---- CPR state ----------------------------------------------------------
+  const [cprKind, setCprKind] = useState<'straightened' | 'stretched'>('straightened');
+  const [cprAngle, setCprAngle] = useState(0);
+  const [cprHalfWidthMm, setCprHalfWidthMm] = useState(15);
+  const [waypoints, setWaypoints] = useState<Vec3[]>(() => {
+    const o = volume.origin;
+    const zSpan = (volume.slices - 1) * volume.sliceSpacing;
+    const cx = o[0] + ((volume.columns - 1) * volume.colSpacing) / 2;
+    const cy = o[1] + ((volume.rows - 1) * volume.rowSpacing) / 2;
+    return [
+      [cx, cy, o[2]],
+      [cx, cy, o[2] + zSpan / 2],
+      [cx, cy, o[2] + zSpan],
+    ];
+  });
+  const [useAutoVessel, setUseAutoVessel] = useState(false);
+  const cprCanvasRef = useRef<HTMLCanvasElement>(null);
+
+  const workingVolume = useMemo(() => {
+    if (!useIsotropic) return volume;
+    return resampleIsotropicVolume(volume, undefined, 2_000_000);
+  }, [volume, useIsotropic]);
+
+  const obliqueSlice = useMemo(() => {
+    const center: Vec3 = crosshair ?? [
+      workingVolume.origin[0] + ((workingVolume.columns - 1) * workingVolume.colSpacing) / 2,
+      workingVolume.origin[1] + ((workingVolume.rows - 1) * workingVolume.rowSpacing) / 2,
+      workingVolume.origin[2] + ((workingVolume.slices - 1) * workingVolume.sliceSpacing) / 2,
+    ];
+    const spacing = Math.min(workingVolume.rowSpacing, workingVolume.colSpacing);
+    const basis = doubleObliqueBasis(basePlane, pitch, roll, yaw);
+    return resliceObliquePlane(
+      workingVolume,
+      center,
+      basis,
+      spacing,
+      Math.max(64, workingVolume.rows),
+      Math.max(64, workingVolume.columns),
+      projMode,
+      slabMm,
+    );
+  }, [workingVolume, crosshair, basePlane, pitch, roll, yaw, projMode, slabMm]);
+
+  useEffect(() => {
+    if (subTab !== 'oblique' || !obliqueCanvasRef.current) return;
+    drawFloatSliceToCanvas(
+      obliqueCanvasRef.current,
+      obliqueSlice.values,
+      obliqueSlice.rows,
+      obliqueSlice.columns,
+      voi,
+    );
+  }, [subTab, obliqueSlice, voi]);
+
+  const effectiveCenterline = useMemo(() => {
+    if (!useAutoVessel || waypoints.length < 2) return waypoints;
+    const toVoxel = (pt: Vec3) => ({
+      col: Math.round((pt[0] - workingVolume.origin[0]) / workingVolume.colSpacing),
+      row: Math.round((pt[1] - workingVolume.origin[1]) / workingVolume.rowSpacing),
+      slice: Math.round((pt[2] - workingVolume.origin[2]) / workingVolume.sliceSpacing),
+    });
+    return extractVesselCenterline(
+      workingVolume,
+      toVoxel(waypoints[0]!),
+      toVoxel(waypoints[waypoints.length - 1]!),
+    );
+  }, [useAutoVessel, waypoints, workingVolume]);
+
+  const cprResult = useMemo(() => {
+    if (effectiveCenterline.length < 2) return null;
+    if (cprKind === 'straightened') {
+      return computeStraightenedCpr(workingVolume, effectiveCenterline, {
+        halfWidthMm: cprHalfWidthMm,
+        angleDeg: cprAngle,
+      });
+    }
+    return computeStretchedCpr(workingVolume, effectiveCenterline, [0, 1, 0], {
+      halfWidthMm: cprHalfWidthMm,
+    });
+  }, [workingVolume, effectiveCenterline, cprKind, cprHalfWidthMm, cprAngle]);
+
+  useEffect(() => {
+    if (subTab !== 'cpr' || !cprCanvasRef.current || !cprResult) return;
+    drawFloatSliceToCanvas(
+      cprCanvasRef.current,
+      cprResult.values,
+      cprResult.rows,
+      cprResult.columns,
+      voi,
+    );
+  }, [subTab, cprResult, voi]);
+
+  const handleObliqueClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    const canvas = obliqueCanvasRef.current;
+    if (!canvas) return;
+    const rect = canvas.getBoundingClientRect();
+    const col = ((e.clientX - rect.left) / Math.max(1, rect.width)) * obliqueSlice.columns;
+    const row = ((e.clientY - rect.top) / Math.max(1, rect.height)) * obliqueSlice.rows;
+    const next = [...measurePts, { row, col }];
+    if (measureMode === 'distance') {
+      if (next.length >= 2) {
+        const mm = obliqueDistanceMm(obliqueSlice.geometry, next[0]!, next[1]!);
+        setMeasureReadout(`Oblique Distance: ${mm.toFixed(2)} mm (calibrated LPS)`);
+        setMeasurePts([]);
+      } else {
+        setMeasurePts(next);
+      }
+    } else {
+      if (next.length >= 3) {
+        try {
+          const deg = obliqueAngleDegrees(obliqueSlice.geometry, next[0]!, next[1]!, next[2]!);
+          setMeasureReadout(`Oblique Angle: ${deg.toFixed(1)}° (calibrated LPS)`);
+        } catch {
+          setMeasureReadout('Angle vertices coincided.');
+        }
+        setMeasurePts([]);
+      } else {
+        setMeasurePts(next);
+      }
+    }
+  };
+
+  return (
+    <div className="mpr-pane" data-testid="oblique-cpr-pane">
+      <div className="mpr-pane-header">
+        <strong>Advanced Reformat</strong>
+        <div className="mp-actions">
+          <button
+            type="button"
+            className={subTab === 'oblique' ? 'active' : ''}
+            onClick={() => setSubTab('oblique')}
+          >
+            Double-Oblique MPR
+          </button>
+          <button
+            type="button"
+            className={subTab === 'cpr' ? 'active' : ''}
+            onClick={() => setSubTab('cpr')}
+          >
+            CPR / Vessel Centerline
+          </button>
+        </div>
+      </div>
+
+      {subTab === 'oblique' ? (
+        <>
+          <div className="viewport-wrap" style={{ display: 'flex', justifyContent: 'center', background: '#000' }}>
+            <canvas
+              ref={obliqueCanvasRef}
+              onClick={handleObliqueClick}
+              aria-label="Double-oblique MPR canvas"
+              style={{ maxWidth: '100%', maxHeight: 360, objectFit: 'contain', cursor: 'crosshair' }}
+            />
+          </div>
+          {measureReadout && (
+            <div className="mpr-check ltr" data-testid="oblique-measure-readout">
+              {measureReadout}
+            </div>
+          )}
+          <div className="mpr-controls">
+            <div className="mpr-controls-row">
+              <label>
+                Base
+                <select value={basePlane} onChange={(e) => setBasePlane(e.target.value as MprPlane)}>
+                  <option value="axial">Axial</option>
+                  <option value="coronal">Coronal</option>
+                  <option value="sagittal">Sagittal</option>
+                </select>
+              </label>
+              <label>
+                Pitch {pitch}°
+                <input type="range" min={-45} max={45} value={pitch} onChange={(e) => setPitch(Number(e.target.value))} />
+              </label>
+              <label>
+                Roll {roll}°
+                <input type="range" min={-45} max={45} value={roll} onChange={(e) => setRoll(Number(e.target.value))} />
+              </label>
+              <label>
+                Yaw {yaw}°
+                <input type="range" min={-45} max={45} value={yaw} onChange={(e) => setYaw(Number(e.target.value))} />
+              </label>
+            </div>
+            <div className="mpr-controls-row">
+              <label>
+                Mode
+                <select value={projMode} onChange={(e) => setProjMode(e.target.value as MprProjectionMode)}>
+                  <option value="slice">Slice</option>
+                  <option value="mip">MIP</option>
+                  <option value="minip">MinIP</option>
+                  <option value="avgip">AvgIP</option>
+                </select>
+              </label>
+              <label>
+                Slab (mm)
+                <input
+                  type="number"
+                  min={1}
+                  max={50}
+                  value={slabMm}
+                  disabled={projMode === 'slice'}
+                  onChange={(e) => setSlabMm(Number(e.target.value) || 5)}
+                  style={{ width: 54 }}
+                />
+              </label>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={useIsotropic}
+                  onChange={(e) => setUseIsotropic(e.target.checked)}
+                />{' '}
+                Isotropic resample
+              </label>
+              <label>
+                Measure
+                <select
+                  value={measureMode}
+                  onChange={(e) => {
+                    setMeasureMode(e.target.value as 'distance' | 'angle');
+                    setMeasurePts([]);
+                  }}
+                >
+                  <option value="distance">Distance (2 clicks)</option>
+                  <option value="angle">Angle (3 clicks)</option>
+                </select>
+              </label>
+            </div>
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="viewport-wrap" style={{ display: 'flex', justifyContent: 'center', background: '#000' }}>
+            <canvas
+              ref={cprCanvasRef}
+              aria-label="Curved Planar Reconstruction canvas"
+              style={{ maxWidth: '100%', maxHeight: 360, objectFit: 'contain' }}
+            />
+          </div>
+          {cprResult && (
+            <div className="mpr-check ltr">
+              {cprKind === 'straightened' ? 'Straightened' : 'Stretched'} CPR · Length{' '}
+              {cprResult.totalLengthMm.toFixed(1)} mm · {cprResult.rows} samples · ±{cprHalfWidthMm} mm width
+            </div>
+          )}
+          <div className="mpr-controls">
+            <div className="mpr-controls-row">
+              <label>
+                Type
+                <select
+                  value={cprKind}
+                  onChange={(e) => setCprKind(e.target.value as 'straightened' | 'stretched')}
+                >
+                  <option value="straightened">Straightened CPR</option>
+                  <option value="stretched">Stretched CPR</option>
+                </select>
+              </label>
+              <label>
+                Angle {cprAngle}°
+                <input
+                  type="range"
+                  min={0}
+                  max={360}
+                  value={cprAngle}
+                  disabled={cprKind !== 'straightened'}
+                  onChange={(e) => setCprAngle(Number(e.target.value))}
+                />
+              </label>
+              <label>
+                Half-width {cprHalfWidthMm} mm
+                <input
+                  type="range"
+                  min={5}
+                  max={40}
+                  value={cprHalfWidthMm}
+                  onChange={(e) => setCprHalfWidthMm(Number(e.target.value))}
+                />
+              </label>
+            </div>
+            <div className="mpr-controls-row">
+              <button
+                type="button"
+                disabled={!crosshair}
+                onClick={() => crosshair && setWaypoints((prev) => [...prev, crosshair])}
+              >
+                Add crosshair waypoint ({waypoints.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setWaypoints((prev) => (prev.length > 2 ? prev.slice(0, -1) : prev))}
+              >
+                Remove last
+              </button>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={useAutoVessel}
+                  onChange={(e) => setUseAutoVessel(e.target.checked)}
+                />{' '}
+                Auto-trace vessel centerline
+              </label>
+            </div>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}

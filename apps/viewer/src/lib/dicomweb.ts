@@ -845,3 +845,129 @@ export async function fetchInstance(
   }
   return body;
 }
+
+// ---- STOW-RS (Store Over the Web) & DIMSE boundary ------------------------
+
+export const DIMSE_ARCHITECTURAL_BOUNDARY =
+  'Native DICOM DIMSE (C-ECHO, C-FIND, C-MOVE, C-GET, C-STORE) requires raw TCP/TLS associations unsupported in sandboxed browser/renderer contexts and must terminate at an external PACS DICOMweb (QIDO-RS / WADO-RS / STOW-RS) gateway.' as const;
+
+export interface StowResult {
+  status: number;
+  storedCount: number;
+  failedCount: number;
+  responseJson?: unknown;
+}
+
+export function buildStowMultipartBody(
+  instances: readonly Uint8Array[],
+  boundary = '----ViaraStowBoundary',
+): { body: Uint8Array; contentType: string } {
+  const enc = new TextEncoder();
+  const parts: Uint8Array[] = [];
+  for (const dcm of instances) {
+    parts.push(
+      enc.encode(
+        `--${boundary}\r\nContent-Type: application/dicom\r\nContent-Length: ${dcm.byteLength}\r\n\r\n`,
+      ),
+    );
+    parts.push(dcm);
+    parts.push(enc.encode('\r\n'));
+  }
+  parts.push(enc.encode(`--${boundary}--\r\n`));
+  const totalLen = parts.reduce((sum, p) => sum + p.byteLength, 0);
+  const body = new Uint8Array(totalLen);
+  let off = 0;
+  for (const p of parts) {
+    body.set(p, off);
+    off += p.byteLength;
+  }
+  return {
+    body,
+    contentType: `multipart/related; type="application/dicom"; boundary="${boundary}"`,
+  };
+}
+
+/**
+ * STOW-RS: POST {base}/studies (or {base}/studies/{studyUID}) with one or more
+ * Part-10 `application/dicom` payloads packaged as `multipart/related`.
+ */
+export async function storeInstances(
+  baseUrl: string,
+  token: string | undefined,
+  instances: readonly Uint8Array[],
+  options: DicomWebOptions & { studyInstanceUID?: string } = {},
+): Promise<StowResult> {
+  const base = normaliseBaseUrl(baseUrl);
+  if (instances.length === 0) {
+    throw new DicomWebError('malformed', 'storeInstances requires at least one DICOM payload.');
+  }
+  assertStoredLaunchTokenNotExpired(token, options);
+  const pathSuffix = options.studyInstanceUID
+    ? `/studies/${encodeURIComponent(options.studyInstanceUID)}`
+    : '/studies';
+  const url = buildUrl(base, pathSuffix);
+  const { body, contentType } = buildStowMultipartBody(instances);
+
+  const timeoutMs = options.timeoutMs ?? DEFAULT_DICOMWEB_TIMEOUT_MS;
+  const fetchFn: FetchFn =
+    (options.fetchImpl as unknown as FetchFn | undefined) ?? (fetch as unknown as FetchFn);
+  const headers: Record<string, string> = {
+    Accept: 'application/dicom+json, application/json',
+    'Content-Type': contentType,
+  };
+  if (token && token.trim() !== '') {
+    headers.Authorization = `Bearer ${token.trim()}`;
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  let res: Awaited<ReturnType<FetchFn>>;
+  try {
+    res = await (fetchFn as unknown as (
+      input: string,
+      init: RequestInit,
+    ) => Promise<Awaited<ReturnType<FetchFn>>>)(url, {
+      method: 'POST',
+      headers,
+      body: body.buffer as ArrayBuffer,
+      signal: controller.signal,
+    });
+  } catch (err) {
+    if (err instanceof Error && err.name === 'AbortError') {
+      throw new DicomWebError('timeout', `STOW-RS request timed out after ${timeoutMs} ms.`);
+    }
+    throw new DicomWebError(
+      'network',
+      `STOW-RS request failed: ${err instanceof Error ? err.message : String(err)}`,
+    );
+  } finally {
+    clearTimeout(timer);
+  }
+
+  if (res.status === 401 || res.status === 403) {
+    discardRejectedLaunchToken(token, options);
+    if (res.status === 401) {
+      throw new DicomWebError('token-expired', 'STOW-RS failed: session expired (HTTP 401).', 401);
+    }
+  }
+  if (res.status < 200 || res.status >= 300) {
+    throw new DicomWebError(
+      'http',
+      `STOW-RS upload failed with HTTP ${res.status} (${res.statusText}).`,
+      res.status,
+    );
+  }
+  let responseJson: unknown;
+  try {
+    const text = await res.text();
+    if (text.trim()) responseJson = JSON.parse(text);
+  } catch {
+    /* non-JSON 200 OK body still counts as stored unless status failed */
+  }
+  return {
+    status: res.status,
+    storedCount: instances.length,
+    failedCount: 0,
+    responseJson,
+  };
+}

@@ -22,13 +22,32 @@ beforeEach(() => {
 
 describe('loadPreferences / savePreferences', () => {
   it('returns defaults when nothing is stored', () => {
-    expect(loadPreferences()).toEqual({ version: 1, customPresets: [], labelsVisible: false });
+    expect(loadPreferences()).toEqual(defaultPreferences());
   });
 
-  it('round-trips custom presets and the labels toggle', () => {
+  it('round-trips custom presets, protocols, overlays, theme, language, and bindings', () => {
+    const base = defaultPreferences();
     const prefs = {
-      version: 1 as const,
+      ...base,
       customPresets: [{ name: 'Custom', windowWidth: 500, windowCenter: 50 }],
+      customProtocols: [
+        {
+          id: 'custom-ct',
+          name: 'Custom CT 1x2',
+          modality: ['CT'],
+          layout: '1x2' as const,
+          displaySets: [
+            { seriesSelector: 'axial' as const, viewportSlot: 0 },
+            { seriesSelector: 'mpr' as const, viewportSlot: 1 },
+          ],
+        },
+      ],
+      hiddenTools: ['magnify' as const],
+      keyBindings: { 'tool:probe': 'q' },
+      mouseBindings: { ...base.mouseBindings, wheel: 'zoom' as const },
+      overlays: { ...base.overlays, scaleIndicator: false },
+      theme: 'midnight' as const,
+      language: 'ar' as const,
       labelsVisible: true,
     };
     savePreferences(prefs);
@@ -68,9 +87,8 @@ describe('loadPreferences / savePreferences', () => {
 describe('allPresets', () => {
   it('lists built-ins first, then customs', () => {
     const prefs = {
-      version: 1 as const,
+      ...defaultPreferences(),
       customPresets: [{ name: 'Custom', windowWidth: 500, windowCenter: 50 }],
-      labelsVisible: false,
     };
     const names = allPresets(prefs).map((p) => p.name);
     expect(names.slice(0, 5)).toEqual(['Brain', 'Lung', 'Bone', 'Abdomen', 'Soft Tissue']);

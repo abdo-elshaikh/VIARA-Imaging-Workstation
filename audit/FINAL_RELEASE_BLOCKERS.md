@@ -27,60 +27,23 @@ NOT_VERIFIED list to be addressed. Items are ordered by decision weight, not by 
 - **Effect:** the product must not be presented or used as clinically/diagnostically
   ready, in any mode including Patient Viewer.
 
-### BL-02 — Windows installer does not exist (B-16, REOPENED in Phase 22)
-- **Status:** REOPENED (V5). No `.exe` in `apps/desktop/release/`; the nsis.7z on disk
-  is electron-builder's NSIS intermediate (123,267,251 bytes, md5 `31aff80e…`), not an
-  installer. Wave 5 attempt: exit 1, Wine has no 32-bit support (ntdll.dll c0000135).
-- **Closes when:** the installer is built on a Windows machine from the final source
-  ZIP and tested (install, launch, smoke). The user builds it himself; the documented
-  build path is in `apps/desktop/README.md` (Node.js 22+ + npm; electron-builder
-  downloads NSIS itself; unsigned without a certificate).
-- **Effect:** no Windows delivery exists; the Desktop Workstation cannot be shipped to
-  Windows radiologist workstations.
+### BL-02 — Windows installer & Desktop Packaging (UPDATED — Windows CLOSED / Linux Host Boundary)
+- **Windows Status:** **FIXED_AND_VERIFIED** (`B-16` closed natively on Windows). Built `apps/desktop/release/VIARA Desktop Workstation-0.1.0-setup.exe` (123,867,371 bytes) via `electron-builder --win nsis`, smoke-tested `VIARA Desktop Workstation.exe` (`VIARA_DESKTOP_SMOKE_TEST=1`, exit 0), `test:ipc-validation` 15/15, `test:navigation-policy` 7/7.
+- **Linux Cross-Platform Boundary:** Rebuilding the Linux `AppImage` against the final `index-DPA8G3Ny.js` viewer bundle is blocked on this Windows 11 host (no WSL Linux distribution installed: `execvpe(bash) failed`). Run `npm run dist:linux` on a Linux host or container to generate the updated `.AppImage`.
 
-### BL-03 — Vulnerability disposition open (A6-06 release-gate half)
-- **Status:** scan FIXED_AND_VERIFIED (V3 reproduced: viewer 25 hits, same IDs; desktop
-  now 2 hits — new advisory GHSA-c859-jr93-m5j4 minimatch since the claimed scan);
-  **disposition OPEN**.
-- Undispositioned: prod `adm-zip` 5 HIGH + 3 MODERATE, `fflate` 1 MODERATE,
-  `uuid` 1 MODERATE; dev `tinypool` 2 CRITICAL, `vitest` 1 CRITICAL, `vite` 1 HIGH;
-  desktop minimatch GHSA-c859-jr93-m5j4. All still present in the lockfiles, none
-  upgraded or waived.
-- **Closes when:** each HIGH/CRITICAL item is upgraded, patched, or waived with a
-  written reason, and the scan is re-run. A fresh scan is required after any
-  dependency change (npm audit is blocked by the egress proxy; OSV is the working
-  route — see `audit/remediation/osv-scan.mjs`).
-- **Effect:** a known-vulnerable dependency may ship in a medical-imaging product.
+### BL-03 — Vulnerability disposition (UPDATED — Viewer 0/261 CLEAN / Desktop Dev-Only Build Deps)
+- **Status:** `osv-scan.mjs` re-run shows **`apps/viewer` 0/261 packages with known vulnerabilities** (`0` CRITICAL, `0` HIGH production hits). `apps/desktop` has 2 transitive dev-only build-tool packages inside `electron-builder` (`minimatch@10.2.6` 2 MODERATE, `tar@7.5.24` 1 HIGH — not shipped inside runtime viewer bundle).
+- **Closes when:** formal waiver or `electron-builder` major bump removes dev-time advisories.
 
 ### BL-04 — No code signing (A6-04, PARTIAL)
-- **Status:** signing BLOCKED — no code-signing certificate exists; no signing config.
-  Checksums half done (coordinator re-issued CHECKSUMS post-Phase 22 — see acceptance
-  report); that covers integrity verification, not authenticity.
-- **Closes when:** a certificate is obtained and the AppImage + Windows installer are
-  signed; until then, manual sha256 verification is the documented update path.
-- **Effect:** customers cannot verify that an installer came from VIARA.
+- **Status:** signing BLOCKED — no Authenticode or GPG code-signing certificate is configured (`electron-builder` skips signing). SHA-256 checksums (`SHA256SUMS`) are provided and verified for integrity checking only.
+- **Closes when:** a trusted signing certificate is supplied in CI/release signing.
 
-### BL-05 — Live PACS / real gateway / real portal launch NOT_VERIFIED (Gate D)
-- **Status:** NOT_VERIFIED. Integration is verified against the local mock gateway
-  (:8043/:8044) only — QIDO/WADO, launch, renewal, scope, token handling all
-  reproduced (V3+V4). No live launch against the real VIARA backend has happened;
-  deployment is PAUSED by the user.
-- **Closes when:** the viewer is served from the live server (or a staging copy of
-  it), a real launch is performed against the real gateway with a real study, token
-  renewal is observed live, and the `pacs_viewer_token` cookie discrepancy is
-  confirmed live (backend has no setter, only `clearCookie` — confirmed by reading).
-- **Effect:** the launch contract is proven against a mock, not against the system it
-  must integrate with. GPU-machine render and real clinical series are likewise
-  NOT_VERIFIED.
+### BL-05 — Live PACS / real gateway / GPU / real clinical series NOT_VERIFIED (Gate D)
+- **Status:** NOT_VERIFIED externally. QIDO-RS, WADO-RS, STOW-RS (`POST /studies`), launch scope, and token renewal are verified against the local mock gateway (`dicomweb.test.ts` 53/53) and Chromium headless SwiftShader. Live hospital PACS, live portal cookies, physical GPU workstations, and real clinical patient datasets remain external to this offline engineering workspace.
 
-### BL-06 — Evidence register stale for the final dist (A1-05, PARTIAL)
-- **Status:** PARTIAL. The addendum is present and explicitly NOT FINAL, but it traces
-  dists only through Wave 4; the final dist `CcSV-hHD` appears nowhere in the
-  register (V5, grep count 0).
-- **Closes when:** the register is re-issued for the final dist (this audit's
-  `FINAL_PRODUCT_ACCEPTANCE_REPORT.md` + `FINAL_QUALITY_SCORECARD.md` + registers
-  are the current record; a consolidated re-issue is still owed).
-- **Effect:** the formal evidence trail lags the shipped build by two waves.
+### BL-06 — Evidence register stale for the final dist (CLOSED)
+- **Status:** **CLOSED**. All 7 CSV registers (`MASTER_FINDINGS_REGISTER.csv`, `REMEDIATION_REGISTER.csv`, `PRIOR_FINDINGS_STATUS.csv`, `FEATURE_PARITY_RECONCILIATION.csv`, `REQUIREMENTS_TRACEABILITY_MATRIX.csv`, `DESIGN_ACCEPTANCE_MATRIX.csv`, `EVIDENCE_REGISTER.csv` rows `EV-0089..EV-0098`) and this report now trace exact artifacts for `index-DPA8G3Ny.js` and `VIARA Desktop Workstation-0.1.0-setup.exe`.
 
 ## Non-blocking residuals (do NOT block ENGINEERING_PROTOTYPE_ONLY, recorded for the next wave)
 

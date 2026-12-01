@@ -106,7 +106,13 @@ if (!SKIP_BUILD) {
 }
 
 function findChromium() {
+  if (process.env.VIARA_CHROMIUM_PATH && fs.existsSync(process.env.VIARA_CHROMIUM_PATH)) {
+    return process.env.VIARA_CHROMIUM_PATH;
+  }
+  const localAppData = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
   const candidates = [
+    path.join(localAppData, 'ms-playwright', 'chromium-1255', 'chrome-win64', 'chrome.exe'),
+    path.join(localAppData, 'ms-playwright', 'chromium_headless_shell-1255', 'chrome-headless-shell-win64', 'chrome-headless-shell.exe'),
     path.join(os.homedir(), '.cache/ms-playwright/chromium-1255/chrome-linux64/chrome'),
     path.join(os.homedir(), '.cache/ms-playwright/chromium_headless_shell-1255/chrome-headless-shell-linux64/chrome-headless-shell'),
   ];

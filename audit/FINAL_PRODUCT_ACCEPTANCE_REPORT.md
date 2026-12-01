@@ -247,6 +247,24 @@ node scripts/mount-gate.mjs --skip-build --dist <extracted>/VIARA-viewer-verific
 cd apps/viewer && npm run build:verified
 ```
 
+## Product Completion & Architectural Reconciliation Addendum (v0.1.0 Completion Cycle)
+
+- **Verified Final Viewer Bundle:** `apps/viewer/dist/assets/index-DPA8G3Ny.js` (`CSS index-_TAA6-hR.css`); `npm run build:verified` (`mounted: true`, `rootChildren: 1`, `pageErrors: []`).
+- **Verified Windows Desktop Installer:** `apps/desktop/release/VIARA Desktop Workstation-0.1.0-setup.exe` (123,867,371 bytes) packaged natively via `electron-builder --win nsis`; `VIARA Desktop Workstation.exe` smoke test exit 0; `test:ipc-validation` **15/15 PASS**; `test:navigation-policy` **7/7 PASS**.
+- **Linux AppImage Host Boundary:** This Windows 11 host has no WSL Linux distribution (`execvpe(bash) failed`), so rebuilding the Linux `AppImage` against `index-DPA8G3Ny.js` requires running `npm run dist:linux` on a Linux host/container (stale pre-completion `AppImage` removed from final Linux release folder).
+- **Test & Ground-Truth Verification (post-final edit):**
+  - `apps/viewer` TypeScript (`npx tsc -b`): **0 errors**.
+  - `apps/viewer` Vitest (`npm test`): **43/43 files passed, 723/723 tests passed** (includes qualified DICOM syntaxes, LUTs, DICOMDIR, measurements, preferences, shortcuts, hanging protocols, oblique/double-oblique MPR, Catmull-Rom/Bishop-frame CPR & Dijkstra vessel centerline, multilabel/connected-component segmentation, watertight STL & binary DICOM SEG export, Horn/Kabsch SVD + affine registration, 4-mode fusion, STOW-RS DICOMweb, clinical gates, and extracted UI components).
+  - Python Ground-Truth Validators: `validate_geometry.py` **47/47 PASS**, `validate_volume.py` **36/36 PASS**, `validate_comparison.py` **10/10 PASS**, `validate_large_series.py` **15/15 PASS** (108/108 total), plus `pydicom.dcmread` round-trip check of generated Binary DICOM SEG.
+  - OSV Dependency Scan (`audit/remediation/osv-scan.mjs`): `apps/viewer` **0/261 vulnerabilities**; `apps/desktop` 2 dev-only build-tool packages inside `electron-builder` (`minimatch@10.2.6` MODERATE ×2, `tar@7.5.24` HIGH).
+  - Multi-Resolution Chromium 1255 Visual & Functional Verification (`artifacts/validation/ui_and_functional_metrics.json`):
+    - Desktop `1280x720`, `1366x768`, `1440x900`, `1920x1080`, `2560x1440`, `3840x2160`: topbar `40px`, single-row toolbar `44px`, statusbar `24px`, `clippedButtons: 0`, `overflowX: 0`, `pageErrors: []`. `2x2` cell min-height at `1440x900` increased to `294.5px` (baseline `252.4px`).
+    - Mobile Patient Viewer (`390x844`): `overflowX: 0` (`scrollW: 390, innerW: 390`), `pageErrors: []`.
+    - Functional checks: Enhanced MR 4-frame navigation, US 6-frame cine, DICOMDIR bundle import (3 slices), Pixel Probe (`(128,128) -1024.0 HU`), calibrated 50mm Scale Indicator, interactive Oblique/CPR pane, Arabic RTL (`appDir: "rtl"`, viewport `canvasDir: "ltr"`), and 5-cycle `Close all` Chromium JS heap `[23.4, 23.67, 23.91, 24.12, 24.32]` MB (`pageErrors: []`).
+  - Scale Benchmark (`artifacts/validation/performance_benchmark.json`): `50` (`19.57 ms`, `2554.9 img/s`), `200` (`70.01 ms`), `500` (`168.94 ms`), `1000` (`294.82 ms`), `2000` (`624.72 ms`), `5000` (`1224.78 ms`, `4082.4 img/s`, `+5.70 MB` heap delta).
+- **Clinical Capability Boundary (`clinicalGates.ts`):** `pet-suv`, `deformable-registration`, and `mammography-diagnostic` remain explicitly disabled (`DISABLED_UNQUALIFIED`).
+- **Release Decision:** **`ENGINEERING_PROTOTYPE_ONLY` (Gate H FAIL)**. Not cleared for clinical diagnosis or patient care without formal regulatory authorization, ISO 14971 risk management, IEC 62304/62366-1 lifecycle artifacts, live PACS integration, and physical GPU/clinical validation.
+
 ## Coordinator's closing note
 
 The audit did what it set out to do: it found real defects (including two the

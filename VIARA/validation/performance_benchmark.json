@@ -1,0 +1,67 @@
+{
+  "generatedAt": "2026-12-01T21:11:48.887Z",
+  "environment": "Node v22.17.0 V8 + esbuild bundle of src/lib/dicom.ts",
+  "fixture": "datasets/synthetic-ct-phantom/IM-0001.dcm (256x256 CT)",
+  "results": [
+    {
+      "images": 50,
+      "parsedCount": 50,
+      "studyCount": 1,
+      "parseMs": 18.83,
+      "groupMs": 0.74,
+      "totalMs": 19.57,
+      "imagesPerSec": 2554.9,
+      "heapDeltaMb": 0.14
+    },
+    {
+      "images": 200,
+      "parsedCount": 200,
+      "studyCount": 1,
+      "parseMs": 69.68,
+      "groupMs": 0.33,
+      "totalMs": 70.01,
+      "imagesPerSec": 2856.7,
+      "heapDeltaMb": 0.3
+    },
+    {
+      "images": 500,
+      "parsedCount": 500,
+      "studyCount": 1,
+      "parseMs": 168.14,
+      "groupMs": 0.8,
+      "totalMs": 168.94,
+      "imagesPerSec": 2959.6,
+      "heapDeltaMb": 0.56
+    },
+    {
+      "images": 1000,
+      "parsedCount": 1000,
+      "studyCount": 1,
+      "parseMs": 293.77,
+      "groupMs": 1.05,
+      "totalMs": 294.82,
+      "imagesPerSec": 3391.9,
+      "heapDeltaMb": 0.91
+    },
+    {
+      "images": 2000,
+      "parsedCount": 2000,
+      "studyCount": 1,
+      "parseMs": 622.34,
+      "groupMs": 2.38,
+      "totalMs": 624.72,
+      "imagesPerSec": 3201.4,
+      "heapDeltaMb": 0.83
+    },
+    {
+      "images": 5000,
+      "parsedCount": 5000,
+      "studyCount": 1,
+      "parseMs": 1218.22,
+      "groupMs": 6.56,
+      "totalMs": 1224.78,
+      "imagesPerSec": 4082.4,
+      "heapDeltaMb": 5.7
+    }
+  ]
+}

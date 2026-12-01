@@ -34,7 +34,7 @@ export default function HangingProtocolPicker({
   return (
     <span className="toolbar-group" aria-label="Hanging protocol">
       <label title="Hanging protocol: viewport layout and display sets for this study">
-        Protocol
+        <span className="protocol-text-label">Protocol</span>
         <select
           aria-label="Hanging protocol"
           value={currentProtocolId}

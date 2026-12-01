@@ -20,9 +20,11 @@
 export const ANNOTATION_COLORS = {
   /** Distance measurement — cyan. */
   distance: '#00e5ff',
-  /** Angle measurement — amber. */
+  /** Angle / Cobb angle measurement — amber. */
   angle: '#ffd166',
-  /** Ellipse / rectangle ROI — green. */
+  /** Bidirectional measurement — sky blue. */
+  bidirectional: '#56d4dd',
+  /** Ellipse / rectangle / polygon / freehand ROI — green. */
   roi: '#3fb950',
   /** Point annotation — red. */
   point: '#ff7b72',
@@ -40,6 +42,7 @@ export type AnnotationKind = keyof typeof ANNOTATION_COLORS;
 export const ANNOTATION_DASH: Record<AnnotationKind, string | undefined> = {
   distance: undefined,
   angle: '7 3',
+  bidirectional: '5 2',
   roi: '3 3',
   point: undefined,
   text: undefined,
@@ -49,6 +52,7 @@ export const ANNOTATION_DASH: Record<AnnotationKind, string | undefined> = {
 export const ANNOTATION_KIND_TAG: Record<AnnotationKind, string> = {
   distance: 'Dist',
   angle: 'Angle',
+  bidirectional: 'BiDir',
   roi: 'ROI',
   point: 'Pt',
   text: '',

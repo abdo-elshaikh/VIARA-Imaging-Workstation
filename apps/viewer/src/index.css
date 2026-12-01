@@ -1,28 +1,64 @@
-/* Design refresh (2026-12-01): one consistent dark radiology-workstation
-   palette. The original variable names are unchanged; the new ones only
-   add depth (raised surfaces, soft accent fills, focus ring). */
-:root {
-  --bg: #0b0d10;
-  --bg-deep: #08090c;
-  --panel: #14171c;
-  --panel-2: #1a1e24;
-  --panel-raised: #20252d;
-  --border: #2a2f37;
-  --border-soft: #22272e;
-  --text: #e6e9ee;
-  --muted: #9aa3af;
-  --muted-2: #7d8590;
-  --accent: #2f81f7;
-  --accent-dim: #1f6feb;
-  --accent-soft: rgba(47, 129, 247, 0.14);
-  --accent-border: rgba(47, 129, 247, 0.45);
-  --danger: #f85149;
-  --danger-soft: rgba(248, 81, 73, 0.12);
-  --warn: #d29922;
-  --ok: #3fb950;
+/* VIARA Imaging Workstation — Clinical PACS Redesign
+   Single-row compact primary toolbar (44-52 CSS px), unified header/context,
+   high-contrast WCAG AA >= 4.5:1 palette across Obsidian/Midnight/High-Contrast themes,
+   collapsible sidebars, and maximized medical image canvas. */
+:root,
+[data-theme="obsidian"] {
+  --bg: #080a0d;
+  --bg-deep: #050608;
+  --panel: #11151b;
+  --panel-2: #171c24;
+  --panel-raised: #202733;
+  --border: #2b3340;
+  --border-soft: #1f252e;
+  --text: #edf2f7;
+  --muted: #a6b2c2;
+  --muted-2: #8c98aa;
+  --accent: #4c9aff;
+  --accent-dim: #1d6fe0;
+  --accent-soft: rgba(76, 154, 255, 0.16);
+  --accent-border: rgba(76, 154, 255, 0.48);
+  --danger: #ff6b63;
+  --danger-soft: rgba(255, 107, 99, 0.14);
+  --warn: #e3a73b;
+  --ok: #46c860;
   --radius: 8px;
-  --radius-sm: 6px;
-  --shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --radius-sm: 5px;
+  --shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+}
+
+[data-theme="midnight"] {
+  --bg: #0b111a;
+  --bg-deep: #070b12;
+  --panel: #121c2a;
+  --panel-2: #182536;
+  --panel-raised: #213247;
+  --border: #2c3e55;
+  --border-soft: #213042;
+  --text: #f0f5fa;
+  --muted: #b0c1d4;
+  --muted-2: #92a7bf;
+  --accent: #56c2ff;
+  --accent-dim: #1f8ad1;
+  --accent-soft: rgba(86, 194, 255, 0.16);
+  --accent-border: rgba(86, 194, 255, 0.5);
+}
+
+[data-theme="high-contrast"] {
+  --bg: #000000;
+  --bg-deep: #000000;
+  --panel: #0b0d10;
+  --panel-2: #15191f;
+  --panel-raised: #222831;
+  --border: #525e70;
+  --border-soft: #37404e;
+  --text: #ffffff;
+  --muted: #d0d7e2;
+  --muted-2: #bcc6d4;
+  --accent: #6cb6ff;
+  --accent-dim: #2b7de9;
+  --warn: #f0b94b;
+  --ok: #5be075;
 }
 
 * { box-sizing: border-box; }
@@ -80,32 +116,79 @@ input:focus, select:focus { outline: 1px solid var(--accent); }
 .app { display: flex; flex-direction: column; height: 100%; }
 
 .topbar {
-  display: flex; align-items: center; gap: 12px;
-  padding: 8px 16px;
-  background: linear-gradient(var(--panel), var(--panel));
+  flex: 0 0 auto;
+  position: relative;
+  z-index: 20;
+  display: flex; align-items: center; gap: 8px;
+  min-height: 40px;
+  padding: 4px 12px;
+  background: var(--panel);
   border-bottom: 1px solid var(--border);
   box-shadow: var(--shadow);
 }
-.topbar h1 { font-size: 17px; font-weight: 650; letter-spacing: 0.01em; margin: 0; white-space: nowrap; }
-.topbar h1 .ar { color: var(--muted); font-size: 13px; font-weight: 400; margin-inline-start: 10px; }
+.topbar h1 { font-size: 15px; font-weight: 650; letter-spacing: 0.01em; margin: 0; white-space: nowrap; }
+.topbar h1 .ar { color: var(--muted); font-size: 12px; font-weight: 400; margin-inline-start: 8px; }
+.topbar .chrome-toggle { padding: 4px 6px; min-height: 28px; min-width: 28px; }
+.patient-context-pill {
+  font-size: 11.5px; color: var(--text); background: var(--panel-2);
+  border: 1px solid var(--border); border-radius: 999px; padding: 2px 9px;
+  max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
 .badge {
-  font-size: 11px; font-weight: 600; letter-spacing: 0.03em; padding: 3px 9px; border-radius: 999px;
-  border: 1px solid var(--warn); color: var(--warn); background: rgba(210, 153, 34, 0.08); white-space: nowrap;
+  font-size: 10.5px; font-weight: 650; letter-spacing: 0.03em; padding: 2px 8px; border-radius: 999px;
+  border: 1px solid var(--warn); color: var(--warn); background: rgba(227, 167, 59, 0.1); white-space: nowrap;
 }
 .topbar .spacer { flex: 1; }
 .topbar .hint { color: var(--muted); font-size: 12px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.topbar button { flex: none; white-space: nowrap; padding: 5px 8px; }
-/* Narrow topbar: the Arabic subtitle hides below 1550 px so the
-   status hint ("Viewer ready · N file(s)") stays readable instead of
-   collapsing to "Vi…". The brand name stays visible. */
+.topbar button { flex: none; white-space: nowrap; padding: 4px 8px; min-height: 28px; font-size: 12.5px; }
+
+@media (max-width: 1620px) {
+  .topbar .patient-context-pill { display: none; }
+}
 @media (max-width: 1550px) {
   .topbar h1 .ar { display: none; }
+}
+@media (max-width: 768px) {
+  .topbar { flex-wrap: wrap; gap: 6px; padding: 6px 10px; }
+  .topbar h1 { font-size: 13.5px; }
+  .topbar .badge { white-space: normal; font-size: 10px; }
+}
+
+.toolbar-dropdown-anchor { position: relative; display: inline-flex; align-items: center; flex: none; }
+.toolbar-dropdown-anchor .caret { font-size: 10px; color: var(--muted); }
+.toolbar-popover {
+  display: inline-flex; align-items: center; gap: 3px;
+  padding: 5px 7px; border-radius: 7px;
+  background: var(--panel-raised); border: 1px solid var(--border);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.55);
+  z-index: 60;
+}
+.toolbar-popover.is-open {
+  position: fixed;
+  top: 88px;
+  margin-inline-start: 0;
+}
+.toolbar-popover.is-closed {
+  position: fixed;
+  left: -9999px;
+  top: -9999px;
+  visibility: hidden;
+  pointer-events: none;
 }
 
 .main {
   flex: 1; display: grid;
-  grid-template-columns: 264px 1fr 300px;
+  grid-template-columns: 244px minmax(0, 1fr) 280px;
   min-height: 0;
+}
+.main.studies-collapsed {
+  grid-template-columns: minmax(0, 1fr) 280px;
+}
+.main.inspector-collapsed {
+  grid-template-columns: 244px minmax(0, 1fr);
+}
+.main.studies-collapsed.inspector-collapsed {
+  grid-template-columns: minmax(0, 1fr);
 }
 .main.dragging { outline: 2px dashed var(--accent); outline-offset: -2px; }
 
@@ -113,88 +196,78 @@ input:focus, select:focus { outline: 1px solid var(--accent); }
   border-inline-end: 1px solid var(--border);
   background: var(--panel);
   overflow-y: auto;
-  padding: 10px;
+  padding: 8px;
   min-height: 0;
 }
-.sidebar h2, .inspector h2 { font-size: 12px; font-weight: 650; text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); margin: 6px 0 10px; }
+.sidebar h2, .inspector h2 { font-size: 11.5px; font-weight: 650; text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); margin: 6px 0 8px; }
 
 .center { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 
+/* Single-row compact clinical toolbar (~44-50 CSS px default). */
 .toolbar {
-  display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
-  padding: 8px 12px;
+  display: flex; flex-wrap: nowrap; align-items: center; gap: 4px;
+  min-height: 44px; max-height: 56px;
+  padding: 6px 10px;
   background: var(--panel);
   border-bottom: 1px solid var(--border);
+  overflow-x: auto; overflow-y: hidden;
+  scrollbar-width: thin;
 }
-.toolbar .sep { width: 1px; height: 24px; background: var(--border); margin: 0 6px; flex: none; }
-.toolbar-group { display: inline-flex; gap: 4px; align-items: center; flex-wrap: wrap; }
-.toolbar button { min-height: 30px; padding: 4px 8px; white-space: nowrap; }
+.toolbar .sep { width: 1px; height: 22px; background: var(--border); margin: 0 3px; flex: none; }
+.toolbar-group { display: inline-flex; gap: 3px; align-items: center; flex-wrap: nowrap; flex: none; }
+.toolbar button { min-height: 30px; padding: 3px 6px; white-space: nowrap; flex: none; }
 .toolbar button .icon { color: var(--muted); }
 .toolbar button:hover:not(:disabled) .icon { color: var(--text); }
 .toolbar button.active .icon { color: #fff; }
-.toolbar label { color: var(--muted); font-size: 12px; display: flex; align-items: center; gap: 4px; }
-.toolbar input[type="number"] { width: 76px; }
-.toolbar select { padding: 6px 4px; }
-/* A4-09: visible group identity when labels are on (the Labels toggle,
-   default off — the default toolbar is byte-identical to the icon-only
-   toolbar that fixed the design-refresh blowout). A caption sits above
-   each toolbar group and each tool button shows a short label under its
-   icon. Off, neither is rendered at all. */
+.toolbar label { color: var(--muted); font-size: 11.5px; display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; flex: none; }
+.toolbar input[type="number"] { width: 58px; padding: 4px 5px; font-size: 12px; }
+.toolbar select { padding: 4px 4px; font-size: 12px; max-width: 116px; }
 .toolbar-group-caption {
-  flex-basis: 100%; font-size: 10.5px; font-weight: 650;
-  text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted);
+  font-size: 10px; font-weight: 650; text-transform: uppercase;
+  letter-spacing: 0.06em; color: var(--muted); margin-inline-end: 2px;
 }
 .toolbar button .tool-label { font-size: 11px; color: var(--muted); }
 .toolbar button.active .tool-label { color: #fff; }
 
-/* Multi-viewport grid (Milestone B): fills the centre column; each cell
-   is a full viewport-column that shrinks to its grid track. */
+/* Multi-viewport grid: maximizes usable DICOM pixel canvas area */
 .viewport-grid {
-  flex: 1; display: grid; min-height: 0; gap: 4px; padding: 4px;
+  flex: 1; display: grid; min-height: 0; gap: 3px; padding: 3px;
   background: #000;
-  /* A4-18: a minimum row height so multi-viewport cells never shrink to
-     postage stamps — 2-row layouts at 1280x720 used to get ~142 px-tall
-     viewports. Rows below the minimum scroll inside the grid instead of
-     clipping the image. */
-  grid-auto-rows: minmax(260px, 1fr);
+  grid-auto-rows: minmax(180px, 1fr);
   overflow-y: auto;
 }
 .viewport-grid .viewport-column { min-height: 0; min-width: 0; }
 
 .viewport-column {
   flex: 1; display: flex; flex-direction: column; min-height: 0;
-  border: 2px solid transparent; border-radius: 4px;
+  border: 2px solid transparent; border-radius: 3px;
   background: #000;
 }
 .viewport-column.viewport-active { border-color: var(--accent); }
 .viewport-column[data-drop-highlight="true"] { border-color: var(--ok); }
 .viewport-slot-label {
-  display: flex; gap: 8px; align-items: center;
-  padding: 3px 8px; background: var(--panel); color: var(--muted);
-  font-size: 12px; border-bottom: 1px solid var(--border);
-  /* Single line, always: the "active" tag appearing used to let the
-     slot name ("Viewport 1") wrap to a second line in narrow columns,
-     growing the label by ~17 px and shifting the viewport element down
-     between pointerdown and pointerup — every click tool then mapped
-     its point against the shifted rect (~2.7 mm y error in 1x2).
-     The name/tag never shrink or wrap; the series name absorbs all
-     shrinking via ellipsis (min-width: 0). */
+  display: flex; gap: 6px; align-items: center;
+  min-height: 22px; padding: 2px 6px; background: var(--panel); color: var(--muted);
+  font-size: 11.5px; border-bottom: 1px solid var(--border);
   white-space: nowrap; overflow: hidden;
 }
 .viewport-slot-label > span { white-space: nowrap; flex-shrink: 0; }
 .viewport-slot-label .active-tag {
   color: #fff; background: var(--accent-dim); border-radius: 999px;
-  padding: 1px 7px; font-size: 11px;
+  padding: 0 6px; font-size: 10.5px;
 }
+.viewport-slot-label .slot-patient { color: var(--muted); font-size: 11px; overflow: hidden; text-overflow: ellipsis; max-width: 130px; flex-shrink: 1; }
 .viewport-slot-label .slot-series { margin-inline-start: auto; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex-shrink: 1; }
+.viewport-fullscreen-btn { padding: 1px 4px; min-height: 18px; background: transparent; border-color: transparent; color: var(--muted); flex: none; }
+.viewport-fullscreen-btn:hover { color: var(--text); background: var(--panel-2); border-color: var(--border); }
 .viewport-framebar {
-  display: flex; gap: 10px; align-items: center;
-  padding: 4px 10px; background: var(--panel);
-  border-top: 1px solid var(--border); font-size: 12px; color: var(--muted);
+  display: flex; gap: 8px; align-items: center;
+  min-height: 26px; padding: 2px 8px; background: var(--panel);
+  border-top: 1px solid var(--border); font-size: 11.5px; color: var(--muted);
 }
-.viewport-framebar label { display: flex; align-items: center; gap: 6px; }
-.viewport-framebar input[type="range"] { width: 140px; accent-color: var(--accent); }
-.viewport-framebar input[type="number"] { width: 60px; padding: 3px 6px; }
+.viewport-framebar label { display: flex; align-items: center; gap: 5px; }
+.viewport-framebar input[type="range"] { width: 120px; accent-color: var(--accent); }
+.viewport-framebar input[type="number"] { width: 54px; padding: 2px 5px; font-size: 11.5px; }
 .viewport-framebar .frame-hint { margin-inline-start: auto; }
 
 .study-nav { display: flex; gap: 6px; align-items: center; margin-bottom: 8px; }
@@ -232,11 +305,23 @@ input:focus, select:focus { outline: 1px solid var(--accent); }
 }
 .viewport-error { color: var(--danger); max-width: 520px; }
 .measure-readout {
-  display: flex; gap: 16px; align-items: center;
-  padding: 6px 12px; background: var(--panel);
+  display: flex; gap: 12px; align-items: center;
+  padding: 3px 10px; background: var(--panel);
   border-top: 1px solid var(--border);
-  font-size: 13px; min-height: 32px;
+  font-size: 12px; min-height: 24px;
 }
+.workstation-statusbar {
+  display: flex; align-items: center; gap: 10px;
+  min-height: 24px; max-height: 26px; padding: 2px 12px;
+  background: var(--bg-deep); border-top: 1px solid var(--border);
+  color: var(--muted); font-size: 11.5px; white-space: nowrap; overflow: hidden;
+}
+.workstation-statusbar .spacer { flex: 1; }
+.workstation-statusbar .sb-sep { width: 1px; height: 12px; background: var(--border); }
+.workstation-statusbar .sb-cal { color: var(--ok); }
+.workstation-statusbar .sb-uncal { color: var(--warn); }
+.viewport-wrap { direction: ltr; }
+.prefs-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 8px; margin-bottom: 8px; }
 .measure-readout .uncalibrated { color: var(--warn); font-weight: 600; }
 .measure-readout .value { font-weight: 700; }
 .measure-readout .hint { color: var(--muted); font-size: 12px; }
@@ -273,9 +358,9 @@ input:focus, select:focus { outline: 1px solid var(--accent); }
 .series-item .thumb { width: 48px; height: 48px; flex: none; background: #000; border-radius: 4px; overflow: hidden; display: flex; align-items: center; justify-content: center; }
 .series-item .thumb canvas { width: 48px; height: 48px; display: block; }
 .series-item .thumb .no-thumb { color: var(--muted); font-size: 10px; text-align: center; padding: 2px; }
-.series-item .smeta { min-width: 0; }
-.series-item .smeta .desc { font-size: 12.5px; overflow-wrap: anywhere; }
-.series-item .smeta .count { color: var(--muted); font-size: 11.5px; margin-top: 2px; }
+.series-item .smeta { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.series-item .smeta .desc { display: block; font-size: 12.5px; line-height: 1.3; overflow-wrap: anywhere; }
+.series-item .smeta .count { display: block; color: var(--muted); font-size: 11.5px; }
 
 .settings { border-top: 1px solid var(--border); margin-top: 14px; padding-top: 10px; }
 .settings .row { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; }
@@ -339,18 +424,21 @@ input:focus, select:focus { outline: 1px solid var(--accent); }
 /* MPR / 3D (Milestone D2–D5) */
 .mpr-panel { flex: 1; display: flex; flex-direction: column; min-height: 0; background: #000; }
 .mpr-header {
-  display: flex; gap: 12px; align-items: center;
-  padding: 6px 10px; background: var(--panel);
-  border-bottom: 1px solid var(--border); font-size: 13px;
+  display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+  padding: 5px 10px; background: var(--panel);
+  border-bottom: 1px solid var(--border); font-size: 12.5px;
 }
 .mpr-header button { white-space: nowrap; }
 .mpr-header .spacer { flex: 1; }
-.mpr-series { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mpr-series { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 220px; }
 .mpr-meta { color: var(--muted); font-size: 12px; white-space: nowrap; }
-.mpr-crosshair { color: var(--text); font-size: 12.5px; white-space: nowrap; }
-.mpr-hint { padding: 5px 10px; color: var(--muted); font-size: 12px; background: var(--panel); border-bottom: 1px solid var(--border); }
+.mpr-crosshair { color: var(--text); font-size: 12px; white-space: nowrap; }
+.mpr-hint { padding: 4px 10px; color: var(--muted); font-size: 11.5px; background: var(--panel); border-bottom: 1px solid var(--border); }
 .mpr-loading { padding: 16px; color: var(--muted); text-align: center; }
-.mpr-grid { flex: 1; display: grid; min-height: 0; gap: 4px; padding: 4px; background: #000; }
+.mpr-grid {
+  flex: 1; display: grid; min-height: 0; gap: 4px; padding: 4px; background: #000;
+  grid-auto-rows: minmax(220px, 1fr); overflow-y: auto;
+}
 .mpr-grid .mpr-pane { min-height: 0; min-width: 0; }
 .mpr-pane { display: flex; flex-direction: column; min-height: 0; background: #000; border: 1px solid var(--border); border-radius: 4px; overflow: hidden; }
 .mpr-pane-header {
@@ -530,12 +618,22 @@ input:focus, select:focus { outline: 1px solid var(--accent); }
    NOTE: this block MUST stay at the end of the stylesheet — it
    overrides the base .main/.toolbar rules above at equal specificity,
    so it only wins when it comes later in the file. */
+@media (max-width: 1520px) {
+  .toolbar { gap: 2px; padding: 5px 6px; }
+  .toolbar .sep { margin: 0 2px; }
+  .toolbar-group { gap: 2px; }
+  .toolbar button { padding: 3px 5px; }
+  .toolbar .protocol-text-label,
+  .toolbar .cine-label,
+  .toolbar .mode-text-label { display: none; }
+  .toolbar select { max-width: 96px; }
+}
 @media (max-width: 1366px) {
-  .main { grid-template-columns: 220px 1fr 260px; }
+  .main { grid-template-columns: 204px minmax(0, 1fr) 244px; }
+  .main.studies-collapsed { grid-template-columns: minmax(0, 1fr) 244px; }
+  .main.inspector-collapsed { grid-template-columns: 204px minmax(0, 1fr); }
+  .main.studies-collapsed.inspector-collapsed { grid-template-columns: minmax(0, 1fr); }
   .topbar .mode-label { display: none; }
-  .toolbar { gap: 4px; padding: 6px 8px; }
-  .toolbar .sep { margin: 0 3px; }
-  .toolbar button { padding: 4px 6px; }
-  .toolbar input[type="number"] { width: 60px; }
-  .toolbar select { max-width: 150px; }
+  .topbar .patient-context-pill { display: none; }
+  .toolbar input[type="number"] { width: 52px; }
 }

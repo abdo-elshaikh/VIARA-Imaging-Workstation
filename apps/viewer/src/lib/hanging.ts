@@ -115,15 +115,25 @@ const PROTOCOLS: HangingProtocol[] = [
   DEFAULT_PROTOCOL,
 ];
 
-/** All protocols, including the default fallback, in picker order. */
-export function listProtocols(): HangingProtocol[] {
-  return [...PROTOCOLS];
+/** All protocols (built-ins + optional custom protocols), in display order. */
+export function listProtocols(customProtocols: readonly HangingProtocol[] = []): HangingProtocol[] {
+  const seen = new Set<string>();
+  const out: HangingProtocol[] = [];
+  for (const p of [...customProtocols, ...PROTOCOLS]) {
+    if (seen.has(p.id)) continue;
+    seen.add(p.id);
+    out.push(p);
+  }
+  return out;
 }
 
-/** Look up one protocol by id. Returns null for an unknown id. */
-export function getProtocolById(id: string | null | undefined): HangingProtocol | null {
+/** Look up one protocol by id (custom protocols take precedence). Returns null for an unknown id. */
+export function getProtocolById(
+  id: string | null | undefined,
+  customProtocols: readonly HangingProtocol[] = [],
+): HangingProtocol | null {
   if (!id) return null;
-  return PROTOCOLS.find((p) => p.id === id) ?? null;
+  return customProtocols.find((p) => p.id === id) ?? PROTOCOLS.find((p) => p.id === id) ?? null;
 }
 
 /** Normalise a modality for matching: trimmed, upper-case, or '' when absent. */
@@ -132,33 +142,35 @@ function normaliseModality(modality: string | null | undefined): string {
 }
 
 /**
- * Protocol for one modality string. Unknown, empty, or missing
- * modality returns the 1×1 default protocol — never an error, never null.
+ * Protocol for one modality string. Custom protocols are checked first.
+ * Unknown, empty, or missing modality returns the 1×1 default protocol.
  */
 export function protocolForModality(
   modality: string | null | undefined,
+  customProtocols: readonly HangingProtocol[] = [],
 ): HangingProtocol {
   const wanted = normaliseModality(modality);
   if (wanted) {
-    const match = PROTOCOLS.find(
-      (p) => p.modality.length > 0 && p.modality.some((m) => m.toUpperCase() === wanted),
-    );
-    if (match) return match;
+    for (const pool of [customProtocols, PROTOCOLS]) {
+      const match = pool.find(
+        (p) => p.modality.length > 0 && p.modality.some((m) => m.toUpperCase() === wanted),
+      );
+      if (match) return match;
+    }
   }
   return DEFAULT_PROTOCOL;
 }
 
 /**
- * Resolve the hanging protocol for a study. Modality is taken from
- * `study.modalities[0]` when present, else the first series'
- * modality, else absent. A null/undefined study, an unknown modality,
- * or a missing modality all resolve to the 1×1 default protocol —
- * never an error.
+ * Resolve the hanging protocol for a study. Custom protocols take priority.
  */
-export function resolveProtocol(study: Study | null | undefined): HangingProtocol {
+export function resolveProtocol(
+  study: Study | null | undefined,
+  customProtocols: readonly HangingProtocol[] = [],
+): HangingProtocol {
   const fromStudy = study?.modalities?.find((m) => normaliseModality(m) !== '');
   const fromSeries = !fromStudy
     ? study?.series?.find((s) => normaliseModality(s.modality) !== '')?.modality
     : undefined;
-  return protocolForModality(fromStudy ?? fromSeries ?? null);
+  return protocolForModality(fromStudy ?? fromSeries ?? null, customProtocols);
 }

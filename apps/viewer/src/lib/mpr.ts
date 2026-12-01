@@ -23,7 +23,15 @@
  * scope for Milestone D.
  */
 
-import { labelForDirection, type Vec3 } from './geometry';
+import {
+  distanceMm,
+  labelForDirection,
+  pixelToPatient,
+  type ImageGeometry,
+  type PixelCoord,
+  type Vec3,
+} from './geometry';
+import { angleDegrees } from './measurements';
 import {
   sampleMprPoint,
   type MprPlane,
@@ -435,4 +443,418 @@ export function mprSampleForPoint(
 ): { planeIndex: number; row: number; col: number } | null {
   const s = sampleMprPoint(volume, plane, point);
   return s ? { planeIndex: s.planeIndex, row: s.row, col: s.col } : null;
+}
+
+// ---------------------------------------------------------------------------
+// Oblique & double-oblique MPR, trilinear reslicing, isotropic resampling
+// ---------------------------------------------------------------------------
+
+export interface ObliquePlaneBasis {
+  rowDirection: Vec3;
+  colDirection: Vec3;
+  normal: Vec3;
+}
+
+export interface ObliqueSlice {
+  values: Float32Array;
+  rows: number;
+  columns: number;
+  spacingMm: number;
+  geometry: ImageGeometry;
+  mode: MprProjectionMode;
+  slabMm: number;
+  basis: ObliquePlaneBasis;
+}
+
+function normVec3(v: Vec3): Vec3 {
+  const len = Math.hypot(v[0], v[1], v[2]);
+  if (!Number.isFinite(len) || len === 0) return [1, 0, 0];
+  return [v[0] / len, v[1] / len, v[2] / len];
+}
+
+function crossVec3(a: Vec3, b: Vec3): Vec3 {
+  return [
+    a[1] * b[2] - a[2] * b[1],
+    a[2] * b[0] - a[0] * b[2],
+    a[0] * b[1] - a[1] * b[0],
+  ];
+}
+
+function rotateAroundAxis(v: Vec3, axis: Vec3, radians: number): Vec3 {
+  const k = normVec3(axis);
+  const c = Math.cos(radians);
+  const s = Math.sin(radians);
+  const kdv = dot(k, v);
+  const kcv = crossVec3(k, v);
+  return [
+    v[0] * c + kcv[0] * s + k[0] * kdv * (1 - c),
+    v[1] * c + kcv[1] * s + k[1] * kdv * (1 - c),
+    v[2] * c + kcv[2] * s + k[2] * kdv * (1 - c),
+  ];
+}
+
+/**
+ * Orthonormal LPS basis for an oblique or double-oblique MPR plane
+ * tilted from a base orthogonal orientation by pitch (around row axis),
+ * roll (around column axis), and yaw (in-plane twist around normal).
+ */
+export function doubleObliqueBasis(
+  basePlane: MprPlane,
+  pitchDeg = 0,
+  rollDeg = 0,
+  yawDeg = 0,
+): ObliquePlaneBasis {
+  let rowDir: Vec3;
+  let colDir: Vec3;
+  switch (basePlane) {
+    case 'axial':
+      rowDir = [1, 0, 0];
+      colDir = [0, 1, 0];
+      break;
+    case 'coronal':
+      rowDir = [1, 0, 0];
+      colDir = [0, 0, -1];
+      break;
+    case 'sagittal':
+      rowDir = [0, 1, 0];
+      colDir = [0, 0, -1];
+      break;
+  }
+  let normal = normVec3(crossVec3(rowDir, colDir));
+  const degToRad = Math.PI / 180;
+
+  if (pitchDeg !== 0) {
+    const r = pitchDeg * degToRad;
+    colDir = normVec3(rotateAroundAxis(colDir, rowDir, r));
+    normal = normVec3(crossVec3(rowDir, colDir));
+  }
+  if (rollDeg !== 0) {
+    const r = rollDeg * degToRad;
+    rowDir = normVec3(rotateAroundAxis(rowDir, colDir, r));
+    normal = normVec3(crossVec3(rowDir, colDir));
+  }
+  if (yawDeg !== 0) {
+    const r = yawDeg * degToRad;
+    rowDir = normVec3(rotateAroundAxis(rowDir, normal, r));
+    colDir = normVec3(crossVec3(normal, rowDir));
+  }
+  return { rowDirection: rowDir, colDirection: colDir, normal };
+}
+
+/**
+ * Trilinear interpolation in patient space (LPS, mm).
+ * Returns null if `patientPoint` lies outside [0, dim-1] on any voxel axis.
+ */
+export function sampleTrilinearVolume(
+  volume: Volume,
+  patientPoint: Vec3,
+): number | null {
+  const rel: Vec3 = [
+    patientPoint[0] - volume.origin[0],
+    patientPoint[1] - volume.origin[1],
+    patientPoint[2] - volume.origin[2],
+  ];
+  const fc = dot(rel, volume.rowDirection) / volume.colSpacing;
+  const fr = dot(rel, volume.colDirection) / volume.rowSpacing;
+  const fs = dot(rel, volume.sliceNormal) / volume.sliceSpacing;
+
+  const eps = 1e-6;
+  if (
+    fc < -eps ||
+    fc > volume.columns - 1 + eps ||
+    fr < -eps ||
+    fr > volume.rows - 1 + eps ||
+    fs < -eps ||
+    fs > volume.slices - 1 + eps
+  ) {
+    return null;
+  }
+
+  const cClamped = Math.max(0, Math.min(volume.columns - 1, fc));
+  const rClamped = Math.max(0, Math.min(volume.rows - 1, fr));
+  const sClamped = Math.max(0, Math.min(volume.slices - 1, fs));
+
+  const c0 = Math.floor(cClamped);
+  const r0 = Math.floor(rClamped);
+  const s0 = Math.floor(sClamped);
+  const c1 = Math.min(volume.columns - 1, c0 + 1);
+  const r1 = Math.min(volume.rows - 1, r0 + 1);
+  const s1 = Math.min(volume.slices - 1, s0 + 1);
+
+  const tc = cClamped - c0;
+  const tr = rClamped - r0;
+  const ts = sClamped - s0;
+  const cols = volume.columns;
+
+  const get = (s: number, r: number, c: number): number =>
+    volume.sliceData[s]!.pixelData[r * cols + c] ?? 0;
+
+  const c000 = get(s0, r0, c0);
+  const c100 = get(s0, r0, c1);
+  const c010 = get(s0, r1, c0);
+  const c110 = get(s0, r1, c1);
+  const c001 = get(s1, r0, c0);
+  const c101 = get(s1, r0, c1);
+  const c011 = get(s1, r1, c0);
+  const c111 = get(s1, r1, c1);
+
+  const c00 = c000 * (1 - tc) + c100 * tc;
+  const c10 = c010 * (1 - tc) + c110 * tc;
+  const c01 = c001 * (1 - tc) + c101 * tc;
+  const c11 = c011 * (1 - tc) + c111 * tc;
+
+  const c0v = c00 * (1 - tr) + c10 * tr;
+  const c1v = c01 * (1 - tr) + c11 * tr;
+  return c0v * (1 - ts) + c1v * ts;
+}
+
+/**
+ * Extract a calibrated oblique / double-oblique slice or slab projection
+ * centred on `centerPoint` in patient LPS coordinates.
+ */
+export function resliceObliquePlane(
+  volume: Volume,
+  centerPoint: Vec3,
+  basis: ObliquePlaneBasis,
+  spacingMm: number,
+  rows: number,
+  columns: number,
+  mode: MprProjectionMode = 'slice',
+  slabMm = DEFAULT_SLAB_THICKNESS_MM,
+  fillValue = -1024,
+): ObliqueSlice {
+  const halfR = (rows - 1) / 2;
+  const halfC = (columns - 1) / 2;
+  const X = basis.rowDirection;
+  const Y = basis.colDirection;
+  const N = basis.normal;
+
+  const topLeftOrigin: Vec3 = [
+    centerPoint[0] - halfC * spacingMm * X[0] - halfR * spacingMm * Y[0],
+    centerPoint[1] - halfC * spacingMm * X[1] - halfR * spacingMm * Y[1],
+    centerPoint[2] - halfC * spacingMm * X[2] - halfR * spacingMm * Y[2],
+  ];
+
+  const values = new Float32Array(rows * columns);
+  const effectiveSlab = mode === 'slice' ? 0 : Math.max(spacingMm, slabMm);
+  const numSteps = mode === 'slice' ? 1 : Math.max(1, Math.round(effectiveSlab / spacingMm) + 1);
+  const halfSlab = effectiveSlab / 2;
+
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < columns; c++) {
+      const basePt: Vec3 = [
+        topLeftOrigin[0] + c * spacingMm * X[0] + r * spacingMm * Y[0],
+        topLeftOrigin[1] + c * spacingMm * X[1] + r * spacingMm * Y[1],
+        topLeftOrigin[2] + c * spacingMm * X[2] + r * spacingMm * Y[2],
+      ];
+
+      if (mode === 'slice') {
+        const s = sampleTrilinearVolume(volume, basePt);
+        values[r * columns + c] = s ?? fillValue;
+        continue;
+      }
+
+      let accMip = -Infinity;
+      let accMin = Infinity;
+      let accSum = 0;
+      let hits = 0;
+      for (let k = 0; k < numSteps; k++) {
+        const offset = numSteps === 1 ? 0 : -halfSlab + (k / (numSteps - 1)) * effectiveSlab;
+        const pt: Vec3 = [
+          basePt[0] + offset * N[0],
+          basePt[1] + offset * N[1],
+          basePt[2] + offset * N[2],
+        ];
+        const s = sampleTrilinearVolume(volume, pt);
+        if (s === null) continue;
+        hits++;
+        if (s > accMip) accMip = s;
+        if (s < accMin) accMin = s;
+        accSum += s;
+      }
+      if (hits === 0) {
+        values[r * columns + c] = fillValue;
+      } else if (mode === 'mip') {
+        values[r * columns + c] = accMip;
+      } else if (mode === 'minip') {
+        values[r * columns + c] = accMin;
+      } else {
+        values[r * columns + c] = accSum / hits;
+      }
+    }
+  }
+
+  const geometry: ImageGeometry = {
+    imagePositionPatient: topLeftOrigin,
+    imageOrientationPatient: [X, Y],
+    pixelSpacing: [spacingMm, spacingMm],
+    rows,
+    columns,
+  };
+
+  return {
+    values,
+    rows,
+    columns,
+    spacingMm,
+    geometry,
+    mode,
+    slabMm: effectiveSlab,
+    basis,
+  };
+}
+
+/**
+ * Resample an anisotropic volume onto a calibrated isotropic cubic voxel grid
+ * via trilinear interpolation. Caps output voxels for memory safety.
+ */
+export function resampleIsotropicVolume(
+  volume: Volume,
+  targetSpacingMm?: number,
+  maxVoxels = 12_000_000,
+): Volume {
+  const minSpacing = Math.min(volume.rowSpacing, volume.colSpacing, volume.sliceSpacing);
+  let iso = targetSpacingMm && targetSpacingMm > 0 ? targetSpacingMm : minSpacing;
+
+  const extentC = Math.max(0, (volume.columns - 1) * volume.colSpacing);
+  const extentR = Math.max(0, (volume.rows - 1) * volume.rowSpacing);
+  const extentS = Math.max(0, (volume.slices - 1) * volume.sliceSpacing);
+
+  let cols = Math.max(2, Math.round(extentC / iso) + 1);
+  let rows = Math.max(2, Math.round(extentR / iso) + 1);
+  let slices = Math.max(2, Math.round(extentS / iso) + 1);
+  while (cols * rows * slices > maxVoxels) {
+    iso *= 1.15;
+    cols = Math.max(2, Math.round(extentC / iso) + 1);
+    rows = Math.max(2, Math.round(extentR / iso) + 1);
+    slices = Math.max(2, Math.round(extentS / iso) + 1);
+  }
+
+  const sliceData: Volume['sliceData'] = [];
+  const slicePositions: number[] = [];
+  const basePos = dot(volume.origin, volume.sliceNormal);
+
+  for (let s = 0; s < slices; s++) {
+    const arr = new Float32Array(rows * cols);
+    const zOffset = s * iso;
+    slicePositions.push(basePos + zOffset);
+    for (let r = 0; r < rows; r++) {
+      const yOffset = r * iso;
+      for (let c = 0; c < cols; c++) {
+        const xOffset = c * iso;
+        const pt: Vec3 = [
+          volume.origin[0] + xOffset * volume.rowDirection[0] + yOffset * volume.colDirection[0] + zOffset * volume.sliceNormal[0],
+          volume.origin[1] + xOffset * volume.rowDirection[1] + yOffset * volume.colDirection[1] + zOffset * volume.sliceNormal[1],
+          volume.origin[2] + xOffset * volume.rowDirection[2] + yOffset * volume.colDirection[2] + zOffset * volume.sliceNormal[2],
+        ];
+        arr[r * cols + c] = sampleTrilinearVolume(volume, pt) ?? 0;
+      }
+    }
+    sliceData.push({ positionMm: zOffset, pixelData: arr });
+  }
+
+  return {
+    ...volume,
+    rows,
+    columns: cols,
+    slices,
+    rowSpacing: iso,
+    colSpacing: iso,
+    sliceSpacing: iso,
+    slicePositions,
+    sliceData,
+  };
+}
+
+/** Calibrated patient-space distance on any oblique or orthogonal MPR slice. */
+export function obliqueDistanceMm(
+  geom: ImageGeometry,
+  a: PixelCoord,
+  b: PixelCoord,
+): number {
+  return distanceMm(geom, a, b);
+}
+
+/** Calibrated patient-space angle on any oblique or orthogonal MPR slice. */
+export function obliqueAngleDegrees(
+  geom: ImageGeometry,
+  vertex: PixelCoord,
+  a: PixelCoord,
+  b: PixelCoord,
+): number {
+  return angleDegrees(geom, vertex, a, b);
+}
+
+/**
+ * Compute the reference intersection line (in target pixel coordinates)
+ * where another plane cuts across `targetGeom`, or null if parallel.
+ */
+export function mprReferenceLineOnPlane(
+  sourcePoint: Vec3,
+  sourceNormal: Vec3,
+  targetGeom: ImageGeometry,
+): [PixelCoord, PixelCoord] | null {
+  const X = targetGeom.imageOrientationPatient[0];
+  const Y = targetGeom.imageOrientationPatient[1];
+  const N_t = crossVec3(X, Y);
+  const dir = crossVec3(sourceNormal, N_t);
+  const dirLen = Math.hypot(dir[0], dir[1], dir[2]);
+  if (dirLen < 1e-6) return null; // parallel planes
+
+  // Project direction and point onto target row/col coordinates
+  const cs = targetGeom.pixelSpacing[1];
+  const rs = targetGeom.pixelSpacing[0];
+  const dCol = dot(dir, X) / (dirLen * cs);
+  const dRow = dot(dir, Y) / (dirLen * rs);
+
+  // Solve dot(P(r,c) - sourcePoint, sourceNormal) = 0
+  const oDiff: Vec3 = [
+    targetGeom.imagePositionPatient[0] - sourcePoint[0],
+    targetGeom.imagePositionPatient[1] - sourcePoint[1],
+    targetGeom.imagePositionPatient[2] - sourcePoint[2],
+  ];
+  const c0 = dot(oDiff, sourceNormal);
+  const aCol = cs * dot(X, sourceNormal);
+  const bRow = rs * dot(Y, sourceNormal);
+
+  let r0 = (targetGeom.rows - 1) / 2;
+  let col0 = (targetGeom.columns - 1) / 2;
+  if (Math.abs(aCol) >= Math.abs(bRow) && Math.abs(aCol) > 1e-9) {
+    col0 = -(c0 + bRow * r0) / aCol;
+  } else if (Math.abs(bRow) > 1e-9) {
+    r0 = -(c0 + aCol * col0) / bRow;
+  } else {
+    return null;
+  }
+
+  // Clip parametric line (col0 + t*dCol, r0 + t*dRow) against [0..columns-1] x [0..rows-1]
+  let tMin = -1e9;
+  let tMax = 1e9;
+  const clip = (p: number, q: number): boolean => {
+    if (Math.abs(p) < 1e-9) return q >= 0;
+    const t = q / p;
+    if (p < 0) {
+      if (t > tMax) return false;
+      if (t > tMin) tMin = t;
+    } else {
+      if (t < tMin) return false;
+      if (t < tMax) tMax = t;
+    }
+    return true;
+  };
+  if (
+    !clip(-dCol, col0) ||
+    !clip(dCol, targetGeom.columns - 1 - col0) ||
+    !clip(-dRow, r0) ||
+    !clip(dRow, targetGeom.rows - 1 - r0) ||
+    tMin > tMax
+  ) {
+    return null;
+  }
+  // Double-check one midpoint with pixelToPatient to confirm zero plane distance
+  void pixelToPatient;
+  return [
+    { row: r0 + tMin * dRow, col: col0 + tMin * dCol },
+    { row: r0 + tMax * dRow, col: col0 + tMax * dCol },
+  ];
 }

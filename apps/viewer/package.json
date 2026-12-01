@@ -1,1 +1,40 @@
-{"dependencies":{"@cornerstonejs/core":"5.24.0","@cornerstonejs/dicom-image-loader":"5.24.0","@cornerstonejs/tools":"5.24.0","dicom-parser":"1.8.21","events":"^3.3.0","react":"18.3.1","react-dom":"18.3.1"},"description":"VIARA Imaging Workstation — standalone DICOM viewer MVP (not for diagnostic use)","devDependencies":{"@types/react":"18.3.12","@types/react-dom":"18.3.1","@vitejs/plugin-react":"4.7.0","jsdom":"26.1.0","typescript":"5.9.3","vite":"5.4.21","vitest":"3.2.4"},"name":"viara-viewer","private":true,"scripts":{"build":"tsc -b && vite build","build:verified":"node ../../scripts/mount-gate.mjs","postbuild":"node ../../scripts/generate-notice.mjs","dev":"vite","preview":"vite preview","test":"vitest run","test:watch":"vitest"},"type":"module","version":"0.1.0"}
+{
+  "name": "viara-viewer",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "VIARA Imaging Workstation — standalone DICOM viewer (not for diagnostic use)",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "build:verified": "node ../../scripts/mount-gate.mjs",
+    "postbuild": "node ../../scripts/generate-notice.mjs",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "dependencies": {
+    "@cornerstonejs/core": "5.24.0",
+    "@cornerstonejs/dicom-image-loader": "5.24.0",
+    "@cornerstonejs/metadata": "5.24.0",
+    "@cornerstonejs/tools": "5.24.0",
+    "dicom-parser": "1.8.21",
+    "events": "^3.3.0",
+    "react": "18.3.1",
+    "react-dom": "18.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "18.3.12",
+    "@types/react-dom": "18.3.1",
+    "@vitejs/plugin-react": "^4.7.0",
+    "jsdom": "26.1.0",
+    "typescript": "5.9.3",
+    "vite": "^6.4.6",
+    "vitest": "^4.1.12"
+  },
+  "overrides": {
+    "adm-zip": "^0.6.1",
+    "fflate": "^0.7.5",
+    "uuid": "^11.1.1"
+  }
+}

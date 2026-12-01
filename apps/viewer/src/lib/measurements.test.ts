@@ -2,7 +2,15 @@ import { describe, expect, it } from 'vitest';
 import {
   angleDegrees,
   applyRescale,
+  bidirectionalDimensions,
+  cobbAngleDegrees,
+  cobbAnglePixels,
+  computePolygonRoiStats,
   computeRoiStats,
+  polygonAreaMm2,
+  polygonAreaPx,
+  polygonPerimeterMm,
+  polygonPerimeterPx,
   roiAreaMm2,
   type ImageGeometry,
   type RoiMeasurement,
@@ -359,5 +367,102 @@ describe('applyRescale', () => {
     const values = new Uint16Array([1, 2]);
     expect(() => applyRescale(values, Number.NaN, 0)).toThrow(RangeError);
     expect(() => applyRescale(values, 1, Number.POSITIVE_INFINITY)).toThrow(RangeError);
+  });
+});
+
+describe('cobbAngleDegrees / cobbAnglePixels', () => {
+  it('computes 0 deg for parallel lines and 90 deg for orthogonal lines', () => {
+    expect(
+      cobbAngleDegrees(
+        phantom,
+        { row: 10, col: 10 },
+        { row: 10, col: 40 },
+        { row: 30, col: 10 },
+        { row: 30, col: 40 },
+      ),
+    ).toBeCloseTo(0, 8);
+    expect(
+      cobbAngleDegrees(
+        phantom,
+        { row: 10, col: 10 },
+        { row: 10, col: 40 },
+        { row: 20, col: 25 },
+        { row: 50, col: 25 },
+      ),
+    ).toBeCloseTo(90, 8);
+  });
+
+  it('always returns acute angle in [0, 90] and accounts for anisotropic spacing', () => {
+    const degPx = cobbAnglePixels(
+      { row: 0, col: 0 },
+      { row: 0, col: 10 },
+      { row: 10, col: 10 },
+      { row: 0, col: 0 },
+    );
+    expect(degPx).toBeCloseTo(45, 8);
+    // Anisotropic: rowSpacing=0.5, colSpacing=2.0 -> dr=10 is 5mm, dc=10 is 20mm -> atan(5/20) ≈ 14.036°
+    const degAniso = cobbAngleDegrees(
+      anisotropic,
+      { row: 0, col: 0 },
+      { row: 0, col: 10 },
+      { row: 0, col: 0 },
+      { row: 10, col: 10 },
+    );
+    expect(degAniso).toBeCloseTo((Math.atan(5 / 20) * 180) / Math.PI, 6);
+  });
+});
+
+describe('bidirectionalDimensions & polygon ROI', () => {
+  it('measures long and short axes in mm when calibrated and null when uncalibrated', () => {
+    const res = bidirectionalDimensions(
+      phantom,
+      true,
+      { row: 10, col: 10 },
+      { row: 10, col: 30 }, // 20 px * 0.5 = 10 mm
+      { row: 5, col: 20 },
+      { row: 15, col: 20 }, // 10 px * 0.5 = 5 mm
+    );
+    expect(res.longPx).toBeCloseTo(20, 8);
+    expect(res.shortPx).toBeCloseTo(10, 8);
+    expect(res.longMm).toBeCloseTo(10, 8);
+    expect(res.shortMm).toBeCloseTo(5, 8);
+
+    const uncal = bidirectionalDimensions(
+      phantom,
+      false,
+      { row: 10, col: 10 },
+      { row: 10, col: 30 },
+      { row: 5, col: 20 },
+      { row: 15, col: 20 },
+    );
+    expect(uncal.longMm).toBeNull();
+    expect(uncal.shortMm).toBeNull();
+  });
+
+  it('computes polygon area, perimeter, and exact pixel stats matching shoelace & inclusion', () => {
+    // 5x5 grid: rectangle corners forming a 2x2 unit square around (1.5..3.5, 1.5..3.5) -> includes (2,2),(2,3),(3,2),(3,3)
+    const vals = new Float32Array(25).fill(0);
+    vals[2 * 5 + 2] = 10;
+    vals[2 * 5 + 3] = 20;
+    vals[3 * 5 + 2] = 30;
+    vals[3 * 5 + 3] = 40;
+    const poly = [
+      { row: 1.5, col: 1.5 },
+      { row: 1.5, col: 3.5 },
+      { row: 3.5, col: 3.5 },
+      { row: 3.5, col: 1.5 },
+    ];
+    expect(polygonAreaPx(poly)).toBeCloseTo(4, 8);
+    expect(polygonPerimeterPx(poly)).toBeCloseTo(8, 8);
+    expect(polygonAreaMm2(phantom, poly)).toBeCloseTo(1, 8); // 4 * 0.5 * 0.5
+    expect(polygonPerimeterMm(phantom, poly)).toBeCloseTo(4, 8);
+    expect(computePolygonRoiStats(vals, 5, 5, poly)).toEqual({
+      count: 4,
+      min: 10,
+      max: 40,
+      mean: 25,
+      stddev: Math.sqrt(125),
+      median: 25,
+    });
   });
 });

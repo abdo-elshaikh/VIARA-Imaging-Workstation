@@ -16,7 +16,7 @@
 import { useEffect, useRef } from 'react';
 import type { RigidTransform } from '../lib/registration';
 import type { Volume } from '../lib/volume';
-import { computeFusionPixels } from '../lib/fusion';
+import { computeFusionPixelsWithMode, type FusionMode } from '../lib/fusion';
 
 interface Props {
   /** Fixed (target) volume — the slice shown is its axial slice. */
@@ -29,6 +29,8 @@ interface Props {
   sliceIndex: number;
   /** 0 = fixed only, 1 = moving tint at full strength. */
   blend: number;
+  /** Visual overlay mode (alpha, checkerboard, difference, hot). */
+  mode?: FusionMode;
 }
 
 export default function FusionView({
@@ -37,21 +39,20 @@ export default function FusionView({
   transform,
   sliceIndex,
   blend,
+  mode = 'alpha',
 }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    // A3-07: the pixel math lives in lib/fusion.ts (pure, unit-tested
-    // against an analytic ground truth) — this component only paints
-    // the bytes it returns onto the canvas.
-    const pixels = computeFusionPixels(
+    const pixels = computeFusionPixelsWithMode(
       fixedVolume,
       movingVolume,
       transform,
       sliceIndex,
       blend,
+      mode,
     );
     canvas.width = pixels.cols;
     canvas.height = pixels.rows;
@@ -60,7 +61,7 @@ export default function FusionView({
     const image = ctx.createImageData(pixels.cols, pixels.rows);
     image.data.set(pixels.data);
     ctx.putImageData(image, 0, 0);
-  }, [fixedVolume, movingVolume, transform, sliceIndex, blend]);
+  }, [fixedVolume, movingVolume, transform, sliceIndex, blend, mode]);
 
   return (
     <div className="fusion-view">

@@ -1,0 +1,97 @@
+{
+  "compressed": {
+    "rle-lossless.dcm": {
+      "ts_uid": "1.2.840.10008.1.2.5",
+      "shape": [
+        64,
+        64
+      ],
+      "dtype": "uint16",
+      "center_val": 1124,
+      "corner_val": 24,
+      "status": "generated"
+    },
+    "jpeg-baseline-8bit.dcm": {
+      "ts_uid": "1.2.840.10008.1.2.4.50",
+      "shape": [
+        64,
+        64
+      ],
+      "dtype": "uint8",
+      "center_val": 220,
+      "corner_val": 20,
+      "status": "generated"
+    },
+    "jpeg-lossless-sv1.dcm": {
+      "ts_uid": "1.2.840.10008.1.2.4.70",
+      "shape": [
+        64,
+        64
+      ],
+      "dtype": "uint16",
+      "center_val": 1124,
+      "corner_val": 24,
+      "status": "generated"
+    },
+    "jpegls-lossless.dcm": {
+      "ts_uid": "1.2.840.10008.1.2.4.80",
+      "shape": [
+        64,
+        64
+      ],
+      "dtype": "uint16",
+      "center_val": 1124,
+      "corner_val": 24,
+      "status": "generated"
+    },
+    "jpeg2000-lossless.dcm": {
+      "ts_uid": "1.2.840.10008.1.2.4.90",
+      "shape": [
+        64,
+        64
+      ],
+      "dtype": "uint16",
+      "center_val": 1124,
+      "corner_val": 24,
+      "status": "generated"
+    }
+  },
+  "signed_padding": {
+    "file": "signed-16bit-padding.dcm",
+    "padding": -2000,
+    "center_hu": 100,
+    "ring_hu": -1000
+  },
+  "enhanced_mr": {
+    "file": "enhanced-mr-4frames.dcm",
+    "frames": 4,
+    "z_positions": [
+      0.0,
+      2.5,
+      5.0,
+      7.5
+    ]
+  },
+  "us_cine": {
+    "file": "us-cine-6frames.dcm",
+    "frames": 6,
+    "cine_rate": 10,
+    "frame_time_ms": 100.0
+  },
+  "dicomdir": {
+    "dir": "dicomdir-bundle",
+    "slices": 3,
+    "study_uid": "1.2.826.0.1.3680043.8.498.52405148868285822010803555938443309727"
+  },
+  "curved_vessel": {
+    "dir": "curved-vessel-phantom",
+    "slices": 24,
+    "lumen_hu": 300,
+    "background_hu": -1024
+  },
+  "comparison_qualified": {
+    "patient_id": "VIARA-CMP-QUAL",
+    "same_issuer": "VIARA-HOSP-A",
+    "other_issuer": "VIARA-HOSP-B"
+  }
+}

@@ -17,15 +17,22 @@ export type IconName =
   | 'layout2x1'
   | 'layout2x2'
   | 'layout2x3'
+  | 'layout3x3'
   | 'stack'
   | 'cube'
   | 'contrast'
   | 'zoom'
   | 'move'
+  | 'probe'
+  | 'magnify'
   | 'ruler'
   | 'angle'
+  | 'cobb'
+  | 'bidirectional'
   | 'ellipse'
   | 'rect'
+  | 'polygon'
+  | 'freehand'
   | 'pin'
   | 'text'
   | 'rotateCcw'
@@ -61,7 +68,9 @@ export type IconName =
   | 'chevronLeft'
   | 'chevronRight'
   | 'sun'
-  | 'refresh';
+  | 'refresh'
+  | 'maximize'
+  | 'minimize';
 
 type IconProps = {
   name: IconName;
@@ -107,6 +116,20 @@ function Filled({ name }: { name: IconName }) {
           <rect x="3.5" y="12.5" width="5.5" height="7.5" rx="1" />
           <rect x="10" y="12.5" width="5.5" height="7.5" rx="1" />
           <rect x="16.5" y="12.5" width="5.5" height="7.5" rx="1" />
+        </>
+      );
+    case 'layout3x3':
+      return (
+        <>
+          <rect x="3.5" y="3.5" width="4.8" height="4.8" rx="0.8" />
+          <rect x="9.6" y="3.5" width="4.8" height="4.8" rx="0.8" />
+          <rect x="15.7" y="3.5" width="4.8" height="4.8" rx="0.8" />
+          <rect x="3.5" y="9.6" width="4.8" height="4.8" rx="0.8" />
+          <rect x="9.6" y="9.6" width="4.8" height="4.8" rx="0.8" />
+          <rect x="15.7" y="9.6" width="4.8" height="4.8" rx="0.8" />
+          <rect x="3.5" y="15.7" width="4.8" height="4.8" rx="0.8" />
+          <rect x="9.6" y="15.7" width="4.8" height="4.8" rx="0.8" />
+          <rect x="15.7" y="15.7" width="4.8" height="4.8" rx="0.8" />
         </>
       );
     case 'play':
@@ -409,6 +432,59 @@ function Stroked({ name }: { name: IconName }) {
           <path d="M21 3v5h-5" />
         </>
       );
+    case 'probe':
+      return (
+        <>
+          <circle cx="12" cy="12" r="6" />
+          <path d="M12 2.5v4M12 17.5v4M2.5 12h4M17.5 12h4" />
+          <circle cx="12" cy="12" r="1.3" fill="currentColor" stroke="none" />
+        </>
+      );
+    case 'magnify':
+      return (
+        <>
+          <circle cx="10.5" cy="10.5" r="7" />
+          <path d="M16 16l5 5" />
+          <path d="M8.5 10.5h4M10.5 8.5v4" />
+        </>
+      );
+    case 'cobb':
+      return (
+        <>
+          <path d="M4 7l16-3" />
+          <path d="M4 17l16 3" />
+          <path d="M10 12h4" strokeDasharray="2 2" />
+        </>
+      );
+    case 'bidirectional':
+      return (
+        <>
+          <path d="M4 17L17 4" />
+          <path d="M8 8l8 8" />
+          <circle cx="4" cy="17" r="1.2" fill="currentColor" stroke="none" />
+          <circle cx="17" cy="4" r="1.2" fill="currentColor" stroke="none" />
+        </>
+      );
+    case 'polygon':
+      return <polygon points="6,5 18,4 20,14 11,20 4,13" />;
+    case 'freehand':
+      return (
+        <>
+          <path d="M5 14c1-6 6-9 11-7 4 1.6 5 7 1 10-3.5 2.6-10 3-12-3Z" />
+        </>
+      );
+    case 'maximize':
+      return (
+        <>
+          <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
+        </>
+      );
+    case 'minimize':
+      return (
+        <>
+          <path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" />
+        </>
+      );
     default:
       return null;
   }
@@ -420,6 +496,7 @@ const FILLED: IconName[] = [
   'layout2x1',
   'layout2x2',
   'layout2x3',
+  'layout3x3',
   'play',
   'pause',
   'starFilled',

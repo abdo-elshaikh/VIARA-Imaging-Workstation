@@ -203,8 +203,7 @@ export function computeRigidTransform(
     );
   }
 
-  // R = T_basis . S_basis^T: columns are the target basis vectors,
-  // rows are the source basis vectors (R[i][j] = t_e_j . s_e_i).
+  // Preserved Wave 2 3-point orthonormal basis construction (pinned by registration.test.ts).
   const s = [sourceBasis.e1, sourceBasis.e2, sourceBasis.e3];
   const t = [targetBasis.e1, targetBasis.e2, targetBasis.e3];
   const rotation: number[][] = [
@@ -220,8 +219,169 @@ export function computeRigidTransform(
     );
   }
 
-  // Translation from the first landmark pair (exact for rigid data).
   const translation = sub(target[0], matVec(rotation, source[0]));
+  const transform: RigidTransform = {
+    rotation,
+    translation,
+    rmsMm: 0,
+    landmarkCount: source.length,
+  };
+  const { rmsMm } = registrationError(transform, source, target);
+  transform.rmsMm = rmsMm;
+  return transform;
+}
+
+/**
+ * Global least-squares rigid fit over ALL `N >= 3` landmark pairs using
+ * Horn's unit-quaternion eigendecomposition (mathematically equivalent to
+ * Kabsch SVD, guaranteed `det(R) = +1`). Minimizes sum of squared residuals
+ * globally across noisy / over-determined landmark sets.
+ */
+export function computeRigidTransformKabsch(
+  source: Vec3[],
+  target: Vec3[],
+): RigidTransform {
+  validateLandmarks(source, target);
+
+  const sourceBasis = basisFromThreePoints(source[0], source[1], source[2]);
+  if (!sourceBasis) {
+    throw new Error(
+      'computeRigidTransformKabsch: first 3 source landmarks are collinear or degenerate ' +
+        '(cross-product norm below 1e-9) — they do not define a plane, so no rigid transform can be fitted',
+    );
+  }
+  const targetBasis = basisFromThreePoints(target[0], target[1], target[2]);
+  if (!targetBasis) {
+    throw new Error(
+      'computeRigidTransformKabsch: first 3 target landmarks are collinear or degenerate ' +
+        '(cross-product norm below 1e-9) — they do not define a plane, so no rigid transform can be fitted',
+    );
+  }
+
+  // Kabsch / Horn unit-quaternion global least-squares fit over ALL N landmarks.
+  const n = source.length;
+  const meanS: Vec3 = [0, 0, 0];
+  const meanT: Vec3 = [0, 0, 0];
+  for (let i = 0; i < n; i++) {
+    meanS[0] += source[i]![0];
+    meanS[1] += source[i]![1];
+    meanS[2] += source[i]![2];
+    meanT[0] += target[i]![0];
+    meanT[1] += target[i]![1];
+    meanT[2] += target[i]![2];
+  }
+  meanS[0] /= n;
+  meanS[1] /= n;
+  meanS[2] /= n;
+  meanT[0] /= n;
+  meanT[1] /= n;
+  meanT[2] /= n;
+
+  let Sxx = 0, Sxy = 0, Sxz = 0;
+  let Syx = 0, Syy = 0, Syz = 0;
+  let Szx = 0, Szy = 0, Szz = 0;
+  for (let i = 0; i < n; i++) {
+    const sx = source[i]![0] - meanS[0];
+    const sy = source[i]![1] - meanS[1];
+    const sz = source[i]![2] - meanS[2];
+    const tx = target[i]![0] - meanT[0];
+    const ty = target[i]![1] - meanT[1];
+    const tz = target[i]![2] - meanT[2];
+    Sxx += sx * tx;
+    Sxy += sx * ty;
+    Sxz += sx * tz;
+    Syx += sy * tx;
+    Syy += sy * ty;
+    Syz += sy * tz;
+    Szx += sz * tx;
+    Szy += sz * ty;
+    Szz += sz * tz;
+  }
+
+  // Horn 4x4 symmetric matrix N
+  const N: number[][] = [
+    [Sxx + Syy + Szz, Syz - Szy, Szx - Sxz, Sxy - Syx],
+    [Syz - Szy, Sxx - Syy - Szz, Sxy + Syx, Szx + Sxz],
+    [Szx - Sxz, Sxy + Syx, -Sxx + Syy - Szz, Syz + Szy],
+    [Sxy - Syx, Szx + Sxz, Syz + Szy, -Sxx - Syy + Szz],
+  ];
+  const V: number[][] = [
+    [1, 0, 0, 0],
+    [0, 1, 0, 0],
+    [0, 0, 1, 0],
+    [0, 0, 0, 1],
+  ];
+  for (let sweep = 0; sweep < 40; sweep++) {
+    for (let p = 0; p < 3; p++) {
+      for (let q = p + 1; q < 4; q++) {
+        const g = Math.abs(N[p]![q]!);
+        if (g < 1e-15) continue;
+        const app = N[p]![p]!;
+        const aqq = N[q]![q]!;
+        const apq = N[p]![q]!;
+        const tau = (aqq - app) / (2 * apq);
+        const t =
+          tau >= 0
+            ? 1 / (tau + Math.sqrt(1 + tau * tau))
+            : -1 / (-tau + Math.sqrt(1 + tau * tau));
+        const c = 1 / Math.sqrt(1 + t * t);
+        const s = t * c;
+        N[p]![p] = app - t * apq;
+        N[q]![q] = aqq + t * apq;
+        N[p]![q] = 0;
+        N[q]![p] = 0;
+        for (let r = 0; r < 4; r++) {
+          if (r !== p && r !== q) {
+            const nrp = N[r]![p]!;
+            const nrq = N[r]![q]!;
+            N[r]![p] = N[p]![r] = c * nrp - s * nrq;
+            N[r]![q] = N[q]![r] = s * nrp + c * nrq;
+          }
+          const vrp = V[r]![p]!;
+          const vrq = V[r]![q]!;
+          V[r]![p] = c * vrp - s * vrq;
+          V[r]![q] = s * vrp + c * vrq;
+        }
+      }
+    }
+  }
+  let bestCol = 0;
+  for (let c = 1; c < 4; c++) {
+    if (N[c]![c]! > N[bestCol]![bestCol]!) bestCol = c;
+  }
+  const qw = V[0]![bestCol]!;
+  const qx = V[1]![bestCol]!;
+  const qy = V[2]![bestCol]!;
+  const qz = V[3]![bestCol]!;
+
+  const rotation: number[][] = [
+    [
+      qw * qw + qx * qx - qy * qy - qz * qz,
+      2 * (qx * qy - qw * qz),
+      2 * (qx * qz + qw * qy),
+    ],
+    [
+      2 * (qy * qx + qw * qz),
+      qw * qw - qx * qx + qy * qy - qz * qz,
+      2 * (qy * qz - qw * qx),
+    ],
+    [
+      2 * (qz * qx - qw * qy),
+      2 * (qz * qy + qw * qx),
+      qw * qw - qx * qx - qy * qy + qz * qz,
+    ],
+  ];
+
+  const det = det3(rotation);
+  if (Math.abs(det - 1) > DET_TOL) {
+    throw new Error(
+      `computeRigidTransform: recovered rotation is not a proper rotation (determinant ${det}, expected +1)`,
+    );
+  }
+
+  // Translation minimizes least-squares sum over all N points (centroids coincide).
+  const rotMeanS = matVec(rotation, meanS);
+  const translation: Vec3 = sub(meanT, rotMeanS);
   const transform: RigidTransform = {
     rotation,
     translation,
@@ -391,4 +551,121 @@ export function registrationError(
   );
   const maxMm = Math.max(...perPointMm);
   return { perPointMm, rmsMm, maxMm };
+}
+
+export interface AffineTransform {
+  /** 3x3 linear matrix (rotation + scale + shear), row-major. */
+  matrix: number[][];
+  translation: Vec3;
+  rmsMm: number;
+  landmarkCount: number;
+}
+
+/**
+ * Linear least-squares 3D affine fit (`target ~= M . source + t`) over `N >= 4`
+ * non-coplanar landmark pairs.
+ */
+export function computeAffineTransform(
+  source: Vec3[],
+  target: Vec3[],
+): AffineTransform {
+  validateLandmarks(source, target);
+  if (source.length < 4) {
+    throw new Error(`computeAffineTransform: need at least 4 landmark pairs, got ${source.length}`);
+  }
+  // Solve (X^T X) B = X^T Y where X is Nx4 with row [x, y, z, 1]
+  const n = source.length;
+  const A: number[][] = Array.from({ length: 4 }, () => [0, 0, 0, 0]);
+  const rhs: number[][] = Array.from({ length: 4 }, () => [0, 0, 0]);
+  for (let i = 0; i < n; i++) {
+    const x = [source[i]![0], source[i]![1], source[i]![2], 1];
+    const y = target[i]!;
+    for (let r = 0; r < 4; r++) {
+      for (let c = 0; c < 4; c++) {
+        A[r]![c]! += x[r]! * x[c]!;
+      }
+      for (let k = 0; k < 3; k++) {
+        rhs[r]![k]! += x[r]! * y[k]!;
+      }
+    }
+  }
+  // Gaussian elimination with partial pivoting
+  const aug = A.map((row, idx) => [...row, ...rhs[idx]!]);
+  for (let col = 0; col < 4; col++) {
+    let pivotRow = col;
+    for (let r = col + 1; r < 4; r++) {
+      if (Math.abs(aug[r]![col]!) > Math.abs(aug[pivotRow]![col]!)) pivotRow = r;
+    }
+    if (Math.abs(aug[pivotRow]![col]!) < 1e-10) {
+      throw new Error('computeAffineTransform: source landmarks are coplanar / rank-deficient.');
+    }
+    if (pivotRow !== col) {
+      [aug[col], aug[pivotRow]] = [aug[pivotRow]!, aug[col]!];
+    }
+    const div = aug[col]![col]!;
+    for (let j = col; j < 7; j++) aug[col]![j]! /= div;
+    for (let r = 0; r < 4; r++) {
+      if (r === col) continue;
+      const factor = aug[r]![col]!;
+      for (let j = col; j < 7; j++) aug[r]![j]! -= factor * aug[col]![j]!;
+    }
+  }
+
+  const matrix = [
+    [aug[0]![4]!, aug[1]![4]!, aug[2]![4]!],
+    [aug[0]![5]!, aug[1]![5]!, aug[2]![5]!],
+    [aug[0]![6]!, aug[1]![6]!, aug[2]![6]!],
+  ];
+  const translation: Vec3 = [aug[3]![4]!, aug[3]![5]!, aug[3]![6]!];
+  let sqSum = 0;
+  for (let i = 0; i < n; i++) {
+    const mapped = add(matVec(matrix, source[i]!), translation);
+    const err = norm(sub(mapped, target[i]!));
+    sqSum += err * err;
+  }
+  return {
+    matrix,
+    translation,
+    rmsMm: Math.sqrt(sqSum / n),
+    landmarkCount: n,
+  };
+}
+
+/** Normalized Cross-Correlation [-1, 1] between two equal-length voxel slices. */
+export function normalizedCrossCorrelation(
+  fixed: ArrayLike<number>,
+  moving: ArrayLike<number>,
+): number {
+  const n = Math.min(fixed.length, moving.length);
+  if (n === 0) return 0;
+  let meanF = 0;
+  let meanM = 0;
+  let count = 0;
+  for (let i = 0; i < n; i++) {
+    const f = fixed[i]!;
+    const m = moving[i]!;
+    if (Number.isFinite(f) && Number.isFinite(m)) {
+      meanF += f;
+      meanM += m;
+      count++;
+    }
+  }
+  if (count === 0) return 0;
+  meanF /= count;
+  meanM /= count;
+  let num = 0;
+  let denF = 0;
+  let denM = 0;
+  for (let i = 0; i < n; i++) {
+    const f = fixed[i]!;
+    const m = moving[i]!;
+    if (!Number.isFinite(f) || !Number.isFinite(m)) continue;
+    const df = f - meanF;
+    const dm = m - meanM;
+    num += df * dm;
+    denF += df * df;
+    denM += dm * dm;
+  }
+  const den = Math.sqrt(denF * denM);
+  return den > 1e-12 ? num / den : 0;
 }

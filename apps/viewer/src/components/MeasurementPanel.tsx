@@ -74,10 +74,18 @@ function kindLabel(m: StoredMeasurement): string {
       return 'Distance';
     case 'angle':
       return 'Angle';
+    case 'cobb-angle':
+      return 'Cobb Angle';
+    case 'bidirectional':
+      return 'Bidirectional';
     case 'ellipse-roi':
       return 'Ellipse ROI';
     case 'rect-roi':
       return 'Rect ROI';
+    case 'polygon-roi':
+      return 'Polygon ROI';
+    case 'freehand-roi':
+      return 'Freehand ROI';
     case 'point':
       return 'Point';
     case 'text':
@@ -95,8 +103,18 @@ function valueSummary(m: StoredMeasurement): string {
         : `${m.valuePx.toFixed(1)} px`;
     case 'angle':
       return m.valueDeg !== null ? `${m.valueDeg.toFixed(1)}°` : 'no value';
+    case 'cobb-angle':
+      return m.valueDeg !== null
+        ? `${m.valueDeg.toFixed(1)}°`
+        : `${m.valuePxDeg.toFixed(1)}° (px)`;
+    case 'bidirectional':
+      return m.longMm !== null && m.shortMm !== null
+        ? `${m.longMm.toFixed(1)} × ${m.shortMm.toFixed(1)} mm`
+        : `${m.longPx.toFixed(1)} × ${m.shortPx.toFixed(1)} px`;
     case 'ellipse-roi':
-    case 'rect-roi': {
+    case 'rect-roi':
+    case 'polygon-roi':
+    case 'freehand-roi': {
       const area =
         m.areaMm2 !== null ? `${m.areaMm2.toFixed(1)} mm²` : `${m.areaPx.toFixed(0)} px²`;
       return `mean ${m.mean.toFixed(1)} · SD ${m.stddev.toFixed(1)} · n=${m.count} · ${area}`;

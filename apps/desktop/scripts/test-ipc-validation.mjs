@@ -136,11 +136,12 @@ test('rejects relative paths and traversal', async () => {
   assert.throws(() => validateDicomPathString(''), /non-empty string/);
   assert.throws(() => validateDicomPathString(42), /non-empty string/);
   assert.throws(() => validateDicomPathString('/tmp/x\0.dcm'), /NUL byte/);
-  // '/etc/passwd' passes the string checks (no extension) and is
-  // refused by the magic check instead — the extension rule alone
+  // An existing extensionless non-DICOM file passes the string checks
+  // and is refused by the magic check instead — the extension rule alone
   // cannot tell an extensionless non-DICOM file from a DICOM one.
-  const allowed = new Set([path.normalize('/etc/passwd')]);
-  await rejects('/etc/passwd', { allowedPaths: allowed }, /not a DICOM file/);
+  const extensionlessTarget = process.platform === 'win32' ? textNoExt : '/etc/passwd';
+  const allowed = new Set([path.normalize(extensionlessTarget)]);
+  await rejects(extensionlessTarget, { allowedPaths: allowed }, /not a DICOM file/);
 });
 
 test('rejects a file over the size cap (small override cap)', async () => {

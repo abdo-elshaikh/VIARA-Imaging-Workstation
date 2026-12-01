@@ -79,3 +79,36 @@ export async function parseFilesWithProgress<T>(
   }
   return { parsed, errors, cancelled };
 }
+
+export async function parseFramesWithProgress<T>(
+  files: readonly File[],
+  opts: ParseLoopOptions<T[]>,
+): Promise<ParseLoopResult<T>> {
+  const parsed: T[] = [];
+  const errors: string[] = [];
+  let cancelled = false;
+  for (let i = 0; i < files.length; i++) {
+    if (opts.isCancelled()) {
+      cancelled = true;
+      break;
+    }
+    const file = files[i]!;
+    if (i === 0 || i % IMPORT_PROGRESS_EVERY === 0) {
+      opts.onProgress({ done: i, total: files.length, currentFile: file.name });
+    }
+    try {
+      const items = await opts.parse(file);
+      for (const item of items) parsed.push(item);
+    } catch (err) {
+      errors.push(`${file.name}: ${err instanceof Error ? err.message : String(err)}`);
+    }
+    if (i % IMPORT_PROGRESS_EVERY === IMPORT_PROGRESS_EVERY - 1) {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+    if (opts.isCancelled()) {
+      cancelled = true;
+      break;
+    }
+  }
+  return { parsed, errors, cancelled };
+}

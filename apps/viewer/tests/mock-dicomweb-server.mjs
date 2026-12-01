@@ -357,6 +357,28 @@ export function startMockDicomwebServer(port = 0, options = {}) {
       return;
     }
 
+    // STOW-RS: POST /studies or POST /studies/:studyUID
+    if (req.method === 'POST' && (pathname === '/studies' || /^\/studies\/[^/]+$/.test(pathname))) {
+      const chunks = [];
+      req.on('data', (chunk) => chunks.push(chunk));
+      req.on('end', () => {
+        const bodyBuf = Buffer.concat(chunks);
+        const ct = String(req.headers['content-type'] ?? '');
+        if (!ct.toLowerCase().includes('multipart/related')) {
+          sendError(res, 415, 'STOW-RS requires multipart/related Content-Type');
+          return;
+        }
+        sendJson(res, 200, {
+          '00081199': {
+            vr: 'SQ',
+            Value: [{ '00081150': { vr: 'UI', Value: ['1.2.840.10008.5.1.4.1.1.2'] } }],
+          },
+          storedBytes: bodyBuf.length,
+        });
+      });
+      return;
+    }
+
     const parts = pathname.split('/').filter(Boolean);
     // parts: ['studies', ...]
     if (parts[0] !== 'studies') {

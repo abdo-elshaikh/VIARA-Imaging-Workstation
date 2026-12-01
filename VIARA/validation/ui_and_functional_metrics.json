@@ -1,0 +1,30 @@
+{
+  "generatedAt": "2026-12-01T21:08:45Z",
+  "bundle": {
+    "js": "apps/viewer/dist/assets/index-DPA8G3Ny.js",
+    "css": "apps/viewer/dist/assets/index-_TAA6-hR.css",
+    "mode": "web",
+    "mounted": true,
+    "rootChildren": 1,
+    "pageErrors": []
+  },
+  "layoutMetrics": {
+    "1280x720": { "topbarH": 40, "toolbarH": 44, "statusbarH": 24, "vp1x1": { "w": 822, "h": 509 }, "overflowX": 0, "vp2x2First": { "w": 407.5, "h": 204.5 }, "vp2x2MinH": 204.5, "clippedButtons": 0, "pageErrors": [] },
+    "1366x768": { "topbarH": 40, "toolbarH": 44, "statusbarH": 24, "vp1x1": { "w": 908, "h": 557 }, "overflowX": 0, "vp2x2First": { "w": 450.5, "h": 228.5 }, "vp2x2MinH": 228.5, "clippedButtons": 0, "pageErrors": [] },
+    "1440x900": { "topbarH": 40, "toolbarH": 44, "statusbarH": 24, "vp1x1": { "w": 906, "h": 689 }, "overflowX": 0, "vp2x2First": { "w": 449.5, "h": 294.5 }, "vp2x2MinH": 294.5, "clippedButtons": 0, "pageErrors": [] },
+    "1920x1080": { "topbarH": 40, "toolbarH": 44, "statusbarH": 24, "vp1x1": { "w": 1386, "h": 869 }, "overflowX": 0, "vp2x2First": { "w": 689.5, "h": 384.5 }, "vp2x2MinH": 384.5, "clippedButtons": 0, "pageErrors": [] },
+    "2560x1440": { "topbarH": 40, "toolbarH": 44, "statusbarH": 24, "vp1x1": { "w": 2026, "h": 1229 }, "overflowX": 0, "vp2x2First": { "w": 1009.5, "h": 564.5 }, "vp2x2MinH": 564.5, "clippedButtons": 0, "pageErrors": [] },
+    "3840x2160": { "topbarH": 40, "toolbarH": 44, "statusbarH": 24, "vp1x1": { "w": 3306, "h": 1949 }, "overflowX": 0, "vp2x2First": { "w": 1649.5, "h": 924.5 }, "vp2x2MinH": 924.5, "clippedButtons": 0, "pageErrors": [] },
+    "patient-390x844": { "overflowX": 0, "scrollW": 390, "innerW": 390, "hasRefusal": true, "pageErrors": [] }
+  },
+  "functionalResults": {
+    "multiframeEnhancedMr": { "slice4Reached": true },
+    "usCineFrames": 6,
+    "pixelProbe": { "scaleVisible": 1, "probeText": "(128,128) -1024.0 HU" },
+    "obliqueCprRendered": true,
+    "heapCloseAllCyclesMb": [23.4, 23.67, 23.91, 24.12, 24.32],
+    "dicomdirImportedSlices": 3,
+    "rtlCheck": { "appDir": "rtl", "canvasDir": "ltr", "markers": [] },
+    "pageErrors": []
+  }
+}

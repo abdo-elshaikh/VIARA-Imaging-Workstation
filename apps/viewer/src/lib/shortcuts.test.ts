@@ -8,7 +8,15 @@
  * Preferences panel renders this table verbatim).
  */
 import { describe, expect, it } from 'vitest';
-import { MEASUREMENT_TOOLS, SHORTCUTS, TOOL_SHORTCUTS, toolForKey } from './shortcuts';
+import {
+  MEASUREMENT_TOOLS,
+  SHORTCUTS,
+  TOOL_SHORTCUTS,
+  effectiveShortcuts,
+  resolveActionForKey,
+  toolForKey,
+  validateKeyBinding,
+} from './shortcuts';
 
 describe('TOOL_SHORTCUTS', () => {
   it('covers the nine toolbar tools on keys 1–9 in toolbar order', () => {
@@ -35,8 +43,30 @@ describe('TOOL_SHORTCUTS', () => {
 });
 
 describe('MEASUREMENT_TOOLS', () => {
-  it('is exactly the six tools the MPR / patient guards apply to', () => {
-    expect(MEASUREMENT_TOOLS).toEqual(['measure', 'angle', 'roiEllipse', 'roiRect', 'point', 'text']);
+  it('covers all measurement and annotation tools gated on MPR/patient mode', () => {
+    expect(MEASUREMENT_TOOLS).toEqual([
+      'measure',
+      'angle',
+      'cobb',
+      'bidirectional',
+      'roiEllipse',
+      'roiRect',
+      'roiPolygon',
+      'roiFreehand',
+      'point',
+      'text',
+    ]);
+  });
+});
+
+describe('custom key bindings', () => {
+  it('resolves custom key bindings and rejects collisions', () => {
+    expect(validateKeyBinding('tool:probe', '1')).toMatch(/already assigned/);
+    expect(validateKeyBinding('tool:probe', 'q')).toBeNull();
+    const custom = { 'tool:probe': 'q' };
+    expect(resolveActionForKey('Q', custom)).toBe('tool:probe');
+    expect(toolForKey('q', custom)).toBe('probe');
+    expect(effectiveShortcuts(custom).find((s) => s.id === 'tool:probe')?.key).toBe('q');
   });
 });
 

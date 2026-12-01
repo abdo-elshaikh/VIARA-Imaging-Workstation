@@ -114,6 +114,8 @@ export type PersistedMeasurement = StoredMeasurement & {
 export interface StudyPersistenceData {
   version: number;
   studyInstanceUID: string;
+  /** Optional qualified patient identity key (V8-01 / annotationScope). */
+  patientIdentityKey?: string;
   measurements: PersistedMeasurement[];
   keyImages: KeyImage[];
   /**
@@ -304,9 +306,16 @@ export function measurementAnchorPoints(m: StoredMeasurement): PixelCoord[] {
       return [m.p1, m.p2];
     case 'angle':
       return [m.vertex, m.p1, m.p2];
+    case 'cobb-angle':
+      return [m.line1[0], m.line1[1], m.line2[0], m.line2[1]];
+    case 'bidirectional':
+      return [m.longAxis[0], m.longAxis[1], m.shortAxis[0], m.shortAxis[1]];
     case 'ellipse-roi':
     case 'rect-roi':
       return [m.center];
+    case 'polygon-roi':
+    case 'freehand-roi':
+      return m.points;
     case 'point':
     case 'text':
       return [m.point];
@@ -578,6 +587,9 @@ export function validateStudyData(value: unknown): StudyPersistenceData {
   return {
     version: PERSISTENCE_SCHEMA_VERSION,
     studyInstanceUID: value.studyInstanceUID as string,
+    ...(typeof value.patientIdentityKey === 'string' && value.patientIdentityKey.trim() !== ''
+      ? { patientIdentityKey: value.patientIdentityKey }
+      : {}),
     measurements,
     keyImages,
     segments,
@@ -830,8 +842,12 @@ function validateMeasurement(value: unknown, index: number): PersistedMeasuremen
   if (
     kind !== 'distance' &&
     kind !== 'angle' &&
+    kind !== 'cobb-angle' &&
+    kind !== 'bidirectional' &&
     kind !== 'ellipse-roi' &&
     kind !== 'rect-roi' &&
+    kind !== 'polygon-roi' &&
+    kind !== 'freehand-roi' &&
     kind !== 'point' &&
     kind !== 'text'
   ) {
@@ -886,11 +902,37 @@ function validateMeasurement(value: unknown, index: number): PersistedMeasuremen
         throw new PersistenceError(`${where}: valueDeg must be a finite number or null.`);
       }
       break;
+    case 'cobb-angle':
+      if (
+        !Array.isArray(value.line1) || value.line1.length !== 2 ||
+        !isPixelCoord(value.line1[0]) || !isPixelCoord(value.line1[1]) ||
+        !Array.isArray(value.line2) || value.line2.length !== 2 ||
+        !isPixelCoord(value.line2[0]) || !isPixelCoord(value.line2[1])
+      ) {
+        throw new PersistenceError(anchorError);
+      }
+      break;
+    case 'bidirectional':
+      if (
+        !Array.isArray(value.longAxis) || value.longAxis.length !== 2 ||
+        !isPixelCoord(value.longAxis[0]) || !isPixelCoord(value.longAxis[1]) ||
+        !Array.isArray(value.shortAxis) || value.shortAxis.length !== 2 ||
+        !isPixelCoord(value.shortAxis[0]) || !isPixelCoord(value.shortAxis[1])
+      ) {
+        throw new PersistenceError(anchorError);
+      }
+      break;
     case 'ellipse-roi':
     case 'rect-roi':
       if (!isPixelCoord(value.center)) throw new PersistenceError(anchorError);
       if (!isFiniteNumber(value.rx) || !isFiniteNumber(value.ry)) {
         throw new PersistenceError(`${where}: rx/ry must be finite numbers.`);
+      }
+      break;
+    case 'polygon-roi':
+    case 'freehand-roi':
+      if (!Array.isArray(value.points) || value.points.length < 3 || !value.points.every(isPixelCoord)) {
+        throw new PersistenceError(anchorError);
       }
       break;
     case 'point':
