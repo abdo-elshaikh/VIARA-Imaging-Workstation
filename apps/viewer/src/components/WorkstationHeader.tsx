@@ -111,6 +111,7 @@ export default function WorkstationHeader({
         {importedCount > 0 ? ` · ${importedCount} file(s)` : ''}
       </span>
       <button
+        className="btn-primary"
         onClick={onImportFiles}
         disabled={importing || !importAllowed}
         title={importAllowed ? 'Import DICOM files' : importDisabledReason}
@@ -119,6 +120,7 @@ export default function WorkstationHeader({
         <span>{importing ? 'Importing…' : 'Import files'}</span>
       </button>
       <button
+        className="btn-ghost"
         onClick={onImportFolder}
         disabled={importing || !importAllowed}
         title={importAllowed ? 'Import a folder / DICOMDIR media directory' : importDisabledReason}
@@ -144,6 +146,7 @@ export default function WorkstationHeader({
       )}
       {mode === 'desktop' && desktopBridgeAvailable && (
         <button
+          className="btn-ghost"
           onClick={onDesktopOpenFiles}
           disabled={importing}
           title="Open DICOM files with the native file dialog"
@@ -153,6 +156,7 @@ export default function WorkstationHeader({
         </button>
       )}
       <button
+        className="btn-ghost"
         onClick={onCloseStudy}
         disabled={!selectedStudyUID}
         title="Close the active study: clears its images, measurements and cache entries"
@@ -161,6 +165,7 @@ export default function WorkstationHeader({
         <span>Close study</span>
       </button>
       <button
+        className="btn-ghost"
         onClick={onCloseAll}
         disabled={!hasStudies}
         title="Close all open studies: clears every study, its measurements and all cache entries"

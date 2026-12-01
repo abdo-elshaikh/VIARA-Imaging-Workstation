@@ -278,6 +278,8 @@ function createWindow(): void {
     x: bounds.x,
     y: bounds.y,
     title: 'VIARA Desktop Workstation',
+    backgroundColor: '#080a0d',
+    autoHideMenuBar: true,
     show: false,
     webPreferences: {
       // No Node in the renderer. The only bridge is the preload's
@@ -294,6 +296,8 @@ function createWindow(): void {
       preload: path.join(__dirname, 'preload.js'),
     },
   });
+
+  mainWindow.setMenuBarVisibility(false);
 
   mainWindow.on('closed', () => {
     mainWindow = null;

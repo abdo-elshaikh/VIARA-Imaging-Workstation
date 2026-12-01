@@ -6,6 +6,7 @@
  * AuditLog, Preferences, DICOMweb) accessible in the DOM with clean grouping.
  */
 
+import { useEffect, useRef, useState } from 'react';
 import type { ParsedDicom, Study } from '../lib/dicom';
 import type { FusionMode } from '../lib/fusion';
 import type { FusionVolumes } from '../types/fusion';
@@ -206,6 +207,14 @@ export default function InspectorSidebar(props: InspectorSidebarProps) {
     onOpenDicomWebStudy,
   } = props;
 
+  const [activeTab, setActiveTab] = useState<'info' | 'measure' | 'advanced' | 'system'>('info');
+  const prevPrefsOpenRef = useRef(prefsOpen);
+
+  useEffect(() => {
+    if (!prevPrefsOpenRef.current && prefsOpen) setActiveTab('system');
+    prevPrefsOpenRef.current = prefsOpen;
+  }, [prefsOpen]);
+
   if (collapsed) return null;
 
   const studyLabel = formatStudyLabel(studies, selectedStudyUID);
@@ -230,123 +239,173 @@ export default function InspectorSidebar(props: InspectorSidebarProps) {
 
   return (
     <aside className="inspector" aria-label="Clinical inspector">
+      <div className="inspector-tabs" role="tablist" aria-label="Inspector sections">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'info'}
+          className={activeTab === 'info' ? 'active' : ''}
+          onClick={() => setActiveTab('info')}
+          title="Image metadata and PNG export"
+        >
+          Info
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'measure'}
+          className={activeTab === 'measure' ? 'active' : ''}
+          onClick={() => setActiveTab('measure')}
+          title="Measurements, key images, and persistence"
+        >
+          Measure{studyMeasurements.length > 0 ? ` (${studyMeasurements.length})` : ''}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'advanced'}
+          className={activeTab === 'advanced' ? 'active' : ''}
+          onClick={() => setActiveTab('advanced')}
+          title="Segmentation, STL/DICOM SEG export, registration, and fusion"
+        >
+          3D / Seg{studySegments.length > 0 ? ` (${studySegments.length})` : ''}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'system'}
+          className={activeTab === 'system' ? 'active' : ''}
+          onClick={() => setActiveTab('system')}
+          title="Preferences, DICOMweb PACS, and audit log"
+        >
+          System
+        </button>
+      </div>
       {auditError && (
         <div className="import-errors" role="alert">
           <strong>Audit log error:</strong> {auditError}
         </div>
       )}
-      <MetadataPanel image={currentImage} />
-      <MeasurementPanel
-        studyUID={selectedStudyUID}
-        studyLabel={studyLabel}
-        measurements={studyMeasurements}
-        keyImages={studyKeyImages}
-        currentImage={currentImage}
-        currentFrameIndex={activeFrameIndex}
-        isCurrentFrameKeyImage={isCurrentFrameKeyImage}
-        canUndo={canUndoMeasurements}
-        canRedo={canRedoMeasurements}
-        onUndo={onUndoMeasurements}
-        onRedo={onRedoMeasurements}
-        onJumpToMeasurement={onJumpToMeasurement}
-        onJumpToKeyImage={onJumpToKeyImage}
-        onEditMeasurement={onEditMeasurement}
-        onDeleteMeasurement={onDeleteMeasurement}
-        onDeleteAllMeasurements={onDeleteAllMeasurements}
-        onBookmarkCurrentFrame={onBookmarkCurrentFrame}
-        onDeleteKeyImage={onDeleteKeyImage}
-        onExport={onExportPersistence}
-        onImport={onImportPersistence}
-        persistenceError={persistenceError}
-        onClearStudy={onClearStudyData}
-        persistenceBackend={persistenceBackend}
-        persistenceStatus={persistenceStatus}
-      />
-      <SegmentationPanel
-        studyUID={selectedStudyUID}
-        studyLabel={studyLabel}
-        segments={studySegments}
-        activeSegmentId={activeSegmentId}
-        canSegment={activeImagesCount >= 2}
-        segmentError={segmentError}
-        segmentBusy={segmentBusy}
-        brushArmed={brushArmed}
-        brushMode={brushMode}
-        brushRadiusMm={brushRadiusMm}
-        canUndoSegments={canUndoSegments}
-        componentSummary={componentSummary}
-        onThresholdSegment={onThresholdSegment}
-        onRegionGrow={onRegionGrow}
-        onNewEmptySegment={onNewEmptySegment}
-        onSelectSegment={onSelectSegment}
-        onRenameSegment={onRenameSegment}
-        onToggleSegmentVisible={onToggleSegmentVisible}
-        onDeleteSegment={onDeleteSegment}
-        onSegmentOpacity={onSegmentOpacity}
-        onBrushArm={onBrushArm}
-        onBrushRadiusChange={onBrushRadiusChange}
-        onUndoSegments={onUndoSegments}
-        onKeepLargestComponent={onKeepLargestComponent}
-        onExportStl={onExportStl}
-        onExportDicomSeg={onExportDicomSeg}
-      />
-      <RegistrationPanel
-        seriesOptions={seriesOptions}
-        sourceStudyUID={sourceStudyUID}
-        sourceSeriesUID={sourceSeriesUID}
-        targetStudyUID={targetStudyUID}
-        targetSeriesUID={targetSeriesUID}
-        onSelectSource={onSelectSource}
-        onSelectTarget={onSelectTarget}
-        registration={currentRegistration}
-        arming={regArming}
-        onAddPair={onAddPair}
-        onCancelPair={onCancelPair}
-        onDeletePair={onDeletePair}
-        onCompute={onComputeTransform}
-        onClearRegistration={onClearRegistration}
-        sourceFoR={sourceFoR}
-        targetFoR={targetFoR}
-        fusionBlend={regBlend}
-        onFusionBlend={onFusionBlend}
-        showFusion={regShowFusion}
-        onToggleFusion={onToggleFusion}
-        fusionFixedVolume={fusionVolumes?.fixed ?? null}
-        fusionMovingVolume={fusionVolumes?.moving ?? null}
-        fusionSliceIndex={fusionVolumes?.sliceIndex ?? 0}
-        fusionBusy={fusionBusy}
-        fitMethod={fitMethod}
-        onFitMethodChange={onFitMethodChange}
-        fusionMode={fusionMode}
-        onFusionModeChange={onFusionModeChange}
-      />
-      <ExportPanel
-        metadata={buildExportMetadata({
-          studyUID: currentImage?.studyInstanceUID,
-          seriesUID: currentImage?.seriesInstanceUID,
-          sopUID: currentImage?.sopInstanceUID,
-          windowWidth: activeSlotVoi.windowWidth,
-          windowCenter: activeSlotVoi.windowCenter,
-          exportedAt: new Date(),
-        })}
-        label={exportLabel()}
-        onDownload={onExportPng}
-        disabled={!canExport(activeImagesCount > 0)}
-        reason="No image loaded in this viewport."
-      />
-      {exportError ? (
-        <div className="import-errors" role="alert">
-          PNG export failed: {exportError}
-        </div>
-      ) : null}
-      <AuditLog />
-      <PreferencesPanel
-        preferences={preferences}
-        onPreferencesChange={onPreferencesChange}
-        open={prefsOpen}
-        onToggleOpen={onTogglePrefsOpen}
-      />
-      <DicomWebSettings launchActive={launchActive} onOpenStudy={onOpenDicomWebStudy} />
+      <div className={`inspector-pane${activeTab === 'info' ? '' : ' is-tab-hidden'}`}>
+        <MetadataPanel image={currentImage} />
+        <ExportPanel
+          metadata={buildExportMetadata({
+            studyUID: currentImage?.studyInstanceUID,
+            seriesUID: currentImage?.seriesInstanceUID,
+            sopUID: currentImage?.sopInstanceUID,
+            windowWidth: activeSlotVoi.windowWidth,
+            windowCenter: activeSlotVoi.windowCenter,
+            exportedAt: new Date(),
+          })}
+          label={exportLabel()}
+          onDownload={onExportPng}
+          disabled={!canExport(activeImagesCount > 0)}
+          reason="No image loaded in this viewport."
+        />
+        {exportError ? (
+          <div className="import-errors" role="alert">
+            PNG export failed: {exportError}
+          </div>
+        ) : null}
+      </div>
+      <div className={`inspector-pane${activeTab === 'measure' ? '' : ' is-tab-hidden'}`}>
+        <MeasurementPanel
+          studyUID={selectedStudyUID}
+          studyLabel={studyLabel}
+          measurements={studyMeasurements}
+          keyImages={studyKeyImages}
+          currentImage={currentImage}
+          currentFrameIndex={activeFrameIndex}
+          isCurrentFrameKeyImage={isCurrentFrameKeyImage}
+          canUndo={canUndoMeasurements}
+          canRedo={canRedoMeasurements}
+          onUndo={onUndoMeasurements}
+          onRedo={onRedoMeasurements}
+          onJumpToMeasurement={onJumpToMeasurement}
+          onJumpToKeyImage={onJumpToKeyImage}
+          onEditMeasurement={onEditMeasurement}
+          onDeleteMeasurement={onDeleteMeasurement}
+          onDeleteAllMeasurements={onDeleteAllMeasurements}
+          onBookmarkCurrentFrame={onBookmarkCurrentFrame}
+          onDeleteKeyImage={onDeleteKeyImage}
+          onExport={onExportPersistence}
+          onImport={onImportPersistence}
+          persistenceError={persistenceError}
+          onClearStudy={onClearStudyData}
+          persistenceBackend={persistenceBackend}
+          persistenceStatus={persistenceStatus}
+        />
+      </div>
+      <div className={`inspector-pane${activeTab === 'advanced' ? '' : ' is-tab-hidden'}`}>
+        <SegmentationPanel
+          studyUID={selectedStudyUID}
+          studyLabel={studyLabel}
+          segments={studySegments}
+          activeSegmentId={activeSegmentId}
+          canSegment={activeImagesCount >= 2}
+          segmentError={segmentError}
+          segmentBusy={segmentBusy}
+          brushArmed={brushArmed}
+          brushMode={brushMode}
+          brushRadiusMm={brushRadiusMm}
+          canUndoSegments={canUndoSegments}
+          componentSummary={componentSummary}
+          onThresholdSegment={onThresholdSegment}
+          onRegionGrow={onRegionGrow}
+          onNewEmptySegment={onNewEmptySegment}
+          onSelectSegment={onSelectSegment}
+          onRenameSegment={onRenameSegment}
+          onToggleSegmentVisible={onToggleSegmentVisible}
+          onDeleteSegment={onDeleteSegment}
+          onSegmentOpacity={onSegmentOpacity}
+          onBrushArm={onBrushArm}
+          onBrushRadiusChange={onBrushRadiusChange}
+          onUndoSegments={onUndoSegments}
+          onKeepLargestComponent={onKeepLargestComponent}
+          onExportStl={onExportStl}
+          onExportDicomSeg={onExportDicomSeg}
+        />
+        <RegistrationPanel
+          seriesOptions={seriesOptions}
+          sourceStudyUID={sourceStudyUID}
+          sourceSeriesUID={sourceSeriesUID}
+          targetStudyUID={targetStudyUID}
+          targetSeriesUID={targetSeriesUID}
+          onSelectSource={onSelectSource}
+          onSelectTarget={onSelectTarget}
+          registration={currentRegistration}
+          arming={regArming}
+          onAddPair={onAddPair}
+          onCancelPair={onCancelPair}
+          onDeletePair={onDeletePair}
+          onCompute={onComputeTransform}
+          onClearRegistration={onClearRegistration}
+          sourceFoR={sourceFoR}
+          targetFoR={targetFoR}
+          fusionBlend={regBlend}
+          onFusionBlend={onFusionBlend}
+          showFusion={regShowFusion}
+          onToggleFusion={onToggleFusion}
+          fusionFixedVolume={fusionVolumes?.fixed ?? null}
+          fusionMovingVolume={fusionVolumes?.moving ?? null}
+          fusionSliceIndex={fusionVolumes?.sliceIndex ?? 0}
+          fusionBusy={fusionBusy}
+          fitMethod={fitMethod}
+          onFitMethodChange={onFitMethodChange}
+          fusionMode={fusionMode}
+          onFusionModeChange={onFusionModeChange}
+        />
+      </div>
+      <div className={`inspector-pane${activeTab === 'system' ? '' : ' is-tab-hidden'}`}>
+        <PreferencesPanel
+          preferences={preferences}
+          onPreferencesChange={onPreferencesChange}
+          open={prefsOpen}
+          onToggleOpen={onTogglePrefsOpen}
+        />
+        <DicomWebSettings launchActive={launchActive} onOpenStudy={onOpenDicomWebStudy} />
+        <AuditLog />
+      </div>
     </aside>
   );
 }

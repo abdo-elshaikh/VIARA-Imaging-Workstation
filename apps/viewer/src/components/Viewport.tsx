@@ -2163,7 +2163,7 @@ export default function Viewport({
             style={{
               position: 'absolute',
               left: 12,
-              bottom: 30,
+              bottom: 38,
               pointerEvents: 'none',
               color: '#e6edf3',
               fontSize: 10,
@@ -2207,13 +2207,22 @@ export default function Viewport({
         )}
         {imageIds.length === 0 && !initError && (
           <div className="viewport-empty">
-            <div>
-              <strong>No series assigned</strong>
-            </div>
-            <div>
-              Click a series in the Studies panel, or drag a series onto
-              this viewport.
-            </div>
+            {slotLabel === '1' || slotLabel === 'Viewport 1' ? (
+              <div className="viewport-empty-card">
+                <Icon name="stack" size={26} />
+                <strong>No series assigned</strong>
+                <span>
+                  Drop DICOM files / DICOMDIR folder here, or select a series from Studies.
+                </span>
+                <div className="viewport-empty-keys">
+                  <kbd>1–9</kbd> Tools · <kbd>F</kbd> Fullscreen · <kbd>M</kbd> MPR · <kbd>Space</kbd> Cine
+                </div>
+              </div>
+            ) : (
+              <span className="viewport-empty-subtle">
+                {slotLabel} — select or drop a series
+              </span>
+            )}
           </div>
         )}
         {initError && (
@@ -2248,6 +2257,7 @@ export default function Viewport({
           </div>
         )}
       </div>
+      {imageIds.length > 0 && (
       <div className="viewport-framebar">
         <label>
           Frame
@@ -2308,6 +2318,8 @@ export default function Viewport({
           </span>
         )}
       </div>
+      )}
+      {imageIds.length > 0 && (
       <div className="measure-readout">
         {roiNotice ? (
           <span className="uncalibrated">{roiNotice}</span>
@@ -2340,6 +2352,7 @@ export default function Viewport({
           </button>
         )}
       </div>
+      )}
     </div>
   );
 }

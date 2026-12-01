@@ -4222,6 +4222,16 @@ export default function App() {
               No other study is shown.
             </div>
           )}
+          <StudyBrowser
+            studies={visibleStudies}
+            selectedStudyUID={selectedStudyUID}
+            selectedSeriesUID={selectedSeriesUID}
+            onSelectSeries={selectSeries}
+            onSelectStudy={selectStudy}
+            studyIndex={studyIndex}
+            onPrevStudy={() => goToStudy(-1)}
+            onNextStudy={() => goToStudy(1)}
+          />
           <CompareBar
             visibleStudies={visibleStudies}
             selectedStudyUID={selectedStudyUID}
@@ -4238,16 +4248,6 @@ export default function App() {
             onChangeLinkWindow={setLinkWindow}
             onStartComparison={handleStartComparison}
             onExitComparison={handleExitComparison}
-          />
-          <StudyBrowser
-            studies={visibleStudies}
-            selectedStudyUID={selectedStudyUID}
-            selectedSeriesUID={selectedSeriesUID}
-            onSelectSeries={selectSeries}
-            onSelectStudy={selectStudy}
-            studyIndex={studyIndex}
-            onPrevStudy={() => goToStudy(-1)}
-            onNextStudy={() => goToStudy(1)}
           />
           {importNotice && (
             <p className="panel-note" data-testid="import-notice">

@@ -41,6 +41,24 @@ export default function CompareBar({
   onStartComparison,
   onExitComparison,
 }: Props) {
+  if (visibleStudies.length < 2 && !compareMode) {
+    return (
+      <div className="comparison-picker mp-group comparison-compact">
+        <div className="mp-group-title">Compare studies</div>
+        <button
+          type="button"
+          className="mp-mini"
+          disabled
+          title="Import a second study of the same patient to enable side-by-side comparison"
+        >
+          <Icon name="compare" />
+          <span>Compare</span>
+        </button>
+        <p className="panel-note">Import a second study of the same patient to compare.</p>
+      </div>
+    );
+  }
+
   return (
     <div className="comparison-picker mp-group">
       <div className="mp-group-title">Compare studies</div>
