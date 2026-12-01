@@ -228,7 +228,7 @@ export default function PreferencesPanel({
                 })
               }
             >
-              <option value="obsidian">Obsidian Dark (Radiology)</option>
+              <option value="obsidian">VIARA Obsidian Emerald (Default)</option>
               <option value="midnight">Midnight Slate</option>
               <option value="high-contrast">High Contrast Dark</option>
             </select>

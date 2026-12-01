@@ -1,15 +1,16 @@
 /* patient.css — Responsive, accessible, high-contrast Patient Viewer shell (V8-02, V8-07, V8-08). */
 
 .patient-view {
-  --pv-bg: #0b161e;
-  --pv-surface: #111f29;
-  --pv-edge: #30434d;
-  --pv-text: #f0f6f8;
-  --pv-muted: #b8c7ce;
-  --pv-accent: #76e5cb;
+  --pv-bg: #061511;
+  --pv-surface: #0a221b;
+  --pv-edge: #1e3d31;
+  --pv-text: #e8f5f0;
+  --pv-muted: #98bdb0;
+  --pv-accent: #10b981;
   --pv-warn-bg: #2b2418;
   --pv-warn-border: #655134;
   --pv-warn-text: #ffe7b4;
+  --pv-signature: linear-gradient(90deg, #00b98b 0 65%, #ffd24a 65% 90%, #ef4d52 90%);
 
   flex: 1 1 auto;
   min-block-size: 0;
@@ -36,14 +37,15 @@
 }
 
 .patient-header {
+  flex: 0 0 auto;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 14px;
-  padding: 10px 14px;
+  padding: 12px 14px 10px;
   border: 1px solid var(--pv-edge);
   border-radius: 10px;
-  background: var(--pv-surface);
+  background: var(--pv-signature) top / 100% 3px no-repeat, var(--pv-surface);
 }
 
 .patient-header h1 {

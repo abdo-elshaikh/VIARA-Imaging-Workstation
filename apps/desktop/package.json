@@ -12,11 +12,13 @@
     ],
     "files": [
       "dist/**/*",
+      "build/**/*",
       "package.json",
       "NOTICE"
     ],
     "linux": {
       "category": "Graphics",
+      "icon": "build/icon.png",
       "target": [
         "AppImage"
       ],
@@ -31,6 +33,7 @@
     "productName": "VIARA Desktop Workstation",
     "win": {
       "artifactName": "${productName}-${version}-setup.${ext}",
+      "icon": "build/icon.ico",
       "target": [
         "nsis"
       ]

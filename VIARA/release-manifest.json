@@ -1,18 +1,18 @@
 {
   "product": "VIARA Imaging Workstation",
   "version": "0.1.0",
-  "generatedAt": "2026-12-01T22:08:59.679398+00:00",
+  "generatedAt": "2026-12-01T22:26:52.332932+00:00",
   "releaseDecision": "ENGINEERING_PROTOTYPE_ONLY",
   "gitBaselineCommit": "ac2898e96219cadcc251f4e921d9081a92cec10d",
   "artifacts": {
     "webBundle": {
-      "path": "builds/web/assets/index-CTI0kYIS.js",
-      "sha256": "86dee0022a645f71cee13a72fb87893d381ce72bb3996982a118087dfcb3fd04"
+      "path": "builds/web/assets/index-Bk8yKaDq.js",
+      "sha256": "7d5942f9c1587a6beae01f6d09f8efaa9692a0e53afe1226f75e4b7b8d5a07e9"
     },
     "windowsInstaller": {
       "path": "builds/windows/VIARA Desktop Workstation-0.1.0-setup.exe",
-      "bytes": 123868638,
-      "sha256": "b6aae660d5eacd44f5db0166c188dafe561713179e53ffb8008986769907058d"
+      "bytes": 124125634,
+      "sha256": "e60f7e8a96036d0c14f75780d63dad55565db1a4a7fd99ed2cff3aedac218b47"
     },
     "linuxAppImage": {
       "status": "NOT_BUILT_WINDOWS_HOST",

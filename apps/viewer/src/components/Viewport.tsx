@@ -2174,9 +2174,9 @@ export default function Viewport({
               style={{
                 width: scaleBar.widthPx,
                 height: 6,
-                borderLeft: '2px solid #58a6ff',
-                borderRight: '2px solid #58a6ff',
-                borderBottom: '2px solid #58a6ff',
+                borderLeft: '2px solid var(--accent)',
+                borderRight: '2px solid var(--accent)',
+                borderBottom: '2px solid var(--accent)',
               }}
             />
             <div>{scaleBar.label}</div>

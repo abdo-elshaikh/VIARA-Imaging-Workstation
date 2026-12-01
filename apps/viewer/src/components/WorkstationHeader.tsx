@@ -88,7 +88,7 @@ export default function WorkstationHeader({
           <Icon name={studiesCollapsed ? 'chevronRight' : 'chevronLeft'} size={15} />
         </button>
       )}
-      <Icon name="cube" size={20} className="logo-mark" />
+      <img src="./logo.png" alt="VIARA" className="brand-logo" width={22} height={22} />
       <h1>
         VIARA Imaging Workstation<span className="ar">عارض الصور — VIARA</span>
       </h1>

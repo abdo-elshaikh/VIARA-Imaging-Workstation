@@ -283,6 +283,7 @@ export default function PatientView({
   return (
     <div className="patient-view" data-testid="patient-view" data-mode="patient" dir="rtl" lang="ar">
       <header className="patient-header">
+        <img src="./logo.png" alt="VIARA" className="brand-logo" width={24} height={24} />
         <h1>{PATIENT_LABELS.title}</h1>
         <span className="mode-label">{PATIENT_LABELS.modeLabel}</span>
         {studyLabel ? <span className="patient-study-label ltr">{studyLabel}</span> : null}

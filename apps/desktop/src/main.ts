@@ -272,13 +272,15 @@ function registerIpc(): void {
 
 function createWindow(): void {
   const bounds = prefs.windowBounds;
+  const windowIcon = path.join(__dirname, '..', 'build', 'icon.png');
   mainWindow = new BrowserWindow({
     width: bounds.width,
     height: bounds.height,
     x: bounds.x,
     y: bounds.y,
     title: 'VIARA Desktop Workstation',
-    backgroundColor: '#080a0d',
+    ...(fs.existsSync(windowIcon) ? { icon: windowIcon } : {}),
+    backgroundColor: '#06100d',
     autoHideMenuBar: true,
     show: false,
     webPreferences: {
