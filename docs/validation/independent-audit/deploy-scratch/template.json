@@ -1,0 +1,5 @@
+{
+  "dicomwebBaseUrl": "__VIEWER_DICOMWEB_BASE_URL__",
+  "launchOriginAllowList": [__VIEWER_LAUNCH_ORIGIN_ALLOW_LIST_JSON__],
+  "viewerMode": "__VIEWER_MODE__"
+}

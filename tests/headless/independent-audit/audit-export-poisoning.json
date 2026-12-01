@@ -1,0 +1,42 @@
+[
+  {
+    "id": "f36cd07c-6243-45cc-ad88-1edf6eb69ea9",
+    "timestamp": "2026-12-01T07:56:05.946Z",
+    "type": "study-opened",
+    "studyInstanceUID": "1.2.826.0.1.3680043.8.498.38038141909108577931230305512492347028",
+    "detail": "[mode:web] Opened study: 5 image(s) imported.",
+    "userId": null
+  },
+  {
+    "id": "69a41708-125a-4f3a-8144-b392461e0f63",
+    "timestamp": "2026-12-01T07:56:07.049Z",
+    "type": "measurement-saved",
+    "studyInstanceUID": "1.2.826.0.1.3680043.8.498.38038141909108577931230305512492347028",
+    "detail": "[mode:web] Saved text \"note password=[REDACTED] [REDACTED-TOKEN]\" on frame 3.",
+    "userId": null
+  },
+  {
+    "id": "c4be8911-99ee-485a-b4ff-f344c0a42bf5",
+    "timestamp": "2026-12-01T07:56:07.698Z",
+    "type": "measurement-saved",
+    "studyInstanceUID": "1.2.826.0.1.3680043.8.498.38038141909108577931230305512492347028",
+    "detail": "[mode:web] Saved point \"Point 1\" on frame 3.",
+    "userId": null
+  },
+  {
+    "id": "4af06d6f-b34b-4ff1-a6ac-7b72cb7061f8",
+    "timestamp": "2026-12-01T07:56:08.246Z",
+    "type": "measurement-saved",
+    "studyInstanceUID": "1.2.826.0.1.3680043.8.498.38038141909108577931230305512492347028",
+    "detail": "[mode:web] Edited text \"Authorization: Bearer [REDACTED] [REDACTED-TOKEN]\".",
+    "userId": null
+  },
+  {
+    "id": "336f68c8-4e5b-4932-831e-2be5073852d2",
+    "timestamp": "2026-12-01T07:56:09.495Z",
+    "type": "measurement-saved",
+    "studyInstanceUID": "1.2.826.0.1.3680043.8.498.38038141909108577931230305512492347028",
+    "detail": "[mode:web] Edited text \"hunter2barepassphrase\".",
+    "userId": null
+  }
+]

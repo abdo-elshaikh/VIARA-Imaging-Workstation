@@ -1,0 +1,98 @@
+{
+  "base": {
+    "file": "synthetic-roi-phantom/ROI-0001.dcm",
+    "rescale_slope": 1,
+    "rescale_intercept": -1024,
+    "expected_hu": {
+      "block": 100,
+      "disk": 50,
+      "background": -1024
+    }
+  },
+  "variants": {
+    "RS-S2": {
+      "file": "synthetic-rescale-matrix/RS-S2.dcm",
+      "rescale_slope": 2,
+      "rescale_intercept": -1024,
+      "expected_hu": {
+        "block": 1224,
+        "disk": 1124,
+        "background": -1024
+      },
+      "block": {
+        "row_start": 96,
+        "row_end": 159,
+        "col_start": 96,
+        "col_end": 159
+      },
+      "disk": {
+        "centre_row": 64,
+        "centre_col": 64,
+        "radius_px": 20
+      }
+    },
+    "RS-S05": {
+      "file": "synthetic-rescale-matrix/RS-S05.dcm",
+      "rescale_slope": 0.5,
+      "rescale_intercept": 0,
+      "expected_hu": {
+        "block": 562.0,
+        "disk": 537.0,
+        "background": 0.0
+      },
+      "block": {
+        "row_start": 96,
+        "row_end": 159,
+        "col_start": 96,
+        "col_end": 159
+      },
+      "disk": {
+        "centre_row": 64,
+        "centre_col": 64,
+        "radius_px": 20
+      }
+    },
+    "RS-I100": {
+      "file": "synthetic-rescale-matrix/RS-I100.dcm",
+      "rescale_slope": 1,
+      "rescale_intercept": -100,
+      "expected_hu": {
+        "block": 1024,
+        "disk": 974,
+        "background": -100
+      },
+      "block": {
+        "row_start": 96,
+        "row_end": 159,
+        "col_start": 96,
+        "col_end": 159
+      },
+      "disk": {
+        "centre_row": 64,
+        "centre_col": 64,
+        "radius_px": 20
+      }
+    },
+    "RS-S2I0": {
+      "file": "synthetic-rescale-matrix/RS-S2I0.dcm",
+      "rescale_slope": 2,
+      "rescale_intercept": 0,
+      "expected_hu": {
+        "block": 2248,
+        "disk": 2148,
+        "background": 0
+      },
+      "block": {
+        "row_start": 96,
+        "row_end": 159,
+        "col_start": 96,
+        "col_end": 159
+      },
+      "disk": {
+        "centre_row": 64,
+        "centre_col": 64,
+        "radius_px": 20
+      }
+    }
+  }
+}

@@ -1,0 +1,95 @@
+/**
+ * desktopBridge.ts — consumer side of the Electron shell bridge
+ * (Three-mode phase, M3).
+ *
+ * The desktop shell (apps/desktop/) exposes a minimal, context-isolated
+ * `window.viaraDesktop` API via its preload script — native file/folder
+ * dialogs, main-process file reads, preferences, menu notifications
+ * (see apps/desktop/src/preload-api.d.ts for the full contract). This
+ * module is the viewer's side of that contract: the smallest subset
+ * the viewer actually calls, typed locally so the viewer never imports
+ * Electron or the desktop package. In the web viewer
+ * `window.viaraDesktop` is absent and every function here degrades to
+ * null / a no-op — never a throw.
+ *
+ * Only files can be opened through the bridge today: the shell's folder
+ * dialog returns a path, but the main process exposes no recursive
+ * directory read, so a folder pick cannot be turned into files from
+ * the renderer. Folder import in desktop mode stays a documented
+ * limitation (see docs/delivery/desktop-framework-decision.md).
+ *
+ * No patient data, no tokens, no credentials pass through this module
+ * — only file paths chosen by the user in the native dialog and the
+ * DICOM bytes the main process reads back for those paths.
+ */
+
+/** Minimal subset of the shell's ViaraDesktopApi that the viewer calls. */
+export interface DesktopBridge {
+  mode: 'desktop';
+  /** Native file dialog: pick one or more DICOM files. [] when cancelled. */
+  openDicomFiles: () => Promise<string[]>;
+  /** Native folder dialog: pick one folder, or null when cancelled. */
+  openDicomFolder: () => Promise<string | null>;
+  /** Read one file's bytes in the main process (1 GiB cap, main side). */
+  readDicomFile: (filePath: string) => Promise<Uint8Array>;
+  /** Menu → renderer notifications (File > Open…). Returns unsubscribe. */
+  onMenuOpenFiles: (cb: () => void) => () => void;
+  onMenuOpenFolder: (cb: () => void) => () => void;
+}
+
+declare global {
+  interface Window {
+    /** Present only inside the desktop shell; absent in the web viewer. */
+    viaraDesktop?: DesktopBridge;
+  }
+}
+
+/**
+ * The desktop bridge when the viewer runs inside the Electron shell,
+ * null otherwise (web viewer, or a shell whose preload did not run).
+ * `source` is injectable for tests (the suite runs in Node, where
+ * `window` does not exist); it defaults to the real `window`.
+ * Never throws.
+ */
+export function getDesktopBridge(
+  source?: { viaraDesktop?: DesktopBridge },
+): DesktopBridge | null {
+  try {
+    const s =
+      source ??
+      (typeof window !== 'undefined'
+        ? (window as unknown as { viaraDesktop?: DesktopBridge })
+        : undefined);
+    return s?.viaraDesktop ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** Basename of a path (either separator), for the File name. */
+export function desktopFileName(filePath: string): string {
+  const parts = filePath.split(/[\\/]/).filter((p) => p !== '');
+  return parts.length > 0 ? parts[parts.length - 1]! : filePath;
+}
+
+/**
+ * Read the bridge-selected files into `File` objects the viewer's
+ * `importFiles` already accepts. One read per path, in dialog order.
+ * A read failure rejects — the caller reports it like any import
+ * error instead of silently dropping the file.
+ */
+export async function desktopFilesToFiles(
+  bridge: DesktopBridge,
+  paths: string[],
+): Promise<File[]> {
+  const out: File[] = [];
+  for (const p of paths) {
+    const bytes = await bridge.readDicomFile(p);
+    // Copy into a fresh ArrayBuffer: TS 5.9's DOM lib types
+    // Uint8Array<ArrayBufferLike> as not assignable to BlobPart.
+    const buf = new ArrayBuffer(bytes.byteLength);
+    new Uint8Array(buf).set(bytes);
+    out.push(new File([buf], desktopFileName(p)));
+  }
+  return out;
+}

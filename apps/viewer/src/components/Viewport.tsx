@@ -1,0 +1,1795 @@
+/**
+ * Viewport.tsx — one interactive 2D Cornerstone3D StackViewport (one
+ * layout slot). Milestone B: every slot gets its OWN viewportId +
+ * tool group, its own VOI/invert/cine/frame state (owned by App, passed
+ * in as props), and renders the measurements App stores for its
+ * current image. Measurements live in App-level state keyed by
+ * imageId, so switching layouts never loses them.
+ *
+ * Tools: stack scroll (wheel), zoom / pan / window-level (ToolGroup),
+ * WW/WL + inversion through viewport VOI properties, rotate / flip
+ * through the viewport camera (via per-viewport custom events, so the
+ * toolbar only ever acts on the ACTIVE viewport).
+ *
+ * Measurement tools (all custom click/drag handlers, NOT Cornerstone
+ * annotation tools — the math stays in geometry.ts, which is
+ * unit-tested):
+ * - distance: two clicks.
+ * - angle: three clicks, click order vertex, point 1, point 2.
+ * - ROI ellipse / rect: drag to draw; stats are computed from the
+ *   decoded pixel data of the current slice
+ *   (viewport.getImageData().scalarData, Cornerstone 5.24).
+ * - point: single click, auto-labelled Point 1, 2, …
+ * - text: single click + prompt for the text.
+ *
+ * MEASUREMENTS API: types and pure functions come from
+ * src/lib/measurements.ts (DistanceMeasurement, AngleMeasurement,
+ * RoiMeasurement, PointAnnotation, TextAnnotation, angleDegrees,
+ * computeRoiStats, roiAreaMm2). Calibrated values are stored as null
+ * when the image is uncalibrated — never a fabricated mm value.
+ * ROI pixel data comes from the Cornerstone image cache
+ * (`cache.getImage(imageId).getPixelData()`) with
+ * `viewport.getImageData().scalarData` as fallback. Stats are in
+ * rescaled values — i.e. HU for CT — see finishRoi.
+ *
+ * RESCALE CONTRACT (defect found 2026-12-01, Milestone C headless
+ * check; first fix attempt was WRONG — see below): the DICOM rescale
+ * transform is applied by the loader itself, BEFORE the app ever sees
+ * the pixels. dicom-image-loader `createImage.js` enables `preScale`
+ * by default (`preScale?.enabled ?? true`) and passes the
+ * modality-LUT scaling parameters to the decode worker, which applies
+ * them in place (`decodeImageFrameWorker.js`: `applyModalityLUT(
+ * pixelDataArray, scalingParameters)`). So `getPixelData()`,
+ * `imageFrame.pixelData` and the viewport's `scalarData` are ALL
+ * already rescaled (HU) — the app must NOT apply rescale again.
+ * The first (wrong) fix assumed the cache path held stored values and
+ * applied rescale to it; the headless ROI check still read −924 for
+ * the HU-100 block, proving the cache data was already HU. The
+ * `alreadyRescaled` flag is therefore decided from the image's own
+ * `preScale.scalingParameters` record (present iff the loader scaled
+ * the data); when slope==1 and intercept==0 there is no scaling
+ * record and rescale is the identity anyway. Do not reintroduce an
+ * unconditional rescale without re-running the headless ROI check (C6).
+ */
+
+import { useEffect, useRef, useState } from 'react';
+import {
+  cache,
+  Enums,
+  eventTarget,
+  type StackViewport,
+} from '@cornerstonejs/core';
+import {
+  Enums as ToolsEnums,
+  ToolGroupManager,
+  StackScrollTool,
+  ZoomTool,
+  PanTool,
+  WindowLevelTool,
+} from '@cornerstonejs/tools';
+import {
+  RENDERING_ENGINE_ID,
+  attachWebglContextLossHandler,
+  ensureCornerstoneInitialized,
+  getSharedRenderingEngine,
+} from '../lib/cornerstone';
+import {
+  getLaunchUserId,
+  recordAuditEvent,
+  resolveAuditStore,
+} from '../lib/audit';
+import {
+  calibrationStatus,
+  distanceMm,
+  distancePixels,
+  orientationMarkersForDisplay,
+  patientToPixel,
+  pixelToPatient,
+  type ImageGeometry,
+  type PixelCoord,
+  type Vec3,
+} from '../lib/geometry';
+import { decodedPixelCountError } from '../lib/dicom';
+import {
+  angleDegrees,
+  applyRescale,
+  computeRoiStats,
+  roiAreaMm2,
+  type AngleMeasurement,
+  type DistanceMeasurement,
+  type PointAnnotation,
+  type RoiMeasurement,
+  type TextAnnotation,
+} from '../lib/measurements';
+import { voiRange } from '../lib/windowing';
+import {
+  ANNOTATION_COLORS,
+  ANNOTATION_DASH,
+  ANNOTATION_KIND_TAG,
+} from '../lib/annotationTokens';
+import Icon from './Icon';
+import {
+  MISSING_SERIES_UID,
+  MISSING_STUDY_UID,
+  type ParsedDicom,
+} from '../lib/dicom';
+
+export type ActiveTool =
+  | 'windowlevel'
+  | 'zoom'
+  | 'pan'
+  | 'measure'
+  | 'angle'
+  | 'roiEllipse'
+  | 'roiRect'
+  | 'point'
+  | 'text';
+
+export interface Voi {
+  windowWidth: number;
+  windowCenter: number;
+}
+
+/** Frames-per-second choices for cine (B4). */
+export const CINE_FPS_OPTIONS = [1, 4, 8, 16, 30] as const;
+
+// ---- measurement types (from lib/measurements.ts) -----------------------
+export type {
+  AngleMeasurement,
+  DistanceMeasurement,
+  PointAnnotation,
+  RoiMeasurement,
+  TextAnnotation,
+} from '../lib/measurements';
+
+export type AnyMeasurement =
+  | DistanceMeasurement
+  | AngleMeasurement
+  | RoiMeasurement
+  | PointAnnotation
+  | TextAnnotation;
+
+/**
+ * Milestone E — click capture: when App arms a capture mode, a plain
+ * click in this viewport reports the clicked image pixel (+ patient
+ * point when geometry exists) to App instead of driving a measurement
+ * tool. 'brush' paints the active segment; 'landmark-source' /
+ * 'landmark-target' pick one side of a registration landmark pair.
+ */
+export type ViewportCaptureMode =
+  | 'brush'
+  | 'landmark-source'
+  | 'landmark-target'
+  | null;
+
+/** One visible segment's mask for THIS slice (axial slice = current frame). */
+export interface SegmentOverlaySlice {
+  id: string;
+  color: string;
+  opacity: number;
+  /** Row-major mask of this slice, length rows * cols, 1 = in segment. */
+  mask: Uint8Array;
+  rows: number;
+  cols: number;
+}
+
+/**
+ * App-level stored record: a measurements.ts measurement plus the
+ * Cornerstone imageId it belongs to. measurements.ts itself carries no
+ * imageId, so App keys/slices by this field (by imageId, per the
+ * Milestone B spec) while the measurement payload stays exactly the
+ * measurements.ts shape.
+ */
+export type StoredMeasurement = AnyMeasurement & { imageId: string };
+
+type DistributiveOmit<T, K extends PropertyKey> = T extends unknown
+  ? Omit<T, K>
+  : never;
+type NewMeasurement = DistributiveOmit<AnyMeasurement, 'id'> & {
+  imageId: string;
+};
+
+interface Props {
+  viewportId: string;
+  toolGroupId: string;
+  slotLabel: string;
+  images: ParsedDicom[];
+  voi: Voi;
+  invert: boolean;
+  activeTool: ActiveTool;
+  cinePlaying: boolean;
+  cineFps: number;
+  frameIndex: number;
+  onFrameChange: (index: number, image: ParsedDicom | null) => void;
+  /** Measurements for this viewport's CURRENT image (App filters by imageId). */
+  measurements: StoredMeasurement[];
+  onAddMeasurement: (m: StoredMeasurement) => void;
+  /** C3 — bookmark this viewport's current frame as a key image. */
+  onBookmarkKeyImage?: () => void;
+  /** C3 — true when this viewport's current frame is already a key image. */
+  isKeyImage?: boolean;
+  active: boolean;
+  onActivate: () => void;
+  ready: boolean;
+  onDropSeries: (studyUID: string, seriesUID: string) => void;
+  /** Milestone E: armed click-capture mode (null = measurement tools). */
+  captureMode?: ViewportCaptureMode;
+  /** Milestone E: fired on a plain click while a capture mode is armed. */
+  onCaptureClick?: (pixel: PixelCoord, patient: Vec3 | null) => void;
+  /** Milestone E: visible segments' masks for the current slice. */
+  segmentOverlays?: SegmentOverlaySlice[];
+  /**
+   * A4-04 — patient (read-only) viewport: measurement is refused in
+   * patient mode, so the default readout hint must never prompt the
+   * patient to "select a measurement tool". When true the hint is a
+   * view-only one (slice / brightness) instead.
+   */
+  readOnlyHint?: boolean;
+}
+
+const PRIMARY_TOOLS = [
+  WindowLevelTool.toolName,
+  ZoomTool.toolName,
+  PanTool.toolName,
+] as const;
+
+const CLICK_TOOLS: ActiveTool[] = ['measure', 'angle', 'point', 'text'];
+const ROI_TOOLS: ActiveTool[] = ['roiEllipse', 'roiRect'];
+
+/**
+ * AUD-10 (remediation 2026-12-01) + A2-01 (Wave 1): core 5.24.0
+ * `StackViewport.setStack` resolves even when per-image loads fail
+ * (`loadImages` uses `Promise.allSettled` and only fires
+ * `IMAGE_LOAD_ERROR`), so a stack whose images cannot decode (e.g.
+ * unsupported transfer syntax) would otherwise present as loaded
+ * with a black viewport. Verify the image at `start` actually
+ * decoded: it must be in the image cache with non-empty pixel data,
+ * AND the decoded pixel count must be exactly what the header
+ * promises (rows x columns x components). The loader's own length
+ * check is tautological (it sets `pixelDataLength` FROM the decoded
+ * array), so a decoder that returns a wrong-length array — JPEG
+ * Lossless 4.57 returned 3x the pixels — passed it and rendered a
+ * silent black viewport. Returns an explicit error message, or null
+ * when the frame decoded exactly as promised. A failed load leaves
+ * nothing cached (or an empty entry) — that is an error too.
+ */
+function stackStartDecodeError(ids: string[], start: number): string | null {
+  try {
+    const img = cache.getImage(ids[start]);
+    if (!img) return 'the image failed to load (nothing was cached for it)';
+    const px = img.getPixelData();
+    return decodedPixelCountError(
+      img.rows,
+      img.columns,
+      img.numberOfComponents,
+      px ? px.length : undefined,
+    );
+  } catch {
+    return 'the image failed to load (the image cache could not be read)';
+  }
+}
+
+export default function Viewport({
+  viewportId,
+  toolGroupId,
+  slotLabel,
+  images,
+  voi,
+  invert,
+  activeTool,
+  cinePlaying,
+  cineFps,
+  frameIndex,
+  onFrameChange,
+  measurements,
+  onAddMeasurement,
+  onBookmarkKeyImage,
+  isKeyImage,
+  active,
+  onActivate,
+  ready,
+  onDropSeries,
+  captureMode,
+  onCaptureClick,
+  segmentOverlays,
+  readOnlyHint = false,
+}: Props) {
+  const elementRef = useRef<HTMLDivElement>(null);
+  const viewportRef = useRef<StackViewport | null>(null);
+  const [initError, setInitError] = useState<string | null>(null);
+  // A2-01: the onRendered handler (registered once at mount) needs
+  // to know whether the current init error is a decode error, so it
+  // can clear it when the user navigates to a slice that decodes
+  // cleanly. State is stale inside that closure; the ref is not.
+  const initErrorRef = useRef<string | null>(null);
+  useEffect(() => {
+    initErrorRef.current = initError;
+  }, [initError]);
+  const [renderTick, setRenderTick] = useState(0);
+  const [dropHighlight, setDropHighlight] = useState(false);
+  /**
+   * A5-08 — true while the WebGL context is lost: the viewport may
+   * be blank, and the banner below offers recovery. Set by the
+   * context-loss handler registered on the viewport element; cleared
+   * on `webglcontextrestored` or by a successful re-initialisation.
+   */
+  const [contextLost, setContextLost] = useState(false);
+  const contextLossDetachRef = useRef<(() => void) | null>(null);
+  /**
+   * A5-07 — visible feedback for an out-of-range frame number: the
+   * input clamps to the valid range AND names it (the old code
+   * clamped silently). Cleared by the next valid navigation or when
+   * the stack changes.
+   */
+  const [frameRangeNotice, setFrameRangeNotice] = useState<string | null>(null);
+  // Pending clicks for multi-click tools (distance: 1 point, angle: up to 2).
+  const [pendingPoints, setPendingPoints] = useState<PixelCoord[]>([]);
+  // Live ROI drag preview (pixel bounds), cleared on pointer-up.
+  const [pendingRect, setPendingRect] = useState<{
+    row0: number;
+    col0: number;
+    row1: number;
+    col1: number;
+  } | null>(null);
+  // Transient notice when an ROI could not be saved (no pixel data /
+  // empty region) — shown in the readout instead of fake stats.
+  const [roiNotice, setRoiNotice] = useState<string | null>(null);
+  const pointerDownRef = useRef<{
+    x: number;
+    y: number;
+    pixel: PixelCoord | null;
+  } | null>(null);
+  const handlersRef = useRef<{
+    onRendered: () => void;
+    onCameraModified: () => void;
+    onImageLoadError?: (ev: Event) => void;
+  } | null>(null);
+  const currentIndexRef = useRef(0);
+  const imagesRef = useRef(images);
+  imagesRef.current = images;
+  const frameIndexRef = useRef(frameIndex);
+  frameIndexRef.current = frameIndex;
+  const cineFpsRef = useRef(cineFps);
+  cineFpsRef.current = cineFps;
+  const onFrameChangeRef = useRef(onFrameChange);
+  onFrameChangeRef.current = onFrameChange;
+  const nextMeasurementId = useRef(1);
+
+  const imageIds = images.map((i) => i.imageId);
+  const imageIdsKey = imageIds.join('|');
+  const clampedIndex = Math.min(
+    Math.max(0, frameIndex),
+    Math.max(0, images.length - 1),
+  );
+  const currentImage = images[clampedIndex] ?? null;
+  // B-08/B-09/B-10 — the active display transform, mirrored from the
+  // Cornerstone viewport after every rotate/flip (see the event
+  // handlers below). Orientation markers are recomputed from IOP
+  // composed with this transform, so a flipped/rotated view never
+  // keeps the unflipped laterality labels.
+  const [presentation, setPresentation] = useState({
+    rotation: 0,
+    flipHorizontal: false,
+    flipVertical: false,
+  });
+  const markers = currentImage
+    ? orientationMarkersForDisplay(currentImage.imageOrientationPatient, {
+        rotationDegrees: presentation.rotation,
+        flipHorizontal: presentation.flipHorizontal,
+        flipVertical: presentation.flipVertical,
+      })
+    : null;
+  const calib = currentImage
+    ? calibrationStatus(currentImage.geometry)
+    : { calibrated: false as const, reasons: ['no image loaded'] };
+
+  // A5-07: an out-of-range frame notice belongs to the current stack
+  // — a new stack clears it.
+  useEffect(() => {
+    setFrameRangeNotice(null);
+  }, [imageIdsKey]);
+
+  // ---- engine + viewport lifecycle (shared engine, per-slot viewport) ---
+  useEffect(() => {
+    if (!ready) return;
+    const element = elementRef.current;
+    if (!element) return;
+    let destroyed = false;
+
+    ensureCornerstoneInitialized()
+      .then(() => {
+        if (destroyed) return;
+        const engine = getSharedRenderingEngine();
+        try {
+          engine.enableElement({
+            viewportId,
+            type: Enums.ViewportType.STACK,
+            element,
+            defaultOptions: { background: [0, 0, 0] as [number, number, number] },
+          });
+        } catch (err) {
+          setInitError(
+            `Could not enable the viewport (WebGL unavailable?): ${
+              err instanceof Error ? err.message : String(err)
+            }`,
+          );
+          return;
+        }
+        const viewport = engine.getViewport(viewportId) as StackViewport;
+        viewportRef.current = viewport;
+
+        // A5-08 — WebGL context-loss handling: a lost graphics
+        // context shows an explicit banner with recovery (below)
+        // instead of a silently black viewport. Registered on the
+        // viewport element (capture, so it fires even though the
+        // event does not bubble). The detach is kept in a ref so
+        // the effect cleanup below can remove it.
+        contextLossDetachRef.current = attachWebglContextLossHandler(element, {
+          onLost: () => {
+            setContextLost(true);
+            void recordAuditEvent(
+              resolveAuditStore().adapter,
+              'error',
+              '',
+              `WebGL context lost in ${viewportId} — the viewport may be blank until the graphics context is restored.`,
+              getLaunchUserId(),
+            );
+          },
+          onRestored: () => {
+            setContextLost(false);
+            try {
+              getSharedRenderingEngine().render();
+              viewport.render();
+            } catch {
+              /* re-render is best-effort; the banner stays if it fails */
+            }
+            void recordAuditEvent(
+              resolveAuditStore().adapter,
+              'error',
+              '',
+              `WebGL context restored in ${viewportId} — the viewport was re-rendered.`,
+              getLaunchUserId(),
+            );
+          },
+        });
+
+        let toolGroup = ToolGroupManager.getToolGroup(toolGroupId);
+        if (!toolGroup) {
+          toolGroup = ToolGroupManager.createToolGroup(toolGroupId);
+          if (toolGroup) {
+            toolGroup.addTool(StackScrollTool.toolName);
+            toolGroup.addTool(ZoomTool.toolName);
+            toolGroup.addTool(PanTool.toolName);
+            toolGroup.addTool(WindowLevelTool.toolName);
+            toolGroup.setToolActive(StackScrollTool.toolName, {
+              bindings: [{ mouseButton: ToolsEnums.MouseBindings.Wheel }],
+            });
+            toolGroup.setToolActive(WindowLevelTool.toolName, {
+              bindings: [{ mouseButton: ToolsEnums.MouseBindings.Primary }],
+            });
+            toolGroup.setToolActive(PanTool.toolName, {
+              bindings: [{ mouseButton: ToolsEnums.MouseBindings.Secondary }],
+            });
+            toolGroup.setToolActive(ZoomTool.toolName, {
+              bindings: [{ mouseButton: ToolsEnums.MouseBindings.Auxiliary }],
+            });
+          }
+        }
+        if (!toolGroup) {
+          setInitError('Could not create the Cornerstone tool group.');
+          return;
+        }
+        toolGroup.addViewport(viewportId, RENDERING_ENGINE_ID);
+
+        const onRendered = () => {
+          const vp = viewportRef.current;
+          if (!vp) return;
+          const idx = vp.getCurrentImageIdIndex();
+          currentIndexRef.current = idx;
+          setRenderTick((t) => t + 1);
+          if (idx !== frameIndexRef.current) {
+            onFrameChangeRef.current(idx, imagesRef.current[idx] ?? null);
+          }
+          // A2-01: a slice navigated to later can decode to a
+          // wrong-length array too — validate the currently rendered
+          // frame on every render (cheap: cache read + length
+          // compare). A bad frame surfaces an explicit error instead
+          // of a silent black viewport; a clean frame clears a
+          // decode error left by a previous slice, so navigating
+          // away from a bad slice recovers the viewport. Only
+          // decode/pixel-data errors are ever cleared here. No
+          // image loaded yet (idx out of range) means nothing to
+          // validate — never a spurious error on an empty viewport.
+          const ids = imagesRef.current.map((i) => i.imageId);
+          if (idx < 0 || idx >= ids.length) return;
+          const decodeError = stackStartDecodeError(ids, idx);
+          if (decodeError) {
+            setInitError(`Could not load this image: it failed to decode — ${decodeError}`);
+          } else if (
+            initErrorRef.current &&
+            /decode|pixel data/i.test(initErrorRef.current)
+          ) {
+            setInitError(null);
+          }
+        };
+        const onCameraModified = () => {
+          setRenderTick((t) => t + 1);
+        };
+        element.addEventListener(Enums.Events.IMAGE_RENDERED, onRendered);
+        element.addEventListener(Enums.Events.CAMERA_MODIFIED, onCameraModified);
+        // AUD-10: core fires IMAGE_LOAD_ERROR on its shared eventTarget
+        // when a stack image fails to decode (setStack itself resolves
+        // via allSettled). Surface a failure of the CURRENTLY DISPLAYED
+        // image as an init error instead of a silent black viewport;
+        // failures of prefetched non-displayed slices are ignored here
+        // (they are caught when navigated to, via the onRendered
+        // pixel-count validation / stackStartDecodeError).
+        const onImageLoadError = (ev: Event) => {
+          const detail = (ev as CustomEvent).detail as unknown;
+          const failedIds: string[] = [];
+          if (Array.isArray(detail)) {
+            for (const item of detail as Array<{ status?: string; reason?: { imageId?: string } }>) {
+              if (item?.status === 'rejected' && item.reason?.imageId) {
+                failedIds.push(item.reason.imageId);
+              }
+            }
+          } else if (
+            detail &&
+            typeof detail === 'object' &&
+            typeof (detail as { imageId?: unknown }).imageId === 'string'
+          ) {
+            failedIds.push((detail as { imageId: string }).imageId);
+          }
+          const current =
+            imagesRef.current[frameIndexRef.current]?.imageId ?? null;
+          if (current && failedIds.includes(current)) {
+            setInitError(
+              'Could not load this image: it failed to decode (unsupported transfer syntax or corrupt data).',
+            );
+          }
+        };
+        eventTarget.addEventListener(
+          Enums.Events.IMAGE_LOAD_ERROR,
+          onImageLoadError as EventListener,
+        );
+        handlersRef.current = {
+          onRendered,
+          onCameraModified,
+          onImageLoadError,
+        };
+        // Load whatever stack App already assigned (covers late mount).
+        const ids = imagesRef.current.map((i) => i.imageId);
+        if (ids.length > 0) {
+          const start = Math.min(
+            Math.max(0, frameIndexRef.current),
+            ids.length - 1,
+          );
+          void viewport
+            .setStack(ids, start)
+            .then(() => {
+              // AUD-10: setStack resolves even when the image failed to
+              // decode — verify before presenting the stack as loaded.
+              // A2-01: the check is a pixel-count validation, so a
+              // decoder that returns a wrong-length array is caught.
+              const decodeError = stackStartDecodeError(ids, start);
+              if (decodeError) {
+                setInitError(
+                  `Could not load stack: the first image failed to decode — ${decodeError}`,
+                );
+                return;
+              }
+              viewport.setProperties({
+                voiRange: voiRange(voi.windowWidth, voi.windowCenter),
+                invert,
+              });
+              viewport.render();
+            })
+            .catch((err: unknown) => {
+              setInitError(
+                `Could not load stack: ${err instanceof Error ? err.message : String(err)}`,
+              );
+            });
+        }
+      })
+      .catch((err: unknown) => {
+        setInitError(
+          `Cornerstone initialisation failed: ${
+            err instanceof Error ? err.message : String(err)
+          }`,
+        );
+      });
+
+    return () => {
+      destroyed = true;
+      contextLossDetachRef.current?.();
+      contextLossDetachRef.current = null;
+      const el = elementRef.current;
+      const h = handlersRef.current;
+      if (el && h) {
+        el.removeEventListener(Enums.Events.IMAGE_RENDERED, h.onRendered);
+        el.removeEventListener(Enums.Events.CAMERA_MODIFIED, h.onCameraModified);
+      }
+      if (h?.onImageLoadError) {
+        eventTarget.removeEventListener(
+          Enums.Events.IMAGE_LOAD_ERROR,
+          h.onImageLoadError as EventListener,
+        );
+      }
+      try {
+        ToolGroupManager.destroyToolGroup(toolGroupId);
+      } catch {
+        /* already destroyed */
+      }
+      try {
+        getSharedRenderingEngine().disableElement(viewportId);
+      } catch {
+        /* engine already gone / element not enabled */
+      }
+      viewportRef.current = null;
+    };
+    // Intentionally run once per mount (viewportId/toolGroupId are stable
+    // per slot). Stack (re)loading is handled by the effect below.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, viewportId, toolGroupId]);
+
+  // ---- re-fit on element resize (Milestone E defect, found 2026-12-01) ----
+  // When the layout changes (e.g. 1x1 -> 1x2) the viewport element's CSS
+  // size changes, but nothing re-measured the Cornerstone canvas: the
+  // image still rendered (roughly) correctly, yet canvasToWorld() kept
+  // using the OLD canvas size, so every click-mapped point was wrong
+  // (landmark picking after a layout change recovered a translation of
+  // x=26.6 mm instead of +5.0 mm, RMS 2.28 mm). This is the same class
+  // of defect as the Milestone D MPR stretched-canvas bug.
+  //
+  // engine.resize() alone is NOT enough: with keepCamera=true (the
+  // default) _resizeVTKViewports calls resetCameraForResize() and then
+  // immediately restores the previous camera with setCamera(prevCamera)
+  // whenever the viewport has no displayArea — the refit is undone, and
+  // the restored camera no longer matches the new element size. The
+  // measured result was a constant y offset of ~-1.8 mm in the click
+  // mapping (grid probe: element centre mapped to (-0.5, -2.3, 0.0)
+  // instead of (0, 0, 0)) with the rendering and the mapping disagreeing
+  // by ~18 canvas px in y. So after the engine resize this viewport is
+  // refit explicitly with resetCameraForResize(), and the user's
+  // rotate/flip presentation — which resetCamera clears — is restored
+  // afterwards (the same preserve-presentation pattern
+  // _resizeVTKViewports uses for displayArea viewports). Zoom/pan are
+  // intentionally reset by the refit: the image re-fits the new pane.
+  // The 150 ms debounce matches the MPR window-resize handler.
+  useEffect(() => {
+    const element = elementRef.current;
+    if (!element || typeof ResizeObserver === 'undefined') return;
+    let timer: number | undefined;
+    const observer = new ResizeObserver(() => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        const viewport = viewportRef.current;
+        if (!viewport) return;
+        try {
+          getSharedRenderingEngine().resize();
+        } catch {
+          /* engine gone — nothing to resize */
+        }
+        // Refit this viewport to its new element size. Skip the refit
+        // while no stack is loaded (resetCamera on an empty viewport
+        // is a no-op at best); the canvas resize above is still wanted.
+        try {
+          if (viewport.getImageIds().length === 0) return;
+          const camera = viewport.getCamera();
+          const rotation = viewport.getRotation?.() ?? 0;
+          viewport.resetCameraForResize();
+          // B-08/B-09: restore the presentation after the refit.
+          // Rotation is restored through setViewPresentation (the
+          // API that applies it); the flips are passed with their
+          // pre-refit values, so setViewPresentation re-applies a
+          // flip exactly when resetCameraForResize cleared it, and
+          // is a no-op for flips that survived. (Flips are NOT
+          // toggled through setViewPresentation in the toolbar
+          // handlers — it cannot turn a flip OFF; see the rotate /
+          // flip section below. Here only current values are ever
+          // passed, so that asymmetry cannot bite.)
+          viewport.setViewPresentation({
+            rotation,
+            flipHorizontal: !!camera.flipHorizontal,
+            flipVertical: !!camera.flipVertical,
+          });
+          viewport.render();
+        } catch {
+          /* viewport gone mid-resize — a no-op */
+        }
+      }, 150);
+    });
+    observer.observe(element);
+    return () => {
+      observer.disconnect();
+      window.clearTimeout(timer);
+    };
+  }, [ready, viewportId]);
+
+  // ---- load stack when the assigned series changes -----------------------
+  useEffect(() => {
+    const viewport = viewportRef.current;
+    if (!viewport || imageIds.length === 0) return;
+    let cancelled = false;
+    const start = Math.min(Math.max(0, frameIndexRef.current), imageIds.length - 1);
+    viewport
+      .setStack(imageIds, start)
+      .then(() => {
+        if (cancelled) return;
+        // AUD-10: setStack resolves even when the image failed to
+        // decode (core uses allSettled) — verify before presenting
+        // the stack as loaded.
+        // A2-01: the check is a pixel-count validation, so a decoder
+        // that returns a wrong-length array is caught.
+        const decodeError = stackStartDecodeError(imageIds, start);
+        if (decodeError) {
+          setInitError(
+            `Could not load stack: the first image failed to decode — ${decodeError}`,
+          );
+          return;
+        }
+        viewport.setProperties({
+          voiRange: voiRange(voi.windowWidth, voi.windowCenter),
+          invert,
+        });
+        viewport.render();
+        currentIndexRef.current = start;
+        if (start !== frameIndexRef.current) {
+          onFrameChangeRef.current(start, imagesRef.current[start] ?? null);
+        }
+      })
+      .catch((err: unknown) => {
+        setInitError(
+          `Could not load stack: ${err instanceof Error ? err.message : String(err)}`,
+        );
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [imageIdsKey]);
+
+  // ---- controlled frame index (slider / numeric input / cine) -------------
+  useEffect(() => {
+    const viewport = viewportRef.current;
+    if (!viewport || imageIds.length === 0) return;
+    const target = Math.min(Math.max(0, frameIndex), imageIds.length - 1);
+    if (viewport.getCurrentImageIdIndex() !== target) {
+      void viewport.setImageIdIndex(target);
+    }
+  }, [frameIndex, imageIds.length]);
+
+  // ---- VOI / inversion (per viewport) --------------------------------------
+  useEffect(() => {
+    const viewport = viewportRef.current;
+    if (!viewport || imageIds.length === 0) return;
+    viewport.setProperties({
+      voiRange: voiRange(voi.windowWidth, voi.windowCenter),
+      invert,
+    });
+    viewport.render();
+  }, [voi.windowWidth, voi.windowCenter, invert, imageIds.length]);
+
+  // ---- primary tool switching (per viewport tool group) --------------------
+  useEffect(() => {
+    const toolGroup = ToolGroupManager.getToolGroup(toolGroupId);
+    if (!toolGroup) return;
+    for (const name of PRIMARY_TOOLS) {
+      toolGroup.setToolPassive(name);
+    }
+    if (
+      activeTool === 'measure' ||
+      activeTool === 'angle' ||
+      activeTool === 'roiEllipse' ||
+      activeTool === 'roiRect' ||
+      activeTool === 'point' ||
+      activeTool === 'text'
+    ) {
+      // No drag tool on primary: clicks/drags are handled by our own handlers.
+      return;
+    }
+    const name =
+      activeTool === 'zoom'
+        ? ZoomTool.toolName
+        : activeTool === 'pan'
+          ? PanTool.toolName
+          : WindowLevelTool.toolName;
+    toolGroup.setToolActive(name, {
+      bindings: [{ mouseButton: ToolsEnums.MouseBindings.Primary }],
+    });
+  }, [activeTool, toolGroupId]);
+
+  // ---- cine (per viewport, adjustable fps; stops when cinePlaying flips) ---
+  useEffect(() => {
+    if (!cinePlaying || imageIds.length < 2) return;
+    const id = window.setInterval(() => {
+      const vp = viewportRef.current;
+      if (!vp) return;
+      const n = imagesRef.current.length;
+      if (n < 2) return;
+      const next = (currentIndexRef.current + 1) % n;
+      void vp.setImageIdIndex(next);
+    }, 1000 / Math.max(1, cineFpsRef.current));
+    return () => window.clearInterval(id);
+  }, [cinePlaying, cineFps, imageIds.length]);
+
+  // ---- rotate / flip (per-viewport events; toolbar targets active only) ----
+  // B-08/B-09 remediation (2026-12-01, GEO-01/GEO-02): the previous
+  // implementation set `rotation` / `flipHorizontal` / `flipVertical`
+  // through `setCamera({ ...cam, ... })` — which only stored those
+  // fields on the camera object and then restored the PRE-flip
+  // viewUp / position / focalPoint from the spread `cam`, undoing
+  // the flip visually, so Flip and Rotate were visual no-ops
+  // (0 changed pixels headless) and Rotate −90° silently cleared a
+  // previously set flipV state.
+  //
+  // The correct APIs, verified against Cornerstone 5.24.0 source
+  // (RenderingEngine/Viewport.js):
+  //  * Rotation is view-presentation state: `setViewPresentation`
+  //    calls `setRotation()` with an ABSOLUTE rotation, so it works
+  //    in both directions. It ignores a negative rotation
+  //    (`rotation >= 0` guard), so the target is normalised to
+  //    [0, 360). Omitted flip fields default to their CURRENT values
+  //    in setViewPresentation, so a rotate never clears a flip.
+  //  * Flip is NOT safely expressible through setViewPresentation:
+  //    it forwards the DESIRED boolean to `flip()`, but `flip()`
+  //    treats a truthy argument as a toggle trigger — passing
+  //    `flipHorizontal: false` to turn a flip OFF is a no-op (the
+  //    flag stays true forever; headless toggle-back checks caught
+  //    this: Flip H on changed 533 px, Flip H off changed 0 px back).
+  //    `setCamera`, by contrast, computes `desired !== current` and
+  //    passes literal `true` to `flip()`, so it toggles correctly in
+  //    BOTH directions — provided it is called with ONLY the flip
+  //    field. Spreading the whole camera (`{ ...cam, flip... }`) is
+  //    exactly the old bug: the stale viewUp/position overwrite the
+  //    flip. So the flip handlers call setCamera with one field.
+  // The React-side `presentation` state is mirrored from the viewport
+  // after every change so the orientation markers (B-10) track the
+  // transform.
+  useEffect(() => {
+    const syncPresentation = () => {
+      const vp = viewportRef.current;
+      if (!vp) return;
+      const cam = vp.getCamera();
+      setPresentation({
+        rotation: vp.getRotation?.() ?? cam.rotation ?? 0,
+        flipHorizontal: !!cam.flipHorizontal,
+        flipVertical: !!cam.flipVertical,
+      });
+    };
+    const rotate = (e: Event) => {
+      const vp = viewportRef.current;
+      if (!vp) return;
+      const degrees = (e as CustomEvent<number>).detail ?? 90;
+      const current = vp.getRotation?.() ?? vp.getCamera().rotation ?? 0;
+      const next = (((current + degrees) % 360) + 360) % 360;
+      vp.setViewPresentation({ rotation: next });
+      vp.render();
+      syncPresentation();
+    };
+    const flipH = () => {
+      const vp = viewportRef.current;
+      if (!vp) return;
+      const cam = vp.getCamera();
+      // Single-field setCamera: toggles the flip in either direction
+      // (see the comment above). NEVER spread the camera here — the
+      // stale viewUp/position would undo the flip visually.
+      vp.setCamera({ flipHorizontal: !cam.flipHorizontal });
+      vp.render();
+      syncPresentation();
+    };
+    const flipV = () => {
+      const vp = viewportRef.current;
+      if (!vp) return;
+      const cam = vp.getCamera();
+      vp.setCamera({ flipVertical: !cam.flipVertical });
+      vp.render();
+      syncPresentation();
+    };
+    // A4-07 (context menu "Reset view"): restore the camera to the
+    // fitted image — zoom/pan reset, rotation back to 0, both flips
+    // cleared. resetCamera() itself clears the rotation/flip
+    // presentation (see the resize comment above), so the explicit
+    // setCamera / setViewPresentation after it only re-asserts the
+    // defaults. VOI / invert are App-owned slot state and are reset
+    // by the caller (handleResetActiveView), not here.
+    const resetView = () => {
+      const vp = viewportRef.current;
+      if (!vp) return;
+      vp.resetCamera();
+      vp.setCamera({ flipHorizontal: false, flipVertical: false });
+      vp.setViewPresentation({ rotation: 0 });
+      vp.render();
+      syncPresentation();
+    };
+    window.addEventListener(`viara:rotate:${viewportId}`, rotate);
+    window.addEventListener(`viara:flipH:${viewportId}`, flipH);
+    window.addEventListener(`viara:flipV:${viewportId}`, flipV);
+    window.addEventListener(`viara:resetView:${viewportId}`, resetView);
+    return () => {
+      window.removeEventListener(`viara:rotate:${viewportId}`, rotate);
+      window.removeEventListener(`viara:flipH:${viewportId}`, flipH);
+      window.removeEventListener(`viara:flipV:${viewportId}`, flipV);
+      window.removeEventListener(`viara:resetView:${viewportId}`, resetView);
+    };
+  }, [viewportId]);
+
+  // ---- measurement helpers --------------------------------------------------
+  /**
+   * A2-09 — the pixel grid of the CURRENTLY DISPLAYED image as the
+   * viewport itself renders it, for images without DICOM geometry.
+   * `viewport.getImageData()` returns origin / direction / spacing /
+   * dimensions for the displayed frame, defaulting a missing IPP to
+   * [0,0,0], a missing IOP to axial [1,0,0]/[0,1,0] and a missing
+   * spacing to 1 (Cornerstone `getImageDataMetadata.js`) — exactly
+   * the grid the user sees on screen. It is returned as an
+   * ImageGeometry so the existing patientToPixel / pixelToPatient
+   * math is reused unchanged. Used ONLY when the image has no DICOM
+   * geometry, so calibrated behaviour is byte-identical; without it
+   * the click tools were silently dead on uncalibrated images
+   * (canvasPointToPixel returned null and every click was dropped
+   * with no message). Measurements made on this grid are pixel-space
+   * only: the caller already stores valueMm as null and the readout
+   * already renders them as "N px (uncalibrated — pixels only)".
+   */
+  const displayGeometry = (): ImageGeometry | null => {
+    const vp = viewportRef.current;
+    const img = currentImage;
+    if (!vp || !img) return null;
+    try {
+      const data = vp.getImageData() as unknown as {
+        origin?: [number, number, number];
+        direction?: number[];
+        spacing?: number[];
+        dimensions?: number[];
+      };
+      if (!data?.origin || !data?.direction || !data?.spacing || !data?.dimensions) {
+        return null;
+      }
+      const [ox, oy, oz] = data.origin;
+      const d = data.direction;
+      const rowDir: Vec3 = [d[0], d[1], d[2]];
+      const colDir: Vec3 = [d[3], d[4], d[5]];
+      const colSpacing = data.spacing[0];
+      const rowSpacing = data.spacing[1];
+      const cols = data.dimensions[0];
+      const rows = data.dimensions[1];
+      const nums = [ox, oy, oz, ...rowDir, ...colDir, rowSpacing, colSpacing];
+      if (!nums.every((n) => typeof n === 'number' && Number.isFinite(n))) return null;
+      if (!(rowSpacing > 0) || !(colSpacing > 0) || !(rows > 0) || !(cols > 0)) {
+        return null;
+      }
+      return {
+        imagePositionPatient: [ox, oy, oz],
+        imageOrientationPatient: [rowDir, colDir],
+        pixelSpacing: [rowSpacing, colSpacing],
+        rows,
+        columns: cols,
+      };
+    } catch {
+      return null;
+    }
+  };
+
+  const canvasPointToPixel = (clientX: number, clientY: number): PixelCoord | null => {
+    const vp = viewportRef.current;
+    const element = elementRef.current;
+    const img = currentImage;
+    if (!vp || !element || !img) return null;
+    // A2-09: fall back to the displayed grid when the image has no
+    // DICOM geometry — the click tools must work in pixel space
+    // instead of being silently dead.
+    const geom = img.geometry ?? displayGeometry();
+    if (!geom) return null;
+    const rect = element.getBoundingClientRect();
+    const world = vp.canvasToWorld([clientX - rect.left, clientY - rect.top]);
+    return patientToPixel(geom, [world[0], world[1], world[2]]);
+  };
+
+  const measurementBase = (): Omit<NewMeasurement, 'kind'> | null => {
+    const img = currentImage;
+    if (!img) return null;
+    return {
+      imageId: img.imageId,
+      studyInstanceUID: img.studyInstanceUID ?? MISSING_STUDY_UID,
+      seriesInstanceUID: img.seriesInstanceUID ?? MISSING_SERIES_UID,
+      sopInstanceUID: img.sopInstanceUID ?? '',
+      frameNumber: clampedIndex,
+      calibrated: calib.calibrated,
+    };
+  };
+
+  /** Decoded pixel values for the current slice, or null if unavailable.
+   * `alreadyRescaled` tells finishRoi whether the DICOM rescale
+   * transform still needs applying. Both sources are pre-scaled by the
+   * loader (see the header comment): the cache path reports it from
+   * the image's own `preScale.scalingParameters` record (present iff
+   * the loader applied the modality LUT); the viewport fallback comes
+   * from the same pre-scaled pipeline. When slope==1 and intercept==0
+   * there is no scaling record and rescale is the identity anyway.
+   */
+  const currentPixelData = (): {
+    values: ArrayLike<number>;
+    rows: number;
+    cols: number;
+    alreadyRescaled: boolean;
+  } | null => {
+    const vp = viewportRef.current;
+    const img = currentImage;
+    if (!vp || !img) return null;
+    // Primary: the image cache.
+    try {
+      const cached = cache.getImage(img.imageId);
+      if (cached) {
+        const preScale = (
+          cached as unknown as {
+            preScale?: { scalingParameters?: unknown };
+          }
+        ).preScale;
+        return {
+          values: cached.getPixelData(),
+          rows: cached.rows,
+          cols: cached.columns,
+          alreadyRescaled: !!preScale?.scalingParameters,
+        };
+      }
+    } catch {
+      /* fall through to the viewport path */
+    }
+    // Fallback: viewport image data — same pre-scaled pipeline.
+    try {
+      const data = vp.getImageData() as unknown as {
+        scalarData?: ArrayLike<number>;
+        dimensions?: [number, number, number];
+        preScale?: { scalingParameters?: unknown };
+      };
+      if (data?.scalarData && data.dimensions) {
+        return {
+          values: data.scalarData,
+          rows: data.dimensions[1],
+          cols: data.dimensions[0],
+          // AUD-07: the fallback used to assume rescaling unconditionally.
+          // Decide from the image's own preScale record, exactly like the
+          // cache path above: present iff the loader applied the
+          // modality LUT; when slope==1 and intercept==0 there is no
+          // scaling record and rescale is the identity anyway.
+          alreadyRescaled: !!data.preScale?.scalingParameters,
+        };
+      }
+    } catch {
+      /* no pixel data available */
+    }
+    return null;
+  };
+
+  const addMeasurement = (m: NewMeasurement) => {
+    onAddMeasurement({ ...m, id: `meas-${nextMeasurementId.current++}` });
+    setRoiNotice(null);
+  };
+
+  const finishDistance = (p1: PixelCoord, p2: PixelCoord) => {
+    const base = measurementBase();
+    if (!base) return;
+    const geom = currentImage?.geometry ?? null;
+    addMeasurement({
+      ...base,
+      kind: 'distance',
+      p1,
+      p2,
+      valueMm: geom && calib.calibrated ? distanceMm(geom, p1, p2) : null,
+      valuePx: distancePixels(p1, p2),
+    });
+  };
+
+  const finishAngle = (vertex: PixelCoord, p1: PixelCoord, p2: PixelCoord) => {
+    const base = measurementBase();
+    if (!base) return;
+    const geom = currentImage?.geometry ?? null;
+    let valueDeg: number | null = null;
+    if (geom && calib.calibrated) {
+      try {
+        valueDeg = angleDegrees(geom, vertex, p1, p2);
+      } catch {
+        // Zero-length arm (vertex clicked twice): angle is undefined.
+        // AUD-16: surface it instead of silently discarding the clicks.
+        setRoiNotice('Angle not saved: two points were the same — click three different points.');
+        setPendingPoints([]);
+        return;
+      }
+    }
+    addMeasurement({ ...base, kind: 'angle', vertex, p1, p2, valueDeg });
+  };
+
+  const finishRoi = (
+    shape: 'ellipse' | 'rect',
+    r0: number,
+    c0: number,
+    r1: number,
+    c1: number,
+  ) => {
+    const base = measurementBase();
+    if (!base) return;
+    const geom = currentImage?.geometry ?? null;
+    const row0 = Math.min(r0, r1);
+    const col0 = Math.min(c0, c1);
+    const row1 = Math.max(r0, r1);
+    const col1 = Math.max(c0, c1);
+    const center: PixelCoord = { row: (row0 + row1) / 2, col: (col0 + col1) / 2 };
+    const rx = (col1 - col0) / 2;
+    const ry = (row1 - row0) / 2;
+    const areaPx =
+      shape === 'ellipse' ? Math.PI * rx * ry : (col1 - col0) * (row1 - row0);
+    const px = currentPixelData();
+    if (!px) {
+      setRoiNotice('ROI not saved: decoded pixel data was unavailable for this slice.');
+      return;
+    }
+    // Stats are computed on the DICOM-rescaled values (see applyRescale
+    // in measurements.ts): for CT that is HU, not stored pixel values.
+    // The loader pre-scales the pixel data (modality LUT) before the
+    // app sees it — see the header comment — so rescale is applied
+    // here ONLY when the image's preScale record says the loader did
+    // not scale it. Applying it unconditionally double-subtracts the
+    // intercept (defect found 2026-12-01: HU-100 block read −924).
+    const slope = currentImage?.rescaleSlope ?? 1;
+    const intercept = currentImage?.rescaleIntercept ?? 0;
+    const values = px.alreadyRescaled
+      ? px.values
+      : applyRescale(px.values, slope, intercept);
+    let stats;
+    try {
+      stats = computeRoiStats(values, px.rows, px.cols, {
+        kind: shape,
+        center,
+        rx,
+        ry,
+      });
+    } catch (err) {
+      setRoiNotice(
+        `ROI not saved: ${err instanceof Error ? err.message : String(err)}`,
+      );
+      return;
+    }
+    if (
+      stats.count === 0 ||
+      stats.min === null ||
+      stats.max === null ||
+      stats.mean === null ||
+      stats.stddev === null ||
+      stats.median === null
+    ) {
+      // Empty region: never store fake zeros (measurements.ts contract).
+      setRoiNotice('ROI not saved: the region contained no pixels — draw a larger region.');
+      return;
+    }
+    addMeasurement({
+      ...base,
+      kind: shape === 'ellipse' ? 'ellipse-roi' : 'rect-roi',
+      center,
+      rx,
+      ry,
+      count: stats.count,
+      min: stats.min,
+      max: stats.max,
+      mean: stats.mean,
+      stddev: stats.stddev,
+      median: stats.median,
+      areaPx,
+      areaMm2: geom && calib.calibrated ? roiAreaMm2(geom, areaPx) : null,
+    });
+  };
+
+  const finishPoint = (point: PixelCoord) => {
+    const base = measurementBase();
+    if (!base) return;
+    const n = measurements.filter((m) => m.kind === 'point').length + 1;
+    addMeasurement({ ...base, kind: 'point', point, label: `Point ${n}` });
+  };
+
+  const finishText = (point: PixelCoord) => {
+    const base = measurementBase();
+    if (!base) return;
+    const text = window.prompt('Annotation text:');
+    if (text === null) return; // cancelled
+    const trimmed = text.trim();
+    if (!trimmed) return;
+    addMeasurement({ ...base, kind: 'text', point, text: trimmed });
+  };
+
+  const handlePointerDown = (e: React.PointerEvent) => {
+    onActivate();
+    // The pixel is captured HERE, in the pre-activation layout: activating
+    // the viewport can shift the element (the slot label grows when the
+    // "active" tag appears — see the label-wrap note in index.css), so a
+    // pixel re-read on pointerup would be mapped against the shifted
+    // rect. Clicks (capture / measure / angle / point / text) therefore
+    // use this down-frame pixel; drags keep re-reading the live rect,
+    // which is correct for a moving pointer because each endpoint is
+    // mapped in its own frame.
+    const pixel =
+      captureMode ||
+      ROI_TOOLS.includes(activeTool) ||
+      CLICK_TOOLS.includes(activeTool)
+        ? canvasPointToPixel(e.clientX, e.clientY)
+        : null;
+    pointerDownRef.current = { x: e.clientX, y: e.clientY, pixel };
+  };
+
+  const handlePointerMove = (e: React.PointerEvent) => {
+    if (!ROI_TOOLS.includes(activeTool)) return;
+    const down = pointerDownRef.current;
+    if (!down || !down.pixel) return;
+    const pixel = canvasPointToPixel(e.clientX, e.clientY);
+    if (!pixel) return;
+    setPendingRect({
+      row0: Math.min(down.pixel.row, pixel.row),
+      col0: Math.min(down.pixel.col, pixel.col),
+      row1: Math.max(down.pixel.row, pixel.row),
+      col1: Math.max(down.pixel.col, pixel.col),
+    });
+  };
+
+  const handlePointerUp = (e: React.PointerEvent) => {
+    const down = pointerDownRef.current;
+    pointerDownRef.current = null;
+    if (!down) return;
+    const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y);
+
+    // Milestone E — armed click capture wins over every measurement
+    // tool: a plain click reports the image pixel (+ patient point)
+    // to App (brush paint / landmark pick). A drag is not a click.
+    // The pixel is the down-frame one (see handlePointerDown): the
+    // rect can shift between down and up when activation grows the
+    // slot label, and re-reading it here mapped every landmark
+    // ~2.7 mm too high in y in narrow columns.
+    if (captureMode) {
+      if (moved > 6) return;
+      const pixel = down.pixel ?? canvasPointToPixel(e.clientX, e.clientY);
+      if (!pixel || !currentImage) return;
+      const patient = currentImage.geometry
+        ? pixelToPatient(currentImage.geometry, pixel)
+        : null;
+      onCaptureClick?.(pixel, patient);
+      return;
+    }
+
+    if (ROI_TOOLS.includes(activeTool)) {
+      const pixel = canvasPointToPixel(e.clientX, e.clientY);
+      if (!down.pixel || !pixel) {
+        setPendingRect(null);
+        return;
+      }
+      // A drag of < 6 px is a click, not a region — ignore it.
+      if (moved <= 6) {
+        setPendingRect(null);
+        return;
+      }
+      const shape = activeTool === 'roiEllipse' ? 'ellipse' : 'rect';
+      finishRoi(shape, down.pixel.row, down.pixel.col, pixel.row, pixel.col);
+      setPendingRect(null);
+      return;
+    }
+
+    if (!CLICK_TOOLS.includes(activeTool)) return;
+    if (moved > 6) return; // it was a drag, not a click
+    // Down-frame pixel (see handlePointerDown): the rect can shift
+    // between down and up on activation, and a fresh read here would
+    // map the click against the shifted layout.
+    const pixel = down.pixel ?? canvasPointToPixel(e.clientX, e.clientY);
+    const img = currentImage;
+    if (!pixel || !img) return;
+
+    if (activeTool === 'measure') {
+      if (pendingPoints.length === 0 || pendingPoints[0] === undefined) {
+        setPendingPoints([pixel]);
+      } else {
+        finishDistance(pendingPoints[0], pixel);
+        setPendingPoints([]);
+      }
+      return;
+    }
+    if (activeTool === 'angle') {
+      // Click order: vertex first, then the two points.
+      if (pendingPoints.length < 2) {
+        setPendingPoints([...pendingPoints, pixel]);
+      } else {
+        finishAngle(pendingPoints[0], pendingPoints[1], pixel);
+        setPendingPoints([]);
+      }
+      return;
+    }
+    if (activeTool === 'point') {
+      finishPoint(pixel);
+      return;
+    }
+    if (activeTool === 'text') {
+      finishText(pixel);
+    }
+  };
+
+  // ---- overlay geometry -------------------------------------------------------
+  const toCanvas = (pixel: PixelCoord): { x: number; y: number } | null => {
+    const vp = viewportRef.current;
+    const img = currentImage;
+    if (!vp || !img) return null;
+    // A2-09: the same display-grid fallback as canvasPointToPixel —
+    // without it a measurement created on an uncalibrated image
+    // would have no visible overlay.
+    const geom = img.geometry ?? displayGeometry();
+    if (!geom) return null;
+    const world = pixelToPatient(geom, pixel);
+    const [x, y] = vp.worldToCanvas(world);
+    return { x, y };
+  };
+
+  const visibleMeasurements = measurements.filter(
+    (m) => currentImage && m.imageId === currentImage.imageId,
+  );
+  const latest = visibleMeasurements[visibleMeasurements.length - 1] ?? null;
+
+  const distanceLabel = (m: DistanceMeasurement): string =>
+    m.valueMm !== null
+      ? `${m.valueMm.toFixed(1)} mm`
+      : `${m.valuePx.toFixed(1)} px`;
+
+  const latestSummary = (): string | null => {
+    if (!latest) return null;
+    switch (latest.kind) {
+      case 'distance':
+        return `Distance: ${distanceLabel(latest)}${calib.calibrated ? '' : ' (uncalibrated — pixels only)'}`;
+      case 'angle':
+        return latest.valueDeg !== null
+          ? `Angle: ${latest.valueDeg.toFixed(1)}°`
+          : 'Angle: uncalibrated — no value';
+      case 'ellipse-roi':
+      case 'rect-roi': {
+        const area =
+          latest.areaMm2 !== null
+            ? `${latest.areaMm2.toFixed(1)} mm²`
+            : `${latest.areaPx.toFixed(0)} px²`;
+        return `ROI (${latest.kind}): mean ${latest.mean.toFixed(1)}, SD ${latest.stddev.toFixed(1)}, min ${latest.min}, max ${latest.max}, n=${latest.count}, area ${area}`;
+      }
+      case 'point':
+        return `${latest.label} @ row ${latest.point.row.toFixed(0)}, col ${latest.point.col.toFixed(0)}`;
+      case 'text':
+        return `Note: ${latest.text}`;
+      default:
+        return null;
+    }
+  };
+
+  const toolHint = (): string => {
+    // A4-04: in the read-only patient viewport measurement is
+    // refused, so the hint must never prompt for a refused action —
+    // it is a view-only hint instead.
+    if (readOnlyHint) {
+      return 'View only — use Previous / Next to move through the images, drag to adjust brightness.';
+    }
+    switch (activeTool) {
+      case 'measure':
+        return 'Measure: click two points on the image.';
+      case 'angle':
+        return 'Angle: click the vertex first, then two points.';
+      case 'roiEllipse':
+        return 'Ellipse ROI: drag to draw an ellipse.';
+      case 'roiRect':
+        return 'Rectangle ROI: drag to draw a rectangle.';
+      case 'point':
+        return 'Point: click to drop a labelled point.';
+      case 'text':
+        return 'Text: click, then type the annotation.';
+      default:
+        return 'Select a measurement tool to annotate.';
+    }
+  };
+
+  /**
+   * A5-08 — recovery from a lost WebGL context: re-render the shared
+   * engine and this viewport, then check honestly whether the canvas
+   * context is live again (`isContextLost()`). The banner clears
+   * only when the context really is back — a failed re-render leaves
+   * it up, and "Reload viewer" (full tab reload) is the fallback.
+   * Returns true when the context is live again.
+   */
+  const reinitialiseRendering = (): boolean => {
+    try {
+      getSharedRenderingEngine().render();
+      viewportRef.current?.render();
+    } catch {
+      return false;
+    }
+    try {
+      const canvas = elementRef.current?.querySelector('canvas');
+      const gl = canvas?.getContext('webgl2') as WebGL2RenderingContext | null;
+      if (gl && !gl.isContextLost()) {
+        setContextLost(false);
+        return true;
+      }
+    } catch {
+      /* no canvas / no context to check — keep the banner up */
+    }
+    return false;
+  };
+
+  const isRoiMeasurement = (m: AnyMeasurement): m is RoiMeasurement =>
+    m.kind === 'ellipse-roi' || m.kind === 'rect-roi';
+
+  const renderMeasurement = (m: AnyMeasurement) => {
+    // A4-19: colours come from the shared token module
+    // (lib/annotationTokens.ts), never hardcoded hex; each kind also
+    // carries a dash pattern and a short kind tag on its label, so
+    // the kind is identifiable without colour.
+    if (m.kind === 'distance') {
+      const a = toCanvas(m.p1);
+      const b = toCanvas(m.p2);
+      if (!a || !b) return null;
+      return (
+        <g key={m.id}>
+          <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={ANNOTATION_COLORS.distance} strokeWidth={1.5} strokeDasharray={ANNOTATION_DASH.distance} />
+          <circle cx={a.x} cy={a.y} r={3} fill={ANNOTATION_COLORS.distance} />
+          <circle cx={b.x} cy={b.y} r={3} fill={ANNOTATION_COLORS.distance} />
+          <text x={(a.x + b.x) / 2 + 6} y={(a.y + b.y) / 2 - 6} fill={ANNOTATION_COLORS.distance} fontSize={13} fontWeight={700}>
+            {ANNOTATION_KIND_TAG.distance} {distanceLabel(m)}
+          </text>
+        </g>
+      );
+    }
+    if (m.kind === 'angle') {
+      const v = toCanvas(m.vertex);
+      const a = toCanvas(m.p1);
+      const b = toCanvas(m.p2);
+      if (!v || !a || !b) return null;
+      return (
+        <g key={m.id}>
+          <line x1={v.x} y1={v.y} x2={a.x} y2={a.y} stroke={ANNOTATION_COLORS.angle} strokeWidth={1.5} strokeDasharray={ANNOTATION_DASH.angle} />
+          <line x1={v.x} y1={v.y} x2={b.x} y2={b.y} stroke={ANNOTATION_COLORS.angle} strokeWidth={1.5} strokeDasharray={ANNOTATION_DASH.angle} />
+          <circle cx={v.x} cy={v.y} r={3} fill={ANNOTATION_COLORS.angle} />
+          <text x={v.x + 8} y={v.y - 8} fill={ANNOTATION_COLORS.angle} fontSize={13} fontWeight={700}>
+            {ANNOTATION_KIND_TAG.angle} {m.valueDeg !== null ? `${m.valueDeg.toFixed(1)}°` : 'uncalibrated'}
+          </text>
+        </g>
+      );
+    }
+    if (isRoiMeasurement(m)) {
+      const a = toCanvas({ row: m.center.row - m.ry, col: m.center.col - m.rx });
+      const b = toCanvas({ row: m.center.row + m.ry, col: m.center.col + m.rx });
+      if (!a || !b) return null;
+      const x = Math.min(a.x, b.x);
+      const y = Math.min(a.y, b.y);
+      const w = Math.abs(b.x - a.x);
+      const h = Math.abs(b.y - a.y);
+      const label = `mean ${m.mean.toFixed(0)} · SD ${m.stddev.toFixed(0)}`;
+      return (
+        <g key={m.id}>
+          {m.kind === 'ellipse-roi' ? (
+            <ellipse cx={x + w / 2} cy={y + h / 2} rx={w / 2} ry={h / 2} fill="none" stroke={ANNOTATION_COLORS.roi} strokeWidth={1.5} strokeDasharray={ANNOTATION_DASH.roi} />
+          ) : (
+            <rect x={x} y={y} width={w} height={h} fill="none" stroke={ANNOTATION_COLORS.roi} strokeWidth={1.5} strokeDasharray={ANNOTATION_DASH.roi} />
+          )}
+          <text x={x + 4} y={y - 6} fill={ANNOTATION_COLORS.roi} fontSize={13} fontWeight={700}>
+            {ANNOTATION_KIND_TAG.roi} {label}
+          </text>
+        </g>
+      );
+    }
+    if (m.kind === 'point') {
+      const p = toCanvas(m.point);
+      if (!p) return null;
+      return (
+        <g key={m.id}>
+          <line x1={p.x - 7} y1={p.y} x2={p.x + 7} y2={p.y} stroke={ANNOTATION_COLORS.point} strokeWidth={1.5} />
+          <line x1={p.x} y1={p.y - 7} x2={p.x} y2={p.y + 7} stroke={ANNOTATION_COLORS.point} strokeWidth={1.5} />
+          <text x={p.x + 9} y={p.y - 6} fill={ANNOTATION_COLORS.point} fontSize={13} fontWeight={700}>
+            {ANNOTATION_KIND_TAG.point}: {m.label}
+          </text>
+        </g>
+      );
+    }
+    // text (the only remaining member after the guards above)
+    if (m.kind === 'text') {
+      const p = toCanvas(m.point);
+      if (!p) return null;
+      return (
+        <g key={m.id}>
+          <circle cx={p.x} cy={p.y} r={3} fill={ANNOTATION_COLORS.text} />
+          <text x={p.x + 8} y={p.y - 6} fill={ANNOTATION_COLORS.text} fontSize={13} fontWeight={700}>
+            {m.text}
+          </text>
+        </g>
+      );
+    }
+    return null;
+  };
+
+  const pendingRectOverlay = () => {
+    if (!pendingRect) return null;
+    const a = toCanvas({ row: pendingRect.row0, col: pendingRect.col0 });
+    const b = toCanvas({ row: pendingRect.row1, col: pendingRect.col1 });
+    if (!a || !b) return null;
+    const x = Math.min(a.x, b.x);
+    const y = Math.min(a.y, b.y);
+    const w = Math.abs(b.x - a.x);
+    const h = Math.abs(b.y - a.y);
+    return activeTool === 'roiEllipse' ? (
+      <ellipse cx={x + w / 2} cy={y + h / 2} rx={w / 2} ry={h / 2} fill="none" stroke={ANNOTATION_COLORS.roi} strokeWidth={1.5} strokeDasharray="5 3" />
+    ) : (
+      <rect x={x} y={y} width={w} height={h} fill="none" stroke={ANNOTATION_COLORS.roi} strokeWidth={1.5} strokeDasharray="5 3" />
+    );
+  };
+
+  /**
+   * Milestone E — segment overlay: one SVG rect per run of mask
+   * pixels in a row, positioned through toCanvas (pixel -> canvas),
+   * so the overlay follows zoom / pan / rotate / flip exactly like
+   * the measurement overlay. Runs (not one rect per pixel) keep the
+   * node count low. A segment whose mask does not match the current
+   * image size is skipped, never drawn misaligned.
+   */
+  const renderSegmentOverlay = (overlay: SegmentOverlaySlice) => {
+    if (overlay.mask.length !== overlay.rows * overlay.cols) return null;
+    const rects: React.ReactNode[] = [];
+    for (let r = 0; r < overlay.rows; r++) {
+      let c = 0;
+      while (c < overlay.cols) {
+        if (overlay.mask[r * overlay.cols + c] !== 1) {
+          c += 1;
+          continue;
+        }
+        const c0 = c;
+        while (c < overlay.cols && overlay.mask[r * overlay.cols + c] === 1) c += 1;
+        const c1 = c - 1;
+        const a = toCanvas({ row: r - 0.5, col: c0 - 0.5 });
+        const b = toCanvas({ row: r + 0.5, col: c1 + 0.5 });
+        if (!a || !b) continue;
+        rects.push(
+          <rect
+            key={`${overlay.id}-${r}-${c0}`}
+            x={Math.min(a.x, b.x)}
+            y={Math.min(a.y, b.y)}
+            width={Math.abs(b.x - a.x)}
+            height={Math.abs(b.y - a.y)}
+            fill={overlay.color}
+            fillOpacity={overlay.opacity}
+            stroke="none"
+          />,
+        );
+      }
+    }
+    return <g key={overlay.id}>{rects}</g>;
+  };
+
+  const onDrop = (e: React.DragEvent) => {
+    e.preventDefault();
+    setDropHighlight(false);
+    const raw = e.dataTransfer.getData('application/x-viara-series');
+    if (!raw) return;
+    try {
+      const { studyUID, seriesUID } = JSON.parse(raw) as {
+        studyUID: string;
+        seriesUID: string;
+      };
+      if (studyUID && seriesUID) onDropSeries(studyUID, seriesUID);
+    } catch {
+      /* not a series drag — ignore */
+    }
+  };
+
+  return (
+    <div
+      className={`viewport-column${active ? ' viewport-active' : ''}`}
+      onClick={onActivate}
+      onDragOver={(e) => {
+        e.preventDefault();
+        setDropHighlight(true);
+      }}
+      onDragLeave={() => setDropHighlight(false)}
+      onDrop={onDrop}
+      data-drop-highlight={dropHighlight ? 'true' : undefined}
+      role="button"
+      tabIndex={0}
+      aria-label={`Viewport ${slotLabel}${active ? ' (active)' : ''}`}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') onActivate();
+      }}
+    >
+      <div className="viewport-slot-label">
+        <span>{slotLabel}</span>
+        {active && <span className="active-tag">active</span>}
+        {currentImage && (
+          <span className="slot-series ltr">
+            {currentImage.seriesDescription ?? currentImage.modality ?? 'Series'}
+          </span>
+        )}
+      </div>
+      <div className="viewport-wrap">
+        <div
+          ref={elementRef}
+          className="viewport-element"
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerUp}
+        />
+        <svg
+          key={renderTick}
+          className="measure-overlay"
+          width="100%"
+          height="100%"
+          aria-hidden="true"
+        >
+          {visibleMeasurements.map(renderMeasurement)}
+          {(segmentOverlays ?? []).map(renderSegmentOverlay)}
+          {pendingRectOverlay()}
+          {pendingPoints.map((p, i) => {
+            const c = toCanvas(p);
+            if (!c) return null;
+            return (
+              <circle
+                key={`pending-${i}`}
+                cx={c.x}
+                cy={c.y}
+                r={4}
+                fill="none"
+                stroke={ANNOTATION_COLORS.distance}
+                strokeWidth={1.5}
+              />
+            );
+          })}
+        </svg>
+        {markers ? (
+          <>
+            <span className="orientation-marker om-top">{markers.top}</span>
+            <span className="orientation-marker om-bottom">{markers.bottom}</span>
+            <span className="orientation-marker om-left">{markers.left}</span>
+            <span className="orientation-marker om-right">{markers.right}</span>
+          </>
+        ) : (
+          currentImage && (
+            <span className="orientation-marker om-top">orientation unknown</span>
+          )
+        )}
+        {imageIds.length > 0 && !initError && (
+          <div className="viewport-status ltr">
+            Slice {clampedIndex + 1} / {imageIds.length}
+            {'  ·  '}WW {voi.windowWidth} / WL {voi.windowCenter}
+            {invert ? '  ·  inverted' : ''}
+            {cinePlaying ? `  ·  cine ${cineFps} fps` : ''}
+          </div>
+        )}
+        {imageIds.length === 0 && !initError && (
+          <div className="viewport-empty">
+            <div>
+              <strong>No series assigned</strong>
+            </div>
+            <div>
+              Click a series in the Studies panel, or drag a series onto
+              this viewport.
+            </div>
+          </div>
+        )}
+        {initError && (
+          <div className="viewport-empty">
+            <div className="viewport-error">{initError}</div>
+          </div>
+        )}
+        {/* A5-08 — WebGL context lost: explicit message + recovery
+            (re-initialise the rendering engine, or reload the
+            viewer). The banner clears only when the context really
+            is back (restore event, or a successful re-initialise). */}
+        {contextLost && (
+          <div className="viewport-empty" data-testid="context-loss-banner">
+            <div className="viewport-error" role="alert">
+              Graphics context lost — the image may be blank. The graphics
+              processor was reset or the tab lost its WebGL context.
+            </div>
+            <div>
+              <button
+                type="button"
+                onClick={() => {
+                  reinitialiseRendering();
+                }}
+              >
+                Re-initialise rendering
+              </button>{' '}
+              <button type="button" onClick={() => window.location.reload()}>
+                Reload viewer
+              </button>
+            </div>
+            <div>If the image stays blank after re-initialising, reload the viewer.</div>
+          </div>
+        )}
+      </div>
+      <div className="viewport-framebar">
+        <label>
+          Frame
+          <input
+            type="range"
+            min={0}
+            max={Math.max(0, imageIds.length - 1)}
+            value={clampedIndex}
+            disabled={imageIds.length === 0}
+            aria-label={`Frame slider, viewport ${slotLabel}`}
+            onChange={(e) => {
+              const idx = Number(e.target.value);
+              if (Number.isFinite(idx)) {
+                setFrameRangeNotice(null);
+                onFrameChange(idx, images[idx] ?? null);
+              }
+            }}
+            onClick={(e) => e.stopPropagation()}
+          />
+        </label>
+        <label>
+          <input
+            type="number"
+            min={1}
+            max={imageIds.length}
+            value={imageIds.length === 0 ? '' : clampedIndex + 1}
+            disabled={imageIds.length === 0}
+            aria-label={`Frame number, viewport ${slotLabel}`}
+            onChange={(e) => {
+              const v = Number(e.target.value);
+              if (Number.isFinite(v)) {
+                // A5-07 / PERF-009: an out-of-range frame number
+                // clamps AND says so, naming the valid range — the
+                // old code clamped silently and the user could not
+                // tell the jump was refused. The input is controlled
+                // by clampedIndex + 1, so it re-renders to the
+                // clamped value as well.
+                if (v < 1 || v > imageIds.length) {
+                  const clamped = Math.max(1, Math.min(imageIds.length, v));
+                  setFrameRangeNotice(
+                    `Frame ${v} is out of range — valid frames are 1–${imageIds.length}; showing frame ${clamped}.`,
+                  );
+                  onFrameChange(clamped - 1, images[clamped - 1] ?? null);
+                } else {
+                  setFrameRangeNotice(null);
+                  onFrameChange(v - 1, images[v - 1] ?? null);
+                }
+              }
+            }}
+            onClick={(e) => e.stopPropagation()}
+          />
+          <span className="ltr">/ {imageIds.length}</span>
+        </label>
+        <span className="frame-hint">Frame {imageIds.length === 0 ? '—' : clampedIndex + 1} / {imageIds.length}</span>
+        {frameRangeNotice && (
+          <span className="frame-range-notice" role="status">
+            {frameRangeNotice}
+          </span>
+        )}
+      </div>
+      <div className="measure-readout">
+        {roiNotice ? (
+          <span className="uncalibrated">{roiNotice}</span>
+        ) : latestSummary() ? (
+          <span>
+            <span className="value ltr">{latestSummary()}</span>
+          </span>
+        ) : (
+          <span className="hint">{toolHint()}</span>
+        )}
+        {!calib.calibrated && currentImage && (
+          <span className="uncalibrated">uncalibrated — pixels only</span>
+        )}
+        {onBookmarkKeyImage && currentImage && (
+          <button
+            className="key-image-btn"
+            onClick={(e) => {
+              e.stopPropagation();
+              onBookmarkKeyImage();
+            }}
+            disabled={isKeyImage}
+            title={
+              isKeyImage
+                ? 'This frame is already a key image'
+                : 'Bookmark this frame as a key image'
+            }
+          >
+<Icon name={isKeyImage ? 'starFilled' : 'star'} />
+            <span>Key image</span>
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}

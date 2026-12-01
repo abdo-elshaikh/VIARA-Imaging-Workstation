@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "exportedAt": "2026-12-01T07:55:36.490Z",
+  "studies": [
+    {
+      "version": 1,
+      "studyInstanceUID": "1.2.826.0.1.3680043.8.498.63670198670743084921363012413450714471",
+      "measurements": [
+        {
+          "imageId": "dicomfile:0",
+          "studyInstanceUID": "1.2.826.0.1.3680043.8.498.63670198670743084921363012413450714471",
+          "seriesInstanceUID": "1.2.826.0.1.3680043.8.498.80202363158432479144649940908594542029",
+          "sopInstanceUID": "1.2.826.0.1.3680043.8.498.32593980424931217801682645658607101158",
+          "frameNumber": 0,
+          "calibrated": true,
+          "kind": "point",
+          "point": {
+            "row": 127.5,
+            "col": 127.5
+          },
+          "label": "Point 1",
+          "id": "meas-1",
+          "unit": "mm",
+          "patientPoints": [
+            [
+              63.75,
+              63.75,
+              -1
+            ]
+          ],
+          "savedAt": "2026-12-01T07:55:36.490Z"
+        }
+      ],
+      "keyImages": [],
+      "segments": [],
+      "registrations": [],
+      "updatedAt": "2026-12-01T07:55:36.490Z"
+    },
+    {
+      "version": 1,
+      "studyInstanceUID": "1.2.826.0.1.3680043.8.498.25973082036611962513080466720512983444",
+      "measurements": [],
+      "keyImages": [],
+      "segments": [],
+      "registrations": [],
+      "updatedAt": "2026-12-01T07:55:36.490Z"
+    }
+  ]
+}

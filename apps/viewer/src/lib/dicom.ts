@@ -1,0 +1,1376 @@
+/**
+ * dicom.ts — local DICOM import, tag extraction and study/series grouping.
+ *
+ * Primary MVP path is local files. Parsing uses dicom-parser directly
+ * (real tags, never fabricated); rendering uses the Cornerstone
+ * wadouri file loader (imageId = wadouri:<file-id>).
+ *
+ * Grouping key is ALWAYS StudyInstanceUID / SeriesInstanceUID — never
+ * the filename. Files missing a StudyInstanceUID are grouped under one
+ * explicitly labelled "missing StudyInstanceUID" bucket.
+ */
+
+import * as dicomParser from 'dicom-parser';
+import { wadouri } from '@cornerstonejs/dicom-image-loader';
+import {
+  sortImagesByGeometry,
+  type ImageGeometry,
+  type Vec3,
+} from './geometry';
+
+export interface ParsedDicom {
+  file: File;
+  /** Cornerstone imageId, e.g. `wadouri:0`. */
+  imageId: string;
+  patientID?: string;
+  /** Issuer of Patient ID (0010,0021) — part of the patient identity
+   * (A2-06): the same PatientID under different issuers is a
+   * different patient and must never merge silently. */
+  issuerOfPatientID?: string;
+  patientName?: string;
+  studyInstanceUID?: string;
+  seriesInstanceUID?: string;
+  sopInstanceUID?: string;
+  /** SHA-256 (or FNV-1a fallback) content hash, computed ONLY for
+   * files without a SOP Instance UID (A2-08) — their stable dedupe
+   * identity, so a re-import is recognised as a duplicate instead of
+   * silently doubling the stack. */
+  contentHash?: string;
+  /** SOP Class UID (0008,0016), when the file carries one. */
+  sopClassUID?: string;
+  /** Transfer Syntax UID (0002,0010), when the file carries one. */
+  transferSyntaxUID?: string;
+  /** A2-04 — a Modality LUT Sequence (0028,3000) with at least one item is present. */
+  modalityLutPresent?: boolean;
+  /** A2-04 — a VOI LUT Sequence (0028,3010) with at least one item is present. */
+  voiLutPresent?: boolean;
+  /** A2-04 — a Real World Value Mapping Sequence (0040,9210) with at least one item is present. */
+  rwvmPresent?: boolean;
+  /**
+   * A2-05 — where the image geometry came from: the top-level
+   * IPP/IOP/PixelSpacing tags, or the Shared/Per-Frame Functional
+   * Groups (enhanced objects carry geometry only there).
+   */
+  geometrySource?: 'top-level' | 'functional-groups';
+  modality?: string;
+  studyDate?: string;
+  seriesDescription?: string;
+  instanceNumber?: number;
+  rows?: number;
+  columns?: number;
+  bitsStored?: number;
+  photometricInterpretation?: string;
+  pixelSpacing?: [number, number];
+  imagePositionPatient?: Vec3;
+  imageOrientationPatient?: [Vec3, Vec3];
+  rescaleSlope?: number;
+  rescaleIntercept?: number;
+  sliceThickness?: number;
+  windowCenter?: number;
+  windowWidth?: number;
+  /** Frame of Reference UID (0020,0052), when the file carries one. */
+  frameOfReferenceUID?: string;
+  /** Number of Frames (0028,0008), 1 when absent. Multiframe files are
+   * imported as a single image showing frame 1 only (AUD-09) — see the
+   * parseWarnings entry added at import when this is > 1. */
+  numberOfFrames?: number;
+  /** Null when the geometry tags needed for calibration are absent. */
+  geometry: ImageGeometry | null;
+  parseWarnings: string[];
+}
+
+export interface Series {
+  seriesInstanceUID: string;
+  modality?: string;
+  seriesDescription?: string;
+  images: ParsedDicom[];
+}
+
+export interface Study {
+  studyInstanceUID: string;
+  patientID?: string;
+  /** Issuer of Patient ID (0010,0021) — part of the study identity (A2-06). */
+  issuerOfPatientID?: string;
+  patientName?: string;
+  studyDate?: string;
+  modalities: string[];
+  series: Series[];
+}
+
+export const MISSING_STUDY_UID = '__missing-study-instance-uid__';
+export const MISSING_SERIES_UID = '__missing-series-instance-uid__';
+
+const SUPPORTED_TRANSFER_SYNTAXES = new Set([
+  '1.2.840.10008.1.2', // Implicit VR Little Endian
+  '1.2.840.10008.1.2.1', // Explicit VR Little Endian
+]);
+
+/**
+ * A5-01 — the transfer syntaxes the Cornerstone DICOM image loader
+ * can actually decode. This mirrors the switch in
+ * `@cornerstonejs/dicom-image-loader/.../imageLoader/decodeImageFrame.js`
+ * (anything else there ends in
+ * `Promise.reject(new Error('No decoder for transfer syntax ...'))`).
+ * The import gate refuses anything outside this set BEFORE the file
+ * can be listed as a normal study — the loader's rejection used to
+ * be swallowed downstream and the file presented as a silent black
+ * viewport. Keep this list in sync with the loader version in
+ * package.json (currently @cornerstonejs/dicom-image-loader 4.x).
+ * Note the `3.2.840...` entry: the loader really does list the
+ * 3.2-prefixed JPEG 2000 Part 2 UID (a typo in the loader itself) —
+ * it is mirrored here deliberately, not fixed.
+ */
+export const LOADER_SUPPORTED_TRANSFER_SYNTAXES: ReadonlySet<string> = new Set([
+  '1.2.840.10008.1.2', // Implicit VR Little Endian
+  '1.2.840.10008.1.2.1', // Explicit VR Little Endian
+  '1.2.840.10008.1.2.2', // Explicit VR Big Endian
+  '1.2.840.10008.1.2.1.99', // Deflated Explicit VR Little Endian
+  '1.2.840.10008.1.2.1.98', // Fragmentable MP4
+  '1.2.840.10008.1.2.8.1', // Papyrus 3 Implicit VR Little Endian
+  '1.2.840.10008.1.2.5', // RLE Lossless
+  '1.2.840.10008.1.2.4.50', // JPEG Baseline (Process 1)
+  '1.2.840.10008.1.2.4.51', // JPEG Extended (Process 2 & 4)
+  '1.2.840.10008.1.2.4.53', // JPEG Spectral Selection, Non-Hierarchical (6-8)
+  '1.2.840.10008.1.2.4.55', // JPEG Full Progression, Non-Hierarchical (10-12)
+  '1.2.840.10008.1.2.4.57', // JPEG Lossless, Non-Hierarchical (14)
+  '1.2.840.10008.1.2.4.70', // JPEG Lossless, Non-Hierarchical, First-Order Prediction (14)
+  '1.2.840.10008.1.2.4.80', // JPEG-LS Lossless
+  '1.2.840.10008.1.2.4.81', // JPEG-LS Near-Lossless
+  '1.2.840.10008.1.2.4.90', // JPEG 2000 Lossless
+  '1.2.840.10008.1.2.4.91', // JPEG 2000
+  '3.2.840.10008.1.2.4.96', // JPEG 2000 Part 2 (loader's own 3.2-prefixed UID)
+  '1.2.840.10008.1.2.4.201', // High-Throughput JPEG 2000 Lossless
+  '1.2.840.10008.1.2.4.202', // High-Throughput JPEG 2000 Lossy
+  '1.2.840.10008.1.2.4.203', // High-Throughput JPEG 2000 with RPCL
+  '1.2.840.10008.1.2.4.110', // JPEG XL Lossless
+  '1.2.840.10008.1.2.4.111', // JPEG XL JPEG Recompression
+  '1.2.840.10008.1.2.4.112', // JPEG XL
+]);
+
+/**
+ * A6-02 — declared import size caps for local (web) imports.
+ * A file over the per-file cap is refused BEFORE its bytes are read
+ * (parseDicomFile checks `file.size` first); a batch over the batch
+ * cap is refused by the caller before any file in it is parsed.
+ * The limits are deliberately the same as the desktop IPC path's
+ * 1 GiB per-file cap, so one number is quoted everywhere.
+ */
+export const MAX_IMPORT_FILE_BYTES = 1024 * 1024 * 1024; // 1 GiB per file
+export const MAX_IMPORT_BATCH_BYTES = 4 * 1024 * 1024 * 1024; // 4 GiB per batch
+/** A6-02 — decoded-pixel caps for encapsulated (compressed) frames:
+ * a single declared frame over 64M pixels (8192x8192), or a file
+ * whose declared frames total over 256M pixels, is refused
+ * pre-decode. The caps use the DECLARED geometry, so they bite
+ * before any decoder allocates. */
+export const MAX_DECODED_PIXELS_PER_FRAME = 64 * 1024 * 1024;
+export const MAX_DECODED_PIXELS_PER_FILE = 256 * 1024 * 1024;
+
+/** Human-readable GiB value, e.g. `1 GiB` / `4 GiB` (used in refusal messages). */
+export function formatGiB(bytes: number): string {
+  return `${bytes / (1024 * 1024 * 1024)} GiB`;
+}
+
+/**
+ * A2-01 — validate a decoded frame's pixel count against what the
+ * image header promises. The loader's own length check is
+ * tautological (decodeImageFrameWorker sets `pixelDataLength` FROM
+ * the decoded array, so a decoder that returns a wrong-length array
+ * passes it) — a JPEG Lossless 4.57 decode returned 3x the pixels
+ * and rendered as a silent black viewport. Returns an explicit error
+ * message, or null when the frame is exactly as promised.
+ * `numberOfComponents` is the image's own component count (1 for
+ * monochrome, 3 for RGB after the loader's RGBA strip, 4 for RGBA).
+ */
+export function decodedPixelCountError(
+  rows: number | undefined,
+  columns: number | undefined,
+  numberOfComponents: number | undefined,
+  actualLength: number | undefined,
+): string | null {
+  if (
+    !rows || !columns || !numberOfComponents ||
+    rows <= 0 || columns <= 0 || numberOfComponents <= 0
+  ) {
+    return 'Decoded image has no usable dimensions (rows, columns or components missing) — the decoder returned an invalid frame and the image is not displayed.';
+  }
+  if (actualLength === undefined || actualLength === null) {
+    return 'Decoded image has no pixel data — the decoder returned an empty frame and the image is not displayed.';
+  }
+  const expected = rows * columns * numberOfComponents;
+  if (actualLength !== expected) {
+    return (
+      `Decoded pixel data has ${actualLength} values but ${rows}x${columns} ` +
+      `with ${numberOfComponents} component(s) needs ${expected} — the decoder ` +
+      `returned a corrupt frame and the image is not displayed.`
+    );
+  }
+  return null;
+}
+
+/**
+ * A2-02 — the display polarity a photometric interpretation implies.
+ * MONOCHROME1 means stored-minimum is brightest (the loader sets
+ * `image.invert = true` for it); MONOCHROME2 and everything else
+ * display stored-minimum as darkest. Slot `invert` state must be
+ * seeded from this when a series is assigned, never left at a
+ * hard-coded `false` that overrides the loader's inversion.
+ */
+export function photometricInvertDefault(
+  photometricInterpretation?: string,
+): boolean {
+  return photometricInterpretation === 'MONOCHROME1';
+}
+
+/**
+ * B-06/B-07 (remediation 2026-12-01): validate DICOM integrity at
+ * import, before the file can be listed as a normal study.
+ * - No PixelData element (7FE0,0010) → refused (black-viewport study).
+ * - PixelData whose declared range runs past the end of the file, or
+ *   whose length is shorter than the uncompressed pixel payload the
+ *   header promises (rows × columns × frames × samples × bytes), →
+ *   refused as truncated/corrupt.
+ * - A zero-length PixelData element → refused.
+ * Encapsulated (compressed) transfer syntaxes carry an undefined
+ * length (0xffffffff) and are NOT length-checked here — only the
+ * offset bound is checked — so this never refuses a compressed file
+ * for a length it cannot know. Throws with an explicit message; the
+ * caller reports the filename and the error, and the file never
+ * enters App state.
+ */
+export function validateDicomIntegrity(
+  byteArray: Uint8Array,
+  dataSet: dicomParser.DataSet,
+  fileName: string,
+): void {
+  const pixelDataElement = dataSet.elements['x7fe00010'];
+  if (!pixelDataElement) {
+    throw new Error(
+      `No PixelData (7FE0,0010) in file ${fileName} — the file has no image data and cannot be displayed.`,
+    );
+  }
+  const offset = pixelDataElement.dataOffset;
+  const length = pixelDataElement.length;
+  if (length === 0) {
+    throw new Error(
+      `PixelData (7FE0,0010) is empty in file ${fileName} — the file has no image data and cannot be displayed.`,
+    );
+  }
+  if (offset < 0 || offset > byteArray.length) {
+    throw new Error(
+      `PixelData offset ${offset} is outside file ${fileName} (${byteArray.length} bytes) — the file is truncated or corrupt.`,
+    );
+  }
+  // Undefined length (encapsulated/compressed): only the offset bound
+  // above applies; the payload length is not knowable from the header.
+  if (length !== 0xffffffff && offset + length > byteArray.length) {
+    throw new Error(
+      `PixelData in file ${fileName} is truncated: declared ${length} bytes at offset ${offset} but the file is only ${byteArray.length} bytes.`,
+    );
+  }
+  const ts = dataSet.string('x00020010');
+  // A5-01: refuse an unsupported transfer syntax AT IMPORT, naming
+  // the syntax. The loader rejects these at decode time, but that
+  // rejection used to be swallowed downstream and the file listed as
+  // a normal study with a silent black viewport.
+  if (!ts) {
+    throw new Error(
+      `No Transfer Syntax UID (0002,0010) in file ${fileName} — the file declares no transfer syntax and cannot be decoded.`,
+    );
+  }
+  if (!LOADER_SUPPORTED_TRANSFER_SYNTAXES.has(ts)) {
+    throw new Error(
+      `Unsupported transfer syntax ${ts} in file ${fileName} — this viewer cannot decode it (no decoder for this transfer syntax). The file was refused at import.`,
+    );
+  }
+  // A6-02: pixel-count caps on the DECLARED geometry, for every
+  // transfer syntax. An encapsulated file with absurd declared
+  // dimensions (e.g. 65535x65535 = 4.29 Gpx) is refused pre-decode,
+  // before any decoder allocates. Products use plain numbers: the
+  // tags are uint16, so rows*columns*frames fits exactly in a
+  // double (max ~2.8e14 < 2^53).
+  const capRows = dataSet.uint16('x00280010');
+  const capColumns = dataSet.uint16('x00280011');
+  const capFrames = dataSet.intString('x00280008') ?? 1;
+  if (capRows && capColumns) {
+    const perFrame = capRows * capColumns;
+    if (perFrame > MAX_DECODED_PIXELS_PER_FRAME) {
+      throw new Error(
+        `Declared frame size ${capRows}x${capColumns} (${perFrame.toLocaleString('en-US')} pixels) in file ${fileName} exceeds the ${MAX_DECODED_PIXELS_PER_FRAME.toLocaleString('en-US')}-pixel per-frame decode limit. The file was refused at import.`,
+      );
+    }
+    const total = perFrame * Math.max(1, capFrames);
+    if (total > MAX_DECODED_PIXELS_PER_FILE) {
+      throw new Error(
+        `Declared pixel total ${total.toLocaleString('en-US')} pixels (${capFrames} frame(s) of ${capRows}x${capColumns}) in file ${fileName} exceeds the ${MAX_DECODED_PIXELS_PER_FILE.toLocaleString('en-US')}-pixel per-file decode limit. The file was refused at import.`,
+      );
+    }
+  }
+  if (SUPPORTED_TRANSFER_SYNTAXES.has(ts) && length !== 0xffffffff) {
+    const rows = dataSet.uint16('x00280010');
+    const columns = dataSet.uint16('x00280011');
+    const bitsAllocated = dataSet.uint16('x00280100');
+    const samplesPerPixel = dataSet.uint16('x00280002') ?? 1;
+    const frames = dataSet.intString('x00280008') ?? 1;
+    if (rows && columns && bitsAllocated && samplesPerPixel && frames) {
+      const bytesPerSample = Math.ceil(bitsAllocated / 8);
+      const expected = rows * columns * frames * samplesPerPixel * bytesPerSample;
+      if (length < expected) {
+        throw new Error(
+          `PixelData in file ${fileName} is truncated: ${length} bytes present but ${rows}x${columns}x${frames} at ${bitsAllocated} bits needs ${expected} bytes.`,
+        );
+      }
+    }
+  }
+}
+
+function toVec3(get: (index: number) => number | undefined): Vec3 | undefined {
+  const v0 = get(0);
+  const v1 = get(1);
+  const v2 = get(2);
+  if (v0 === undefined || v1 === undefined || v2 === undefined) return undefined;
+  return [v0, v1, v2];
+}
+
+function toVec3Pair(get: (index: number) => number | undefined): [Vec3, Vec3] | undefined {
+  const v0 = get(0);
+  const v1 = get(1);
+  const v2 = get(2);
+  const v3 = get(3);
+  const v4 = get(4);
+  const v5 = get(5);
+  if (
+    v0 === undefined || v1 === undefined || v2 === undefined ||
+    v3 === undefined || v4 === undefined || v5 === undefined
+  ) {
+    return undefined;
+  }
+  return [
+    [v0, v1, v2],
+    [v3, v4, v5],
+  ];
+}
+
+/**
+ * Parse one local DICOM file: extract real tags with dicom-parser and
+ * register the file with the Cornerstone wadouri file loader.
+ * Throws on non-DICOM / unreadable files; the caller reports the
+ * filename and the error.
+ */
+/**
+ * A2-08 — stable content identity for files without a SOP Instance
+ * UID. SHA-256 via the WebCrypto API when available (fast, native);
+ * FNV-1a 64-bit over the bytes when it is not (non-secure contexts).
+ * The hash covers the whole file, so two different SOP-less files
+ * never share an identity and a re-import of the same file hashes
+ * identically. The `sha256:` / `fnv1a64:` prefix records which
+ * algorithm produced the value.
+ */
+export async function computeContentHash(byteArray: Uint8Array): Promise<string> {
+  try {
+    const subtle = globalThis.crypto?.subtle;
+    if (subtle) {
+      const digest = await subtle.digest('SHA-256', byteArray as BufferSource);
+      return `sha256:${[...new Uint8Array(digest)]
+        .map((b) => b.toString(16).padStart(2, '0'))
+        .join('')}`;
+    }
+  } catch {
+    /* fall through to the FNV-1a fallback below */
+  }
+  let h = 0xcbf29ce484222325n;
+  for (const b of byteArray) {
+    h ^= BigInt(b);
+    h = (h * 0x100000001b3n) & 0xffffffffffffffffn;
+  }
+  return `fnv1a64:${h.toString(16).padStart(16, '0')}`;
+}
+
+/**
+ * A2-08 — the stable dedupe identity of a parsed file: the SOP
+ * Instance UID when present, otherwise the content hash. Returns
+ * null only when the file has neither (cannot happen after
+ * parseDicomFile, which always hashes SOP-less files).
+ */
+export function dedupeKey(img: ParsedDicom): string | null {
+  if (img.sopInstanceUID) return `sop:${img.sopInstanceUID}`;
+  if (img.contentHash) return `content:${img.contentHash}`;
+  return null;
+}
+
+/**
+ * A2-04 / A2-05 — the item DataSets of a sequence (SQ) element.
+ * dicom-parser represents a sequence as an element whose `items`
+ * are Elements, each carrying its own `dataSet`. Returns [] when
+ * the sequence is absent or has no parsed items.
+ */
+export function sequenceDataSets(
+  dataSet: dicomParser.DataSet,
+  tag: string,
+): dicomParser.DataSet[] {
+  const el = dataSet.elements[tag];
+  if (!el || !Array.isArray(el.items)) return [];
+  const out: dicomParser.DataSet[] = [];
+  for (const item of el.items) {
+    if (item.dataSet) out.push(item.dataSet);
+  }
+  return out;
+}
+
+// ---- A2-04 — Modality LUT / VOI LUT / Real World Value Mapping ---------
+// The viewer applies the stored rescale (slope/intercept) only; it
+// does NOT apply LUT sequences. A non-identity LUT silently ignored
+// would show and measure wrong values, so every present sequence is
+// read here and either proven identity (no warning — it changes
+// nothing) or warned about explicitly, naming the sequence.
+
+/** One LUT sequence as read from the file (Modality or VOI LUT). */
+export interface LutSequenceRead {
+  /** At least one sequence item exists. */
+  present: boolean;
+  /**
+   * The mapping could be read AND is the identity mapping
+   * (LUTData[i] === firstMappedValue + i for every entry): the LUT
+   * changes no value, so ignoring it is safe and unwarned. Null
+   * when the mapping could not be verified (missing descriptor /
+   * data, unreadable values) — warned as unverifiable, never
+   * assumed identity.
+   */
+  identity: boolean | null;
+}
+
+/**
+ * Read one LUT sequence (Modality LUT 0028,3000 or VOI LUT
+ * 0028,3010) and decide whether its mapping is the identity. Only
+ * the FIRST item is examined: a multi-item LUT (e.g. per-frame) is
+ * not applied either, so a first item that is identity does not
+ * prove the rest — but DICOM LUT sequences on single-frame images
+ * carry one item, and a non-identity first item is enough to warn.
+ * When the first item IS identity but further items exist, the
+ * sequence is reported unverifiable (identity=null) so the extra
+ * items are never silently assumed.
+ */
+export function readLutSequence(
+  dataSet: dicomParser.DataSet,
+  tag: string,
+): LutSequenceRead {
+  const items = sequenceDataSets(dataSet, tag);
+  if (items.length === 0) return { present: false, identity: null };
+  const first = items[0]!;
+  const descriptorCount = first.uint16('x00283002', 0);
+  const firstMapped = first.uint16('x00283002', 1);
+  const dataElement = first.elements['x00283006'];
+  if (
+    descriptorCount === undefined ||
+    firstMapped === undefined ||
+    !dataElement ||
+    dataElement.length === 0 ||
+    dataElement.length % 2 !== 0
+  ) {
+    return { present: true, identity: null };
+  }
+  // Descriptor count 0 means 65536 entries (DICOM PS3.3 C.11.1).
+  const entries = descriptorCount === 0 ? 65536 : descriptorCount;
+  const available = Math.floor(dataElement.length / 2);
+  const checkCount = Math.min(entries, available);
+  if (checkCount === 0) return { present: true, identity: null };
+  for (let i = 0; i < checkCount; i++) {
+    // LUTData is US/SS/OW 16-bit: read the raw 16-bit value at i.
+    // uint16() reads the element bytes regardless of VR, so OW
+    // data is read correctly too.
+    const v = first.uint16('x00283006', i);
+    if (v === undefined || v !== firstMapped + i) {
+      return { present: true, identity: false };
+    }
+  }
+  // A non-identity value beyond the readable prefix, or further
+  // items, cannot be excluded — only a fully-read single-item LUT
+  // is proven identity.
+  if (available < entries || items.length > 1) {
+    return { present: true, identity: null };
+  }
+  return { present: true, identity: true };
+}
+
+/** What parseDicomFile found for the three LUT-related sequences. */
+export interface LutInspection {
+  modalityLut: LutSequenceRead;
+  voiLut: LutSequenceRead;
+  /** Real World Value Mapping Sequence (0040,9210) present (any item). */
+  realWorldValueMappingPresent: boolean;
+}
+
+/** A2-04 — read the Modality LUT, VOI LUT and RWVM sequences. */
+export function inspectLutSequences(
+  dataSet: dicomParser.DataSet,
+): LutInspection {
+  return {
+    modalityLut: readLutSequence(dataSet, 'x00283000'),
+    voiLut: readLutSequence(dataSet, 'x00283010'),
+    realWorldValueMappingPresent:
+      sequenceDataSets(dataSet, 'x00409210').length > 0,
+  };
+}
+
+/**
+ * A2-04 — the explicit warnings for LUT sequences that are present
+ * and NOT proven identity. An identity LUT changes no value and
+ * earns no warning; anything else names the sequence and states
+ * what the viewer does instead (stored rescale / WW-WL), so a
+ * non-identity LUT is never silently ignored.
+ */
+export function lutSequenceWarnings(inspection: LutInspection): string[] {
+  const warnings: string[] = [];
+  const { modalityLut, voiLut, realWorldValueMappingPresent } = inspection;
+  if (modalityLut.present && modalityLut.identity !== true) {
+    warnings.push(
+      modalityLut.identity === false
+        ? 'Modality LUT Sequence (0028,3000) present and is not the identity mapping — the LUT is not applied; displayed and measured values use the stored rescale (slope/intercept) only'
+        : 'Modality LUT Sequence (0028,3000) present but its mapping could not be verified as identity — the LUT is not applied; displayed and measured values use the stored rescale (slope/intercept) only',
+    );
+  }
+  if (voiLut.present && voiLut.identity !== true) {
+    warnings.push(
+      voiLut.identity === false
+        ? 'VOI LUT Sequence (0028,3010) present and is not the identity mapping — the LUT is not applied; the viewer window width/level is used instead'
+        : 'VOI LUT Sequence (0028,3010) present but its mapping could not be verified as identity — the LUT is not applied; the viewer window width/level is used instead',
+    );
+  }
+  if (realWorldValueMappingPresent) {
+    warnings.push(
+      'Real World Value Mapping Sequence (0040,9210) present — real-world values are not applied; displayed and measured values use the stored rescale only',
+    );
+  }
+  return warnings;
+}
+
+// ---- A2-05 — functional groups / enhanced objects ------------------------
+// Enhanced CT/MR objects carry geometry ONLY in the Shared and
+// Per-Frame Functional Groups Sequences — the top-level IPP/IOP/
+// PixelSpacing tags are legitimately absent. Geometry is read from
+// there (shared first, then the first per-frame item) so such
+// objects import calibrated; when no usable geometry can be read,
+// the warning names the functional groups explicitly instead of
+// silently treating the object as uncalibrated.
+
+/** SOP Class UIDs whose geometry lives in functional groups. */
+export const ENHANCED_SOP_CLASS_UIDS: ReadonlySet<string> = new Set([
+  '1.2.840.10008.5.1.4.1.1.2.1', // Enhanced CT Image Storage
+  '1.2.840.10008.5.1.4.1.1.4.1', // Enhanced MR Image Storage
+  '1.2.840.10008.5.1.4.1.1.4.3', // Enhanced MR Color Image Storage
+  '1.2.840.10008.5.1.4.1.1.12.1', // X-Ray Angiographic Image Storage
+  '1.2.840.10008.5.1.4.1.1.12.2', // X-Ray Radiofluoroscopic Image Storage
+  '1.2.840.10008.5.1.4.1.1.2.2', // Legacy Converted Enhanced CT Image Storage
+  '1.2.840.10008.5.1.4.1.1.4.4', // Legacy Converted Enhanced MR Image Storage
+]);
+
+/** Geometry read from functional groups (partial — any field may be absent). */
+export interface FunctionalGroupGeometry {
+  imagePositionPatient?: Vec3;
+  imageOrientationPatient?: [Vec3, Vec3];
+  pixelSpacing?: [number, number];
+  sliceThickness?: number;
+  /** Which sequence supplied at least one value. */
+  source: 'shared' | 'per-frame' | null;
+}
+
+/**
+ * A2-05 — read geometry from the Shared Functional Groups Sequence
+ * (5200,9229) and, for anything it lacks, the first Per-Frame
+ * Functional Groups Sequence item (5200,9230, frame 1). Within each
+ * group: Plane Position Sequence (0020,9113) → ImagePositionPatient
+ * (0020,0032), Plane Orientation Sequence (0020,9116) →
+ * ImageOrientationPatient (0020,0037), Pixel Measures Sequence
+ * (0028,9110) → PixelSpacing (0028,0030) and SliceThickness
+ * (0018,0050).
+ */
+export function readFunctionalGroupGeometry(
+  dataSet: dicomParser.DataSet,
+): FunctionalGroupGeometry {
+  const result: FunctionalGroupGeometry = { source: null };
+  const groups: { source: 'shared' | 'per-frame'; dataSet: dicomParser.DataSet }[] = [
+    ...sequenceDataSets(dataSet, 'x52009229').map((d) => ({
+      source: 'shared' as const,
+      dataSet: d,
+    })),
+    ...sequenceDataSets(dataSet, 'x52009230')
+      .slice(0, 1)
+      .map((d) => ({ source: 'per-frame' as const, dataSet: d })),
+  ];
+  for (const { source: groupSource, dataSet: group } of groups) {
+    const positionItems = sequenceDataSets(group, 'x00209113');
+    const orientationItems = sequenceDataSets(group, 'x00209116');
+    const measuresItems = sequenceDataSets(group, 'x00289110');
+    if (result.imagePositionPatient === undefined && positionItems.length > 0) {
+      const v = toVec3((i) => positionItems[0]!.floatString('x00200032', i));
+      if (v) {
+        result.imagePositionPatient = v;
+        result.source = groupSource;
+      }
+    }
+    if (result.imageOrientationPatient === undefined && orientationItems.length > 0) {
+      const v = toVec3Pair((i) => orientationItems[0]!.floatString('x00200037', i));
+      if (v) {
+        result.imageOrientationPatient = v;
+        result.source = groupSource;
+      }
+    }
+    if (measuresItems.length > 0) {
+      const measures = measuresItems[0]!;
+      if (result.pixelSpacing === undefined) {
+        const s0 = measures.floatString('x00280030', 0);
+        const s1 = measures.floatString('x00280030', 1);
+        if (s0 !== undefined && s1 !== undefined) {
+          result.pixelSpacing = [s0, s1];
+          result.source = groupSource;
+        }
+      }
+      if (result.sliceThickness === undefined) {
+        const t = measures.floatString('x00180050');
+        if (t !== undefined) {
+          result.sliceThickness = t;
+          result.source = groupSource;
+        }
+      }
+    }
+  }
+  return result;
+}
+
+/** Deflated Explicit VR Little Endian — valid DICOM, but this viewer
+ * has no inflater for it (A2-03): such files are refused at import
+ * with the transfer syntax named, never "not a readable DICOM file". */
+export const DEFLATED_TRANSFER_SYNTAX_UID = '1.2.840.10008.1.2.1.99';
+
+/**
+ * A2-03 — read the Transfer Syntax UID (0002,0010) from the File
+ * Meta Information without a full parse. The meta header is always
+ * Explicit VR Little Endian: a 128-byte preamble + "DICM", then
+ * group-0002 elements as tag (4 bytes) + VR (2) + length (2 bytes,
+ * or 4 bytes after 2 reserved bytes for OB/OW/OF/SQ/UC/UR/UT/UN) +
+ * value. Returns null when the file has no readable meta header —
+ * the normal parse then reports the real problem. Returns the raw
+ * UID string (trailing NULs and padding stripped) otherwise.
+ */
+export function readTransferSyntaxUID(byteArray: Uint8Array): string | null {
+  if (byteArray.length < 132) return null;
+  // "DICM" at offset 128.
+  if (
+    byteArray[128] !== 0x44 ||
+    byteArray[129] !== 0x49 ||
+    byteArray[130] !== 0x43 ||
+    byteArray[131] !== 0x4d
+  ) {
+    return null;
+  }
+  const view = new DataView(
+    byteArray.buffer,
+    byteArray.byteOffset,
+    byteArray.byteLength,
+  );
+  const LONG_VRS = new Set(['OB', 'OW', 'OF', 'SQ', 'UC', 'UR', 'UT', 'UN']);
+  let offset = 132;
+  while (offset + 8 <= byteArray.length) {
+    const group = view.getUint16(offset, true);
+    const element = view.getUint16(offset + 2, true);
+    if (group !== 0x0002) return null;
+    const vr = String.fromCharCode(byteArray[offset + 4]!, byteArray[offset + 5]!);
+    let length: number;
+    let header = 8;
+    if (LONG_VRS.has(vr)) {
+      if (offset + 12 > byteArray.length) return null;
+      length = view.getUint32(offset + 8, true);
+      header = 12;
+    } else {
+      length = view.getUint16(offset + 6, true);
+    }
+    if (length === 0xffffffff) return null; // undefined length — cannot scan
+    if (element === 0x0010) {
+      if (offset + header + length > byteArray.length) return null;
+      const raw = byteArray.subarray(offset + header, offset + header + length);
+      return new TextDecoder('ascii').decode(raw).replace(/\0+$/, '').trim();
+    }
+    offset += header + length;
+  }
+  return null;
+}
+
+export async function parseDicomFile(file: File): Promise<ParsedDicom> {
+  // A6-02: per-file size cap, checked on `file.size` BEFORE any byte
+  // is read — a 1 GiB+ file used to be read fully into the tab (38 s
+  // for 1.07 GiB) and then imported with no refusal at all.
+  if (file.size > MAX_IMPORT_FILE_BYTES) {
+    throw new Error(
+      `File ${file.name} is ${(file.size / (1024 * 1024 * 1024)).toFixed(2)} GiB — over the ${formatGiB(MAX_IMPORT_FILE_BYTES)} per-file import limit. The file was refused at import.`,
+    );
+  }
+  const buffer = await file.arrayBuffer();
+  const byteArray = new Uint8Array(buffer);
+  // A2-03: refuse a Deflated file up front with the real reason.
+  // dicom-parser has no inflater for the Deflated transfer syntax
+  // (1.2.840.10008.1.2.1.99) and its own failure for such a file is
+  // the opaque "i.copy is not a function" — the old wrapper then
+  // mislabelled a valid file as "Not a readable DICOM file". The
+  // meta-header scan names the transfer syntax instead.
+  if (readTransferSyntaxUID(byteArray) === DEFLATED_TRANSFER_SYNTAX_UID) {
+    throw new Error(
+      `Deflated transfer syntax (1.2.840.10008.1.2.1.99) is not supported by this viewer — ${file.name} is a valid DICOM file, but it cannot be decoded because no inflater is available for the Deflated transfer syntax. The file was refused at import (not imported as a study).`,
+    );
+  }
+  let dataSet: dicomParser.DataSet;
+  try {
+    dataSet = dicomParser.parseDicom(byteArray);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    // A2-03 (second net): if the meta header could not be scanned
+    // but the parser still names the Deflated syntax, report it.
+    if (/deflat/i.test(message)) {
+      throw new Error(
+        `Deflated transfer syntax (1.2.840.10008.1.2.1.99) is not supported by this viewer — ${file.name} is a valid DICOM file, but it cannot be decoded because no inflater is available for the Deflated transfer syntax. The file was refused at import (not imported as a study).`,
+      );
+    }
+    throw new Error(
+      `Not a readable DICOM file: ${message}`,
+    );
+  }
+
+  const warnings: string[] = [];
+  // B-06/B-07: integrity is validated BEFORE the file is registered
+  // with the Cornerstone loader or returned to the caller, so a
+  // corrupt / PixelData-less file can never be listed as a study.
+  validateDicomIntegrity(byteArray, dataSet, file.name);
+  const sopInstanceUID = dataSet.string('x00080018');
+  // A2-08: a file without a SOP Instance UID gets a stable dedupe
+  // identity from its content hash, so a re-import is recognised as
+  // a duplicate instead of silently doubling the stack.
+  const contentHash = sopInstanceUID
+    ? undefined
+    : await computeContentHash(byteArray);
+  if (!dataSet.string('x0020000d')) {
+    warnings.push('StudyInstanceUID (0020,000D) missing — grouped under "missing UID"');
+  }
+  if (!dataSet.string('x0020000e')) {
+    warnings.push('SeriesInstanceUID (0020,000E) missing — grouped under "missing UID"');
+  }
+
+  const pixelSpacing0 = dataSet.floatString('x00280030', 0);
+  const pixelSpacing1 = dataSet.floatString('x00280030', 1);
+  const topPixelSpacing =
+    pixelSpacing0 !== undefined && pixelSpacing1 !== undefined
+      ? ([pixelSpacing0, pixelSpacing1] as [number, number])
+      : undefined;
+  const topImagePositionPatient = toVec3((i) => dataSet.floatString('x00200032', i));
+  const topImageOrientationPatient = toVec3Pair((i) => dataSet.floatString('x00200037', i));
+  const rows = dataSet.uint16('x00280010');
+  const columns = dataSet.uint16('x00280011');
+
+  // A2-05 — enhanced objects carry geometry ONLY in the Shared /
+  // Per-Frame Functional Groups; the top-level tags are legitimately
+  // absent there. Read the functional groups and let them fill any
+  // top-level gap, BEFORE the missing-geometry warnings below run —
+  // otherwise an enhanced object would be warned about top-level
+  // tags it was never supposed to carry.
+  const sopClassUID = dataSet.string('x00080016');
+  const isEnhancedSopClass =
+    sopClassUID !== undefined && ENHANCED_SOP_CLASS_UIDS.has(sopClassUID);
+  const functionalGroupsPresent =
+    sequenceDataSets(dataSet, 'x52009229').length > 0 ||
+    sequenceDataSets(dataSet, 'x52009230').length > 0;
+  const fgGeometry = readFunctionalGroupGeometry(dataSet);
+  const imagePositionPatient =
+    topImagePositionPatient ?? fgGeometry.imagePositionPatient;
+  const imageOrientationPatient =
+    topImageOrientationPatient ?? fgGeometry.imageOrientationPatient;
+  const pixelSpacing = topPixelSpacing ?? fgGeometry.pixelSpacing;
+  const geometryFromFunctionalGroups =
+    (topImagePositionPatient === undefined && fgGeometry.imagePositionPatient !== undefined) ||
+    (topImageOrientationPatient === undefined && fgGeometry.imageOrientationPatient !== undefined) ||
+    (topPixelSpacing === undefined && fgGeometry.pixelSpacing !== undefined);
+
+  // A2-04 — Modality LUT / VOI LUT / Real World Value Mapping: read
+  // the sequences and warn explicitly for any non-identity mapping
+  // (they are not applied — the stored rescale / WW-WL is used).
+  // An identity LUT earns no warning: it changes no value.
+  const lutInspection = inspectLutSequences(dataSet);
+  warnings.push(...lutSequenceWarnings(lutInspection));
+
+  // DIC-03 (remediation 2026-12-01): missing / unusable geometry is
+  // an import-time WARNING, not silence. The file still imports (the
+  // pixels render and the viewport footer already shows
+  // "uncalibrated — pixels only"), but the reason is now named at
+  // import in parseWarnings, which MetadataPanel renders under the
+  // selected image — the same mechanism as the missing-UID warnings.
+  // Zero / negative / non-finite spacing is unusable exactly like a
+  // missing value: geometry.ts treats it as uncalibrated.
+  // A2-05: an enhanced object (or any file carrying functional
+  // groups) whose groups hold no usable geometry gets ONE warning
+  // naming the functional groups — not the three generic top-level
+  // warnings, which would blame tags such objects never carry.
+  const geometryUsable =
+    imagePositionPatient !== undefined &&
+    imageOrientationPatient !== undefined &&
+    pixelSpacing !== undefined &&
+    Number.isFinite(pixelSpacing[0]) &&
+    Number.isFinite(pixelSpacing[1]) &&
+    pixelSpacing[0] > 0 &&
+    pixelSpacing[1] > 0;
+  if (!geometryUsable && (functionalGroupsPresent || isEnhancedSopClass)) {
+    warnings.push(
+      `Enhanced object${sopClassUID ? ` (SOP Class ${sopClassUID})` : ''} carries geometry only in functional groups, but no usable geometry could be read from the Shared/Per-Frame Functional Groups — measurements will be pixels-only (uncalibrated)`,
+    );
+  } else {
+    if (!imagePositionPatient) {
+      warnings.push(
+        'Image Position (Patient) (0020,0032) missing — no usable geometry, measurements will be pixels-only (uncalibrated)',
+      );
+    }
+    if (!imageOrientationPatient) {
+      warnings.push(
+        'Image Orientation (Patient) (0020,0037) missing — no usable geometry, measurements will be pixels-only (uncalibrated)',
+      );
+    }
+    if (pixelSpacing === undefined) {
+      warnings.push(
+        'PixelSpacing (0028,0030) missing — no usable geometry, measurements will be pixels-only (uncalibrated)',
+      );
+    } else if (
+      !Number.isFinite(pixelSpacing[0]) ||
+      !Number.isFinite(pixelSpacing[1]) ||
+      pixelSpacing[0] <= 0 ||
+      pixelSpacing[1] <= 0
+    ) {
+      warnings.push(
+        `PixelSpacing (0028,0030) is zero or invalid (${pixelSpacing[0]}, ${pixelSpacing[1]}) — no usable geometry, measurements will be pixels-only (uncalibrated)`,
+      );
+    }
+  }
+
+  let geometry: ImageGeometry | null = null;
+  if (imagePositionPatient && imageOrientationPatient && pixelSpacing && rows && columns) {
+    geometry = {
+      imagePositionPatient,
+      imageOrientationPatient,
+      pixelSpacing,
+      rows,
+      columns,
+    };
+  }
+
+  const windowCenterRaw = dataSet.floatString('x00281050');
+  const windowWidthRaw = dataSet.floatString('x00281051');
+  // AUD-09 (remediation 2026-12-01): multiframe files are imported as a
+  // single image showing frame 1 only. State that explicitly at import
+  // (named frame count) instead of leaving frames 2..N silently
+  // unreachable. Expanding multiframe files into per-frame images is
+  // NOT done here — that is a feature, not a bug fix.
+  const numberOfFrames = dataSet.intString('x00280008') ?? 1;
+  if (numberOfFrames > 1) {
+    warnings.push(
+      `Multiframe file (${numberOfFrames} frames) — only frame 1 is displayed; frames 2–${numberOfFrames} are not reachable in this viewer`,
+    );
+  }
+  // Register with the Cornerstone wadouri file loader. This only hands
+  // the File object to the loader; decoding happens on demand.
+  const imageId = wadouri.fileManager.add(file);
+
+  return {
+    file,
+    imageId,
+    patientID: dataSet.string('x00100020'),
+    issuerOfPatientID: dataSet.string('x00100021'),
+    patientName: dataSet.string('x00100010'),
+    studyInstanceUID: dataSet.string('x0020000d'),
+    seriesInstanceUID: dataSet.string('x0020000e'),
+    sopInstanceUID,
+    contentHash,
+    transferSyntaxUID: dataSet.string('x00020010'),
+    sopClassUID,
+    modalityLutPresent: lutInspection.modalityLut.present,
+    voiLutPresent: lutInspection.voiLut.present,
+    rwvmPresent: lutInspection.realWorldValueMappingPresent,
+    geometrySource: geometry
+      ? geometryFromFunctionalGroups
+        ? 'functional-groups'
+        : 'top-level'
+      : undefined,
+    modality: dataSet.string('x00080060'),
+    studyDate: dataSet.string('x00080020'),
+    seriesDescription: dataSet.string('x0008103e'),
+    instanceNumber: dataSet.intString('x00200013'),
+    rows,
+    columns,
+    bitsStored: dataSet.uint16('x00280101'),
+    photometricInterpretation: dataSet.string('x00280004'),
+    pixelSpacing,
+    imagePositionPatient,
+    imageOrientationPatient,
+    rescaleSlope: dataSet.floatString('x00281053'),
+    rescaleIntercept: dataSet.floatString('x00281052'),
+    sliceThickness:
+      dataSet.floatString('x00180050') ?? fgGeometry.sliceThickness,
+    windowCenter: windowCenterRaw,
+    windowWidth: windowWidthRaw,
+    frameOfReferenceUID: dataSet.string('x00200052'),
+    numberOfFrames,
+    geometry,
+    parseWarnings: warnings,
+  };
+}
+
+/** Group parsed images into studies -> series. Images inside a series are sorted by geometry.
+ * B-03 backstop: a second copy of the same dedupe identity (SOP UID,
+ * or content hash for SOP-less files — A2-08) inside one series is
+ * dropped here (the import gate in checkImportBatch is what reports
+ * it visibly to the user; this keeps grouping itself from ever
+ * doubling a stack even if a caller skips the gate). */
+export function groupIntoStudies(parsed: ParsedDicom[]): Study[] {
+  const studyMap = new Map<string, Study>();
+  const seenInSeries = new Set<string>();
+  for (const img of parsed) {
+    const studyUID = img.studyInstanceUID ?? MISSING_STUDY_UID;
+    const seriesUID = img.seriesInstanceUID ?? MISSING_SERIES_UID;
+    // Backstop dedupe: same dedupe identity twice in one series = one image.
+    const key = dedupeKey(img);
+    if (key) {
+      const seriesKey = `${studyUID}|${seriesUID}|${key}`;
+      if (seenInSeries.has(seriesKey)) continue;
+      seenInSeries.add(seriesKey);
+    }
+    let study = studyMap.get(studyUID);
+    if (!study) {
+      study = {
+        studyInstanceUID: studyUID,
+        patientID: img.patientID,
+        issuerOfPatientID: img.issuerOfPatientID,
+        patientName: img.patientName,
+        studyDate: img.studyDate,
+        modalities: [],
+        series: [],
+      };
+      studyMap.set(studyUID, study);
+    }
+    if (!study.issuerOfPatientID && img.issuerOfPatientID) {
+      study.issuerOfPatientID = img.issuerOfPatientID;
+    }
+    if (img.modality && !study.modalities.includes(img.modality)) {
+      study.modalities.push(img.modality);
+    }
+    const seriesUID2 = img.seriesInstanceUID ?? MISSING_SERIES_UID;
+    let series = study.series.find((s) => s.seriesInstanceUID === seriesUID2);
+    if (!series) {
+      series = {
+        seriesInstanceUID: seriesUID2,
+        modality: img.modality,
+        seriesDescription: img.seriesDescription,
+        images: [],
+      };
+      study.series.push(series);
+    }
+    series.images.push(img);
+  }
+  for (const study of studyMap.values()) {
+    for (const series of study.series) {
+      series.images = sortImagesByGeometry(series.images);
+    }
+  }
+  return [...studyMap.values()];
+}
+
+/** One refused duplicate: the file was skipped, not imported. */
+export interface ImportDuplicate {
+  fileName: string;
+  sopInstanceUID: string;
+}
+
+/** One refused identity conflict: the file was quarantined, not merged. */
+export interface ImportConflict {
+  fileName: string;
+  /** Human-readable, listing BOTH identities (never just the first). */
+  message: string;
+}
+
+/**
+ * ADV-01 — one series-modality incoherence: the same Series UID
+ * carries more than one Modality. A DICOM series is single-modality
+ * by construction, so this is malformed input. It is a WARNING, not
+ * a refusal: the files themselves are intact and the merge is the
+ * established grouping behaviour — but the merged series is shown
+ * with no signal today, so the warning names every modality and
+ * both UIDs. (Same visible mechanism as the B-13 conflicts.)
+ */
+export interface SeriesModalityWarning {
+  studyInstanceUID: string;
+  seriesInstanceUID: string;
+  modalities: string[];
+  /** Human-readable, naming every modality. */
+  message: string;
+}
+
+/** Result of the import gate: what may load, what was skipped, what was refused. */
+export interface ImportBatchCheck {
+  accepted: ParsedDicom[];
+  duplicates: ImportDuplicate[];
+  conflicts: ImportConflict[];
+  /** ADV-01: series carrying more than one Modality (warning only). */
+  warnings: SeriesModalityWarning[];
+}
+
+/**
+ * B-03 / B-13 — import gate, run on every batch BEFORE grouping.
+ * Checks each parsed file against the files already loaded AND
+ * against the rest of the batch:
+ * - Same dedupe identity (SOP UID, or content hash for SOP-less
+ *   files — A2-08), same patient identity → DUPLICATE: skipped
+ *   (the stack must not double), reported visibly by the caller.
+ * - Same dedupe identity with a DIFFERENT PatientID, or the same
+ *   Study UID with a different PatientID (PID-03/PID-04) → CONFLICT:
+ *   refused/quarantined, never silently merged under the first
+ *   identity. The message names both PatientIDs and both UIDs.
+ * - Same SOP UID filed under a different Study UID → CONFLICT.
+ * - A2-06: the same PatientID under DIFFERENT IssuerOfPatientID
+ *   values is a different patient → CONFLICT naming BOTH issuers,
+ *   never a silent merge. (A file with a missing issuer never
+ *   conflicts on issuer: missing data is not conflicting data —
+ *   the same rule as a missing PatientID.)
+ * A file with no PatientID never conflicts with a file that has one
+ * (missing data is not conflicting data).
+ */
+export function checkImportBatch(
+  parsed: ParsedDicom[],
+  existingStudies: Study[],
+): ImportBatchCheck {
+  const accepted: ParsedDicom[] = [];
+  const duplicates: ImportDuplicate[] = [];
+  const conflicts: ImportConflict[] = [];
+
+  // ADV-01: modalities seen per series (study UID + series UID).
+  // Seeded from already-imported studies and extended by each
+  // accepted file, so a cross-import mix is caught as well as a
+  // same-batch mix. Refused/skipped files never contribute: they
+  // are not merged, so they cannot incohere the series.
+  const seriesModalities = new Map<
+    string,
+    { studyUID: string; seriesUID: string; mods: Set<string> }
+  >();
+  const noteModality = (img: ParsedDicom): void => {
+    if (!img.modality || !img.seriesInstanceUID) return;
+    const key = `${img.studyInstanceUID ?? ''}|${img.seriesInstanceUID}`;
+    let entry = seriesModalities.get(key);
+    if (!entry) {
+      entry = {
+        studyUID: img.studyInstanceUID ?? '',
+        seriesUID: img.seriesInstanceUID,
+        mods: new Set<string>(),
+      };
+      seriesModalities.set(key, entry);
+    }
+    entry.mods.add(img.modality);
+  };
+
+  // Known identities: dedupe key (SOP UID or content hash) ->
+  // { patientID, issuer, studyUID }; Study UID -> { patientID, issuer }.
+  const knownIdentity = new Map<
+    string,
+    { patientID?: string; issuerOfPatientID?: string; studyUID?: string }
+  >();
+  const studyPatient = new Map<
+    string,
+    { patientID: string; issuerOfPatientID?: string }
+  >();
+  const remember = (img: ParsedDicom): void => {
+    const key = dedupeKey(img);
+    if (key && !knownIdentity.has(key)) {
+      knownIdentity.set(key, {
+        patientID: img.patientID,
+        issuerOfPatientID: img.issuerOfPatientID,
+        studyUID: img.studyInstanceUID,
+      });
+    }
+    if (img.studyInstanceUID && img.patientID && !studyPatient.has(img.studyInstanceUID)) {
+      studyPatient.set(img.studyInstanceUID, {
+        patientID: img.patientID,
+        issuerOfPatientID: img.issuerOfPatientID,
+      });
+    }
+    noteModality(img);
+  };
+  for (const study of existingStudies) {
+    for (const series of study.series) {
+      for (const img of series.images) remember(img);
+    }
+    // A study whose patientID is known even when no image carries it.
+    if (study.studyInstanceUID && study.patientID && !studyPatient.has(study.studyInstanceUID)) {
+      studyPatient.set(study.studyInstanceUID, {
+        patientID: study.patientID,
+        issuerOfPatientID: study.issuerOfPatientID,
+      });
+    }
+  }
+
+  for (const img of parsed) {
+    const fileName = img.file.name;
+    // 1. Same dedupe identity seen before (SOP UID, or content hash
+    // for SOP-less files — A2-08)?
+    const key = dedupeKey(img);
+    if (key) {
+      const known = knownIdentity.get(key);
+      if (known) {
+        const knownPid = known.patientID;
+        const newPid = img.patientID;
+        if (knownPid && newPid && knownPid !== newPid) {
+          conflicts.push({
+            fileName,
+            message:
+              `PatientID conflict on ${img.sopInstanceUID ? `SOPInstanceUID ${img.sopInstanceUID}` : 'content hash'}: ` +
+              `already imported as PatientID ${knownPid}, this file claims PatientID ${newPid}. ` +
+              `The conflicting file was refused — it was not merged into the study.`,
+          });
+          continue;
+        }
+        // A2-06: same PatientID, different IssuerOfPatientID — a
+        // different patient. Both issuers are named; a missing
+        // issuer on either side is not conflicting data.
+        const knownIssuer = known.issuerOfPatientID;
+        const newIssuer = img.issuerOfPatientID;
+        if (
+          knownPid && newPid && knownPid === newPid &&
+          knownIssuer && newIssuer && knownIssuer !== newIssuer
+        ) {
+          conflicts.push({
+            fileName,
+            message:
+              `IssuerOfPatientID conflict for PatientID ${knownPid} ` +
+              `(${img.sopInstanceUID ? `SOPInstanceUID ${img.sopInstanceUID}` : 'content hash'}): ` +
+              `already imported with IssuerOfPatientID ${knownIssuer}, this file claims IssuerOfPatientID ${newIssuer}. ` +
+              `The same PatientID under different issuers is a different patient — ` +
+              `the conflicting file was refused and was not merged into the study.`,
+          });
+          continue;
+        }
+        if (known.studyUID && img.studyInstanceUID && known.studyUID !== img.studyInstanceUID) {
+          conflicts.push({
+            fileName,
+            message:
+              `${img.sopInstanceUID ? `SOPInstanceUID ${img.sopInstanceUID}` : 'Content hash'} belongs to two studies: ` +
+              `${known.studyUID} and ${img.studyInstanceUID}. ` +
+              `The conflicting file was refused — it was not merged into either study.`,
+          });
+          continue;
+        }
+        duplicates.push({
+          fileName,
+          sopInstanceUID:
+            img.sopInstanceUID ?? `content-hash:${img.contentHash ?? 'unknown'}`,
+        });
+        continue;
+      }
+    }
+    // 2. Same Study UID with a different PatientID (new series, PID-04)?
+    if (img.studyInstanceUID && img.patientID) {
+      const known = studyPatient.get(img.studyInstanceUID);
+      if (known && known.patientID !== img.patientID) {
+        conflicts.push({
+          fileName,
+          message:
+            `PatientID conflict on StudyInstanceUID ${img.studyInstanceUID}: ` +
+            `study already imported as PatientID ${known.patientID}, this file claims PatientID ${img.patientID}. ` +
+            `The conflicting file was refused — it was not merged into the study.`,
+        });
+        continue;
+      }
+      // A2-06: same Study UID, same PatientID, different issuer.
+      if (
+        known && known.patientID === img.patientID &&
+        known.issuerOfPatientID && img.issuerOfPatientID &&
+        known.issuerOfPatientID !== img.issuerOfPatientID
+      ) {
+        conflicts.push({
+          fileName,
+          message:
+            `IssuerOfPatientID conflict on StudyInstanceUID ${img.studyInstanceUID} for PatientID ${img.patientID}: ` +
+            `study already imported with IssuerOfPatientID ${known.issuerOfPatientID}, this file claims IssuerOfPatientID ${img.issuerOfPatientID}. ` +
+            `The same PatientID under different issuers is a different patient — ` +
+            `the conflicting file was refused and was not merged into the study.`,
+        });
+        continue;
+      }
+    }
+    accepted.push(img);
+    remember(img);
+  }
+  // ADV-01: a series carrying more than one Modality is warned
+  // about, never silently merged. Files are still accepted (the
+  // warning, not a refusal, is the remediation) and the message
+  // names every modality plus both UIDs.
+  const warnings: SeriesModalityWarning[] = [];
+  for (const entry of seriesModalities.values()) {
+    if (entry.mods.size > 1) {
+      const modalities = [...entry.mods].sort();
+      warnings.push({
+        studyInstanceUID: entry.studyUID,
+        seriesInstanceUID: entry.seriesUID,
+        modalities,
+        message:
+          `Series ${entry.seriesUID} mixes modalities ${modalities.join(' and ')} ` +
+          `(study ${entry.studyUID || 'unknown'}) — displayed as one series; ` +
+          `verify before reading.`,
+      });
+    }
+  }
+  return { accepted, duplicates, conflicts, warnings };
+}
+
+/**
+ * B-02 — merge imported studies into the existing list (scope-filtered
+ * by the caller), preserving prior studies. Studies merge by Study
+ * UID, series by Series UID; images append, with a defensive SOP-UID
+ * dedupe so a merge can never double a stack even if the import gate
+ * was bypassed. Returns a NEW array; inputs are not mutated.
+ */
+export function mergeStudies(existing: Study[], incoming: Study[]): Study[] {
+  const merged: Study[] = existing.map((s) => ({
+    ...s,
+    modalities: [...s.modalities],
+    series: s.series.map((ser) => ({ ...ser, images: [...ser.images] })),
+  }));
+  for (const inStudy of incoming) {
+    let study = merged.find((s) => s.studyInstanceUID === inStudy.studyInstanceUID);
+    if (!study) {
+      merged.push({
+        ...inStudy,
+        modalities: [...inStudy.modalities],
+        series: inStudy.series.map((ser) => ({ ...ser, images: [...ser.images] })),
+      });
+      continue;
+    }
+    if (!study.patientID && inStudy.patientID) study.patientID = inStudy.patientID;
+    if (!study.issuerOfPatientID && inStudy.issuerOfPatientID) {
+      study.issuerOfPatientID = inStudy.issuerOfPatientID;
+    }
+    if (!study.patientName && inStudy.patientName) study.patientName = inStudy.patientName;
+    if (!study.studyDate && inStudy.studyDate) study.studyDate = inStudy.studyDate;
+    for (const mod of inStudy.modalities) {
+      if (!study.modalities.includes(mod)) study.modalities.push(mod);
+    }
+    for (const inSeries of inStudy.series) {
+      let series = study.series.find(
+        (s) => s.seriesInstanceUID === inSeries.seriesInstanceUID,
+      );
+      if (!series) {
+        study.series.push({ ...inSeries, images: [...inSeries.images] });
+        continue;
+      }
+      const knownKeys = new Set(
+        series.images.map((i) => dedupeKey(i)).filter((u): u is string => !!u),
+      );
+      for (const img of inSeries.images) {
+        const key = dedupeKey(img);
+        if (key && knownKeys.has(key)) continue;
+        if (key) knownKeys.add(key);
+        series.images.push(img);
+      }
+      series.images = sortImagesByGeometry(series.images);
+    }
+  }
+  return merged;
+}
+
+export interface ThumbnailResult {
+  ok: boolean;
+  reason?: string;
+}
+
+/**
+ * Render a real grayscale thumbnail of one image into a canvas.
+ * Only uncompressed little-endian single-channel MONOCHROME1/2 is
+ * supported; anything else returns { ok: false, reason } honestly
+ * instead of a fake thumbnail.
+ */
+export async function renderThumbnail(
+  file: File,
+  canvas: HTMLCanvasElement,
+  size = 96,
+): Promise<ThumbnailResult> {
+  const byteArray = new Uint8Array(await file.arrayBuffer());
+  let dataSet: dicomParser.DataSet;
+  try {
+    dataSet = dicomParser.parseDicom(byteArray);
+  } catch {
+    return { ok: false, reason: 'unparseable DICOM' };
+  }
+  const ts = dataSet.string('x00020010');
+  if (!ts || !SUPPORTED_TRANSFER_SYNTAXES.has(ts)) {
+    return { ok: false, reason: `unsupported transfer syntax ${ts ?? '—'}` };
+  }
+  const samplesPerPixel = dataSet.uint16('x00280002') ?? 1;
+  const photometric = dataSet.string('x00280004');
+  const bitsAllocated = dataSet.uint16('x00280100') ?? 8;
+  const rows = dataSet.uint16('x00280010');
+  const columns = dataSet.uint16('x00280011');
+  const pixelDataElement = dataSet.elements['x7fe00010'];
+  if (
+    samplesPerPixel !== 1 ||
+    (photometric !== 'MONOCHROME1' && photometric !== 'MONOCHROME2') ||
+    (bitsAllocated !== 8 && bitsAllocated !== 16) ||
+    !rows ||
+    !columns ||
+    !pixelDataElement
+  ) {
+    return { ok: false, reason: 'unsupported pixel format for thumbnail' };
+  }
+  const count = rows * columns;
+  const offset = pixelDataElement.dataOffset;
+  // B-06: a truncated file's declared PixelData can run past the end
+  // of the buffer — the DataView below would throw a RangeError. Treat
+  // it as an unreadable thumbnail, never as an exception.
+  const bytesPerPixel = bitsAllocated === 16 ? 2 : 1;
+  if (
+    offset < 0 ||
+    offset + count * bytesPerPixel > byteArray.length
+  ) {
+    return { ok: false, reason: 'truncated pixel data' };
+  }
+  const values = new Float32Array(count);
+  const slope = dataSet.floatString('x00281053') ?? 1;
+  const intercept = dataSet.floatString('x00281052') ?? 0;
+  if (bitsAllocated === 16) {
+    const view = new DataView(byteArray.buffer, byteArray.byteOffset + offset, count * 2);
+    for (let i = 0; i < count; i++) {
+      values[i] = view.getUint16(i * 2, true) * slope + intercept;
+    }
+  } else {
+    for (let i = 0; i < count; i++) {
+      values[i] = byteArray[offset + i] * slope + intercept;
+    }
+  }
+  let min = Infinity;
+  let max = -Infinity;
+  for (const v of values) {
+    if (v < min) min = v;
+    if (v > max) max = v;
+  }
+  if (!Number.isFinite(min) || !Number.isFinite(max) || max <= min) {
+    return { ok: false, reason: 'empty pixel data' };
+  }
+  const invert = photometric === 'MONOCHROME1';
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return { ok: false, reason: 'no 2d canvas context' };
+  const imageData = ctx.createImageData(size, size);
+  // Nearest-neighbour downsample to the square thumbnail.
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const srcRow = Math.min(rows - 1, Math.floor((y / size) * rows));
+      const srcCol = Math.min(columns - 1, Math.floor((x / size) * columns));
+      let g = ((values[srcRow * columns + srcCol] - min) / (max - min)) * 255;
+      if (invert) g = 255 - g;
+      const o = (y * size + x) * 4;
+      imageData.data[o] = g;
+      imageData.data[o + 1] = g;
+      imageData.data[o + 2] = g;
+      imageData.data[o + 3] = 255;
+    }
+  }
+  ctx.putImageData(imageData, 0, 0);
+  return { ok: true };
+}

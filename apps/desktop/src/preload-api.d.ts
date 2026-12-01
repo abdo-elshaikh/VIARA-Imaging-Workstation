@@ -1,0 +1,68 @@
+/**
+ * Types for the `window.viaraDesktop` bridge exposed by the preload
+ * script. Shared by the preload (implementation) and — once the viewer
+ * adopts it — by the viewer (consumer). Keep this file free of
+ * Electron imports so the viewer can type-check against it without a
+ * Node/Electron dependency.
+ */
+
+export interface DesktopPreferencesShape {
+  windowBounds: { width: number; height: number; x?: number; y?: number };
+  lastDirectory: string | null;
+  recentPaths: string[];
+  dicomwebBaseUrl: string;
+}
+
+export interface AppInfo {
+  /** Desktop shell version (apps/desktop/package.json). */
+  appVersion: string;
+  /** Electron / Chrome / Node versions of this shell. */
+  electronVersion: string;
+  chromeVersion: string;
+  nodeVersion: string;
+  /** Where the viewer build was loaded from: 'dev-server' | 'viewer-dist'. */
+  viewerSource: 'dev-server' | 'viewer-dist';
+  /** Mode flag the shell forces: always 'desktop'. */
+  mode: 'desktop';
+}
+
+export interface ViaraDesktopApi {
+  /** Mode flag: the shell always forces 'desktop'. The viewer does not
+   * read this yet (viewer adoption is a later step); the flag is
+   * carried so the viewer can branch on it without a new mechanism. */
+  mode: 'desktop';
+  platform: NodeJS.Platform;
+  versions: { electron: string; chrome: string; node: string };
+
+  /** Native file dialog: pick one or more DICOM files. Returns the
+   * chosen absolute paths, or [] when the dialog is cancelled. */
+  openDicomFiles: () => Promise<string[]>;
+  /** Native folder dialog: pick one folder (recursive import is the
+   * viewer's job once it consumes the paths). Returns the chosen
+   * folder path, or null when cancelled. */
+  openDicomFolder: () => Promise<string | null>;
+  /** Read one file's bytes in the main process. Returns the raw bytes
+   * (IPC-serialised). Refused by the main process for missing files
+   * and for files over the size cap — see main.ts. */
+  readDicomFile: (filePath: string) => Promise<Uint8Array>;
+
+  getPreferences: () => Promise<DesktopPreferencesShape>;
+  setPreferences: (
+    prefs: DesktopPreferencesShape,
+  ) => Promise<DesktopPreferencesShape>;
+  getAppInfo: () => Promise<AppInfo>;
+
+  /** Menu → renderer notifications (File > Open…). Returns an
+   * unsubscribe function. */
+  onMenuOpenFiles: (cb: () => void) => () => void;
+  onMenuOpenFolder: (cb: () => void) => () => void;
+}
+
+declare global {
+  interface Window {
+    /** Present only inside the desktop shell; absent in the web viewer. */
+    viaraDesktop?: ViaraDesktopApi;
+  }
+}
+
+export {};

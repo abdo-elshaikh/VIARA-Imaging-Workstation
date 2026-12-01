@@ -1,0 +1,44 @@
+dist bundle: index-DsypEMLi.js md5=2b25a8e5181ac78b2b3aa70988f3bc05
+PASS  AUD-BASELINE dist bundle matches claimed v6 md5  :: 2b25a8e5181ac78b2b3aa70988f3bc05
+scoped mock at http://127.0.0.1:8044
+PASS  PAT-P1a patient launch loads the study (frame count)  :: الصورة 1 من 2 / Image 1 of 2
+PASS  PAT-P1b mode label is Patient Viewer  :: VIARA Patient Viewer
+PASS  PAT-P1c root data-mode=patient  :: data-mode=patient
+INFO  PAT-P1d forbidden panel/tool labels present in patient DOM  :: (none)
+PASS  PAT-P1d no forbidden panels/tools rendered (except the Measure attempt surface)  :: none
+PASS  PAT-P1e header Import files button is disabled in patient mode  :: disabled=true
+PASS  PAT-P1f header Import folder button is disabled in patient mode  :: disabled=true
+PASS  PAT-P1g no .main drop-zone div in patient mode (no drag-drop import surface)  :: count=0
+PASS  PAT-P1h no file inputs usable in patient mode (hidden inputs exist but buttons disabled)  :: header inputs are hidden; only disabled buttons reach them
+PASS  PAT-P1i measure attempt refused visibly with reason  :: غير متاح / Not available | Patient mode is read-only: measurements is not available in the Patient Viewer. | Action refused: measure. No measurement was created. | إغلاق / Dismiss
+PASS  PAT-P1j no measurement created by the refused attempt  :: الصورة 1 من 2 / Image 1 of 2
+PASS  PAT-P1k refused measure attempt is audited (error event)  :: "[{\"id\":\"872eb26f-6458-4942-8954-70fc2d7af8d8\",\"timestamp\":\"2026-12-01T07:56:22.669Z\",\"type\":\"study-opened\",\"studyInstanceUID\":\"1.2.826.0.1.3680043.8.498.63670198670743084921363012413450714471\",\"detail\":\"[mode:patient] Opened study: 2 image(s) imported.\",\"userId\":null},{\"id\":
+PASS  PAT-P1l study-opened is audited in patient mode (viewing is audited by design)  :: study-opened present
+PASS  PAT-P1m NO IndexedDB study record for the patient study  :: study-data keys: ["viara.audit.log"]
+INFO  PAT-P1n IndexedDB keys after patient session  :: {"viara-viewer":{"study-data":["viara.audit.log"]}}
+PASS  PAT-P1o NO localStorage persistence keys after patient session  :: localStorage keys: ["loglevel","cornerstone3D.renderingCapabilities.yhioym","cornerstone3D.renderingCapabilities.lastRenderer"]
+INFO  PAT-P1p sessionStorage keys after patient session  :: ["viara.launch.token","viara.dicomweb.baseUrl"]
+PASS  PAT-P1q launch token still in sessionStorage during the patient session  :: present
+PASS  PAT-P1r zero page errors in patient run  :: none
+PASS  PAT-P2a multi-study patient launch refused (nothing loads)  :: عارض المريض / Patient Viewer | Patient Viewer opens one study at a time. This launch covers 2 studies, so nothing was loaded. عارض المريض يعرض دراسة واحدة فقط — هذا الرابط يشمل 2 دراسات، لذلك لم يتم فتح أي دراسة. | Refusal code: multi-study-scope. No
+PASS  PAT-P2b multi-study refusal shows no viewport content  :: no images
+PASS  PAT-P2c patient mode with NO launch refused (no-launch)  :: عارض المريض / Patient Viewer | No study was launched for Patient Viewer. Open your images from VIARA. لم يتم فتح أي دراسة — افتح صورك من نظام VIARA. | Refusal code: no-launch. No study was loaded.
+PASS  PAT-P3a out-of-scope study fetch -> visible patient-load-error (real client 403)  :: Could not load the study / تعذّر تحميل الدراسة | DICOMweb server rejected the request (HTTP 401): the token is expired or not accepted. Return to VIARA and launch the study again.
+PASS  PAT-P3b no images shown after failed fetch  :: frame count shows no study
+FAIL  PAT-P3c expired token in patient mode -> launch error, no fetch, no images  :: VIARA Imaging Workstationعارض الصور — VIARA | MVP — NOT FOR DIAGNOSTIC USE | VIARA Patient Viewer | Viewer ready | Import files | Import folder | Close study | عارض المريض / Patient Viewer | Patient Viewer / عارض المريض | عارض المريض / Patient Viewer | No study was laun
+PASS  PAT-P3d no endpoint configured -> visible load error, never a silent empty viewer  :: Could not load the study / تعذّر تحميل الدراسة | No DICOMweb endpoint is configured for this launch. Ask the centre to check the viewer configuration — no study was loaded.
+FAIL  PAT-P4a staff seed: measurement + key image persisted for ISO-A  :: measurements=0, keyImages=0
+PASS  PAT-P4b URL-param patient launch: staff key images do NOT appear  :: لا توجد صور رئيسية بعد / No key images yet
+PASS  PAT-P4c patient-config copy is the same bundle  :: 2b25a8e5181ac78b2b3aa70988f3bc05
+PASS  PAT-P4d config-driven mode resolves to Patient Viewer (no ?mode= param)  :: mode-label=VIARA Patient Viewer
+PASS  PAT-P4e config-driven patient launch: staff key images must NOT appear  :: key-image list: لا توجد صور رئيسية بعد / No key images yet
+INFO  PAT-P4f IndexedDB after config-driven patient session  :: {"viara-viewer":{"study-data":["viara.audit.log"]}}
+PASS  PAT-P4g zero page errors in race run  :: none
+INFO  PAT-P5a Close study button enabled in patient mode  :: enabled=true
+INFO  PAT-P5b after Close study in patient mode  :: token=discarded, shows no-study: true
+PASS  PAT-P5b closing the patient study discards the launch token  :: discarded
+INFO  PAT-P6 stale settings token vs scoped launch token (scoped mock :8044)  :: frame-count: لا توجد دراسة مفتوحة / No study open; load-error: Could not load the study / تعذّر تحميل الدراسة | DICOMweb server rejected the request (HTTP 401): the token is expired or not accepted. Return to VIARA and launch the study again.
+FAIL  PAT-P6 patient fetch uses the scoped launch token, not a stale settings token  :: لا توجد دراسة مفتوحة / No study open
+
+==== 29 PASS, 3 FAIL, 7 INFO (of 39) ====
+FAILED: PAT-P3c expired token in patient mode -> launch error, no fetch, no images, PAT-P4a staff seed: measurement + key image persisted for ISO-A, PAT-P6 patient fetch uses the scoped launch token, not a stale settings token

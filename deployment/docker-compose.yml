@@ -1,0 +1,160 @@
+# ---------------------------------------------------------------------------
+# VIARA Imaging Workstation — TEST deployment (Milestone G2)
+#
+#   docker compose -f deployment/docker-compose.yml up --build          # viewer + test Orthanc
+#   docker compose -f deployment/docker-compose.yml --profile mock up --build
+#                                                                        # + mock DICOMweb gateway
+#
+# Services:
+#   viewer        static viewer SPA (built from deployment/Dockerfile)
+#   orthanc       test PACS — official orthancteam/orthanc:24.3.5-full,
+#                 the same version VIARA RCMS deploys (references/VIARA-RCMS/
+#                 docker-compose.yml, orthanc service). DICOM 4242 + REST
+#                 8042, both LOOPBACK-bound. Data in a named volume.
+#   mock-gateway  (profile "mock") the project's own mock DICOMweb server
+#                 (apps/viewer/tests/mock-dicomweb-server.mjs, Node 24,
+#                 port 8043) serving the synthetic datasets from ./datasets
+#                 over QIDO/WADO-RS with CORS enabled. No upload needed.
+#
+# IMPORTANT — where the viewer connects from:
+# The viewer runs in the USER'S BROWSER, not in a container. Its DICOMweb
+# base URL must therefore be reachable from the browser: all gateway ports
+# below are published on the HOST loopback (127.0.0.1). There is no
+# server-side proxying in this package and no container-to-container
+# DICOMweb traffic. See deployment/README.md for the three modes
+# (VIARA gateway :3000 / test Orthanc / mock).
+#
+# SECRETS: the only credential here is the TEST Orthanc password, which
+# MUST come from the environment (or a .env file next to this compose
+# file — see deployment/.env.example). Compose refuses to start without
+# it (${ORTHANC_PASSWORD:?}). It is a test-only password for a
+# loopback-bound test PACS; never reuse a production password here.
+# No secrets are baked into the viewer image.
+#
+# NOT VALIDATED HERE (no Docker in this VM): this file was parsed with
+# Python yaml and reviewed statically only. It has never been brought up.
+# On first run on a Docker host, confirm: Orthanc starts, its DICOMweb
+# plugin answers /dicom-web/studies, the viewer loads, and the mock
+# profile serves the synthetic studies. See
+# artifacts/validation/milestone-g2-deployment-validation.md.
+# ---------------------------------------------------------------------------
+
+name: viara-viewer-test
+
+services:
+  # -- Viewer: static SPA --------------------------------------------------
+  viewer:
+    build:
+      # Build context is the PROJECT ROOT (one level up from this file);
+      # the Dockerfile copies apps/viewer/* from there.
+      context: ..
+      dockerfile: deployment/Dockerfile
+    image: viara-viewer:test
+    container_name: viara-viewer
+    restart: unless-stopped
+    ports:
+      # Loopback only: the viewer is a test deployment; do not expose it
+      # on a LAN/VPN interface without TLS + auth in front of it.
+      - "127.0.0.1:${VIEWER_PORT:-8080}:8080"
+    environment:
+      # DICOMweb base URL the viewer prefills at runtime (rendered into
+      # config.json at container start). Safe default: the mock gateway
+      # (start with --profile mock), which needs no upload and no auth.
+      # For test Orthanc use http://127.0.0.1:8042/dicom-web (note: the
+      # Orthanc DICOMweb plugin must be confirmed on first run — see
+      # README § "Test Orthanc mode"). For VIARA use the backend gateway
+      # root, e.g. http://127.0.0.1:3000/api/dicomweb — confirm the exact
+      # path against the VIARA backend contract; it is NOT_VERIFIED here.
+      # Empty = viewer falls back to its in-app DICOMweb settings panel
+      # and the launch `baseUrl` parameter.
+      VIEWER_DICOMWEB_BASE_URL: ${VIEWER_DICOMWEB_BASE_URL:-http://127.0.0.1:8043}
+      # Comma-separated origins allowed to embed/launch the viewer, e.g.
+      # "https://viara.example.org,https://ris.example.org". Empty = none
+      # declared. Deployment declaration for the embedding host; the
+      # viewer does NOT enforce it (no postMessage embedding in Milestone
+      # G2). Cross-origin embedding ALSO needs frame-ancestors extended
+      # in deployment/nginx/security-headers.conf.
+      VIEWER_LAUNCH_ORIGIN_ALLOW_LIST: ${VIEWER_LAUNCH_ORIGIN_ALLOW_LIST:-}
+    tmpfs:
+      - /tmp
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/"]
+      interval: 30s
+      timeout: 5s
+      start_period: 5s
+      retries: 3
+
+  # -- Test PACS: Orthanc ---------------------------------------------------
+  orthanc:
+    # Pinned to the version VIARA RCMS deploys (verified present on Docker
+    # Hub 2026-12-01: tag 24.3.5-full, amd64 + arm64, status active).
+    image: orthancteam/orthanc:24.3.5-full
+    container_name: viara-orthanc-test
+    restart: unless-stopped
+    ports:
+      # DICOM (C-ECHO/C-STORE) — loopback-bound, like VIARA's own compose
+      # (which binds DICOM to ${PACS_DICOM_BIND:-127.0.0.1}).
+      - "127.0.0.1:${ORTHANC_DICOM_PORT:-4242}:4242"
+      # REST + DICOMweb — loopback-bound, like VIARA's own compose
+      # (${ORTHANC_REST_BIND:-127.0.0.1}).
+      - "127.0.0.1:${ORTHANC_REST_PORT:-8042}:8042"
+    environment:
+      # Registered users via Orthanc's env-var override mechanism
+      # (ORTHANC__<SECTION>__<KEY>), the same mechanism VIARA's compose
+      # uses. The password is REQUIRED from the environment — compose
+      # fails loudly without it. Test-only value; see header.
+      ORTHANC__REGISTERED_USERS: '{"${ORTHANC_USERNAME:-viara-test}":"${ORTHANC_PASSWORD:?Set ORTHANC_PASSWORD in the environment or a .env file (test-only password for the loopback test Orthanc)}"}'
+      # DICOMweb plugin (QIDO/WADO-RS at /dicom-web). The enable flag
+      # follows Orthanc's documented config shape (DicomWeb.Enable);
+      # whether the plugin ships enabled-usable in this exact image is
+      # NOT_VERIFIED here — confirm /dicom-web/studies answers on the
+      # Docker host before relying on it (see README).
+      ORTHANC__DICOMWEB__ENABLE: "true"
+      # GDCM plugin for compressed transfer syntaxes (as in VIARA's compose).
+      ORTHANC__GDCM__ENABLE: "true"
+      ORTHANC__DICOM_AET: ${ORTHANC_AET:-VIARA-TEST}
+    volumes:
+      - orthanc-test-data:/var/lib/orthanc/db
+    healthcheck:
+      # /system requires authentication once users are registered; the
+      # test-only credentials are interpolated here by Compose (visible
+      # in `docker inspect` — acceptable for a loopback test deployment,
+      # never for production).
+      test: ["CMD-SHELL", "wget -q -O /dev/null --user=${ORTHANC_USERNAME:-viara-test} --password=${ORTHANC_PASSWORD} http://127.0.0.1:8042/system || exit 1"]
+      interval: 30s
+      timeout: 5s
+      start_period: 15s
+      retries: 3
+
+  # -- Mock DICOMweb gateway (profile "mock") -------------------------------
+  # Serves the project's synthetic datasets over QIDO/WADO-RS with CORS
+  # enabled, no auth, no upload. Node built-ins only.
+  # A6-05: the mounts are NARROW — only the datasets and the mock
+  # script itself, laid out to mirror the repo so the mock's relative
+  # resolution (apps/viewer/tests -> ../../../datasets) still lands on
+  # /app/datasets. The old `../:/app:ro` exposed the whole project tree
+  # (any future .env, keys, or reference-repo material) to the
+  # container; see scripts/check-compose-mounts.mjs, which fails the
+  # build if any service mounts the repo root again.
+  mock-gateway:
+    profiles: ["mock"]
+    image: node:24-alpine
+    container_name: viara-mock-dicomweb
+    restart: unless-stopped
+    working_dir: /app
+    command: ["node", "apps/viewer/tests/mock-dicomweb-server.mjs", "8043"]
+    ports:
+      - "127.0.0.1:${MOCK_DICOMWEB_PORT:-8043}:8043"
+    volumes:
+      - ../datasets:/app/datasets:ro
+      - ../apps/viewer/tests/mock-dicomweb-server.mjs:/app/apps/viewer/tests/mock-dicomweb-server.mjs:ro
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8043/studies"]
+      interval: 30s
+      timeout: 5s
+      start_period: 5s
+      retries: 3
+
+volumes:
+  orthanc-test-data:
+    name: viara-viewer-test-orthanc-data

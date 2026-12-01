@@ -1,0 +1,166 @@
+/**
+ * fusion.ts — Milestone E3 fusion pixel math (pure functions, no DOM).
+ *
+ * The fusion view draws one axial slice of the FIXED (target) volume
+ * in grey and resamples the MOVING (source) volume onto it through
+ * the rigid transform (nearest neighbour, inverse mapping), tinted
+ * red, mixed by the blend slider. This module owns that math so it
+ * can be ground-truth tested without a canvas: `computeFusionPixels`
+ * returns the exact RGBA bytes the canvas would show, and the
+ * FusionView component is a thin renderer over it.
+ *
+ * Conventions (unchanged from the original FusionView.tsx inline
+ * implementation — this is an extraction, not a behaviour change):
+ * - Fixed window: CT soft tissue, WW 400 / WL 40.
+ * - Inverse transform: moving point = R^T (fixed point - t).
+ * - A moving voxel <= -500 HU (air / outside the body) or outside
+ *   the moving volume renders as plain grey — no red tint.
+ * - Blend `a = windowValue(moving) * blend`; red channel moves
+ *   toward 255 by `a`, green/blue are scaled by (1 - a).
+ */
+
+import type { RigidTransform } from './registration';
+import type { Vec3 } from './geometry';
+import type { Volume } from './volume';
+
+function dot(a: Vec3, b: Vec3): number {
+  return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+}
+
+/** Patient-space point of a voxel centre in a volume. */
+export function fusionVoxelToPatient(
+  volume: Volume,
+  slice: number,
+  row: number,
+  col: number,
+): Vec3 {
+  const o = volume.origin;
+  return [
+    o[0] + col * volume.colSpacing * volume.rowDirection[0] +
+      row * volume.rowSpacing * volume.colDirection[0] +
+      slice * volume.sliceSpacing * volume.sliceNormal[0],
+    o[1] + col * volume.colSpacing * volume.rowDirection[1] +
+      row * volume.rowSpacing * volume.colDirection[1] +
+      slice * volume.sliceSpacing * volume.sliceNormal[1],
+    o[2] + col * volume.colSpacing * volume.rowDirection[2] +
+      row * volume.rowSpacing * volume.colDirection[2] +
+      slice * volume.sliceSpacing * volume.sliceNormal[2],
+  ];
+}
+
+/** Nearest-neighbour sample of a volume at a patient-space point, or null outside. */
+export function fusionSampleVolume(volume: Volume, point: Vec3): number | null {
+  const d: Vec3 = [
+    point[0] - volume.origin[0],
+    point[1] - volume.origin[1],
+    point[2] - volume.origin[2],
+  ];
+  const fx = dot(d, volume.rowDirection) / volume.colSpacing;
+  const fy = dot(d, volume.colDirection) / volume.rowSpacing;
+  const fz = dot(d, volume.sliceNormal) / volume.sliceSpacing;
+  const col = Math.round(fx);
+  const row = Math.round(fy);
+  const slice = Math.round(fz);
+  if (
+    col < 0 || col >= volume.columns ||
+    row < 0 || row >= volume.rows ||
+    slice < 0 || slice >= volume.slices
+  ) {
+    return null;
+  }
+  return volume.sliceData[slice].pixelData[row * volume.columns + col];
+}
+
+/** Fixed window (CT soft tissue): WW 400, WL 40. Returns 0..1. */
+export function fusionWindowValue(hu: number): number {
+  const v = (hu - (40 - 200)) / 400;
+  return Math.max(0, Math.min(1, v));
+}
+
+export interface FusionPixels {
+  rows: number;
+  cols: number;
+  /** Axial slice index actually rendered (clamped into the fixed volume). */
+  slice: number;
+  /** RGBA bytes, row-major, length rows * cols * 4. */
+  data: Uint8ClampedArray;
+}
+
+/**
+ * The exact RGBA bytes the fusion canvas shows for one axial slice
+ * of the fixed volume. Pure: same inputs always give the same bytes.
+ */
+export function computeFusionPixels(
+  fixedVolume: Volume,
+  movingVolume: Volume,
+  transform: RigidTransform,
+  sliceIndex: number,
+  blend: number,
+): FusionPixels {
+  const rows = fixedVolume.rows;
+  const cols = fixedVolume.columns;
+  const slice = Math.min(Math.max(0, sliceIndex), fixedVolume.slices - 1);
+  const data = new Uint8ClampedArray(rows * cols * 4);
+  // Inverse transform: moving point = R^T (fixed point - t).
+  const r = transform.rotation;
+  const t = transform.translation;
+  for (let row = 0; row < rows; row++) {
+    for (let col = 0; col < cols; col++) {
+      const fixedValue = fixedVolume.sliceData[slice].pixelData[row * cols + col];
+      const grey = Math.round(fusionWindowValue(fixedValue) * 255);
+      const p = fusionVoxelToPatient(fixedVolume, slice, row, col);
+      const d: Vec3 = [p[0] - t[0], p[1] - t[1], p[2] - t[2]];
+      const pm: Vec3 = [
+        r[0][0] * d[0] + r[1][0] * d[1] + r[2][0] * d[2],
+        r[0][1] * d[0] + r[1][1] * d[1] + r[2][1] * d[2],
+        r[0][2] * d[0] + r[1][2] * d[1] + r[2][2] * d[2],
+      ];
+      const movingValue = fusionSampleVolume(movingVolume, pm);
+      const i = (row * cols + col) * 4;
+      if (movingValue === null || movingValue <= -500) {
+        data[i] = grey;
+        data[i + 1] = grey;
+        data[i + 2] = grey;
+      } else {
+        const a = fusionWindowValue(movingValue) * blend;
+        data[i] = Math.round(grey * (1 - a) + 255 * a);
+        data[i + 1] = Math.round(grey * (1 - a));
+        data[i + 2] = Math.round(grey * (1 - a));
+      }
+      data[i + 3] = 255;
+    }
+  }
+  return { rows, cols, slice, data };
+}
+
+/**
+ * A3-07 ground-truth helper: the red-channel centroid of fused
+ * pixels (pixels where R exceeds G by at least `threshold`), in
+ * output-pixel coordinates, plus how many such pixels there are.
+ * A misregistered fusion (wrong transform direction, wrong sampling)
+ * moves the red mass away from the analytically expected position,
+ * so the centroid is the check the E-check's canvas-presence
+ * assertion could never make.
+ */
+export function fusionRedCentroid(
+  pixels: FusionPixels,
+  threshold = 10,
+): { count: number; cx: number | null; cy: number | null } {
+  let count = 0;
+  let sx = 0;
+  let sy = 0;
+  for (let row = 0; row < pixels.rows; row++) {
+    for (let col = 0; col < pixels.cols; col++) {
+      const i = (row * pixels.cols + col) * 4;
+      const r = pixels.data[i];
+      const g = pixels.data[i + 1];
+      if (r - g >= threshold) {
+        count += 1;
+        sx += col;
+        sy += row;
+      }
+    }
+  }
+  if (count === 0) return { count: 0, cx: null, cy: null };
+  return { count, cx: sx / count, cy: sy / count };
+}

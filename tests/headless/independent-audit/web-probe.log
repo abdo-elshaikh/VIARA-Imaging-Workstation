@@ -1,0 +1,76 @@
+dist bundle: index-DsypEMLi.js md5=2b25a8e5181ac78b2b3aa70988f3bc05 (claimed v6: 2b25a8e5181ac78b2b3aa70988f3bc05)
+PASS  AUD-BASELINE dist bundle matches claimed v6 md5  :: 2b25a8e5181ac78b2b3aa70988f3bc05
+scoped mock at http://127.0.0.1:8044
+PASS  PID-A1 two studies listed (Study 1 of 2)  :: sidebar shows Study 1 of 2
+PASS  PID-A2 both PatientIDs shown (ISO-001 + ISO-002)  :: both IDs in DOM
+PASS  PID-A3 same name shown once per study (Ahmed^Mohamed x2)  :: occurrences: 13
+PASS  PID-A4 point annotation created on study A  :: MEASUREMENTS | Ahmed^Mohamed · VIARA-ISO-001 | Undo | Redo | ☆ Bookmark frame | Series …9940908594542029 | Frame 1 | Point | Point 1 | calibrated | Edit | Delete | Delete all
+PASS  PID-A5 study B selected (Study 2 of 2)  :: Study 2 of 2
+PASS  PID-A6 study A point does NOT appear under study B  :: MEASUREMENTS | Ahmed^Mohamed · VIARA-ISO-002 | Undo | Redo | ☆ Bookmark frame |  | No measurements yet. Use the Measure, Angle, ROI, Point or Text tool on the ima
+PASS  PID-A7 metadata shows VIARA-ISO-002 for study B  :: ISO-002 in DOM
+PASS  PID-A8 study A point returns when switching back  :: Point 1 back
+PASS  PID-A9 point persists across reload for study A  :: Point 1 after reload
+PASS  PID-A10 study B still has no measurements after reload  :: MEASUREMENTS | Ahmed^Mohamed · VIARA-ISO-002 | Undo | Redo | ☆ Bookmark frame |  | No measurements yet. Use the Measure, Angle, ROI,
+PASS  PID-A11 export binds the point to study A only (B record has no measurements)  :: point in A: true, measurements in B record: 0 (export lists 2 study records incl. empty ones)
+INFO  PID-A11b export includes an (empty) record for study B  :: studies in export: 714471:1m, 983444:0m
+PASS  PID-A12 zero page errors in isolation run  :: none
+INFO  PID-B1 same file imported twice -> slice count  :: Slice 1 / 2
+FAIL  PID-B1 duplicate SOP import is deduplicated (expect 1 slice)  :: observed Slice 1 / 2
+INFO  PID-B2 same SOP, conflicting PatientID -> slices + studies  :: slices=2, studies=1, shows ISO-999: false, shows ISO-001: true
+FAIL  PID-B2 conflicting PatientID on same SOP is flagged or refused (not silently dropped)  :: first file's identity wins silently; conflicting PatientID VIARA-ISO-999 never shown, no warning in UI
+INFO  PID-B3 same Study UID, new series, conflicting PatientID  :: studies=1, shows ISO-999: false, shows ISO-001: true
+FAIL  PID-B3 conflicting PatientID on same Study UID (new series) is flagged or refused  :: merged into 1 study under first file's PatientID; conflicting identity silently dropped
+PASS  PID-C1 same-name/different-ID comparison refused with Patient ID mismatch  :: Comparison refused: Patient ID mismatch — current study is Patient VIARA-ISO-001 and prior study is Patient VIARA-ISO-002. The two studies are not for the same patient.
+PASS  PID-C2 no comparison view opened after refusal  :: Exit comparison absent
+PASS  PID-D1a missing token -> launch error code missing-token shown  :: code element: Launch failed (missing-token). No study was loaded.
+PASS  PID-D1b missing token -> no token stored  :: sessionStorage token: null
+PASS  PID-D1c missing token -> no study loaded  :: no Slice indicator
+PASS  PID-D2a malformed UID -> error shown  :: VIARA Imaging Workstationعارض الصور — VIARA | MVP — NOT FOR DIAGNOSTIC USE | VIARA Web Viewer | Viewer ready | Import files | Import folder | Close study | Study link is not valid | StudyInstanceUID in the launch URL
+PASS  PID-D2b malformed UID -> token stripped from URL  :: http://localhost:4173/?StudyInstanceUIDs=1.2..3
+PASS  PID-D2c malformed UID -> no token stored  :: null
+PASS  PID-D3a expired fragment exp -> token-expired error  :: VIARA Imaging Workstationعارض الصور — VIARA | MVP — NOT FOR DIAGNOSTIC USE | VIARA Web Viewer | Viewer ready | Import files | Import folder | Close study | Launch has expired | Launch token has expired. Return to VIA
+PASS  PID-D3b expired token -> stripped from URL  :: http://localhost:4173/?StudyInstanceUIDs=1.2.826.0.1.3680043.8.498.63670198670743084921363012413450714471
+PASS  PID-D3c expired token -> not stored  :: null
+PASS  PID-D4 expired JWT exp -> token-expired error  :: VIARA Imaging Workstationعارض الصور — VIARA | MVP — NOT FOR DIAGNOSTIC USE | VIARA Web Viewer | Viewer ready | Import files | Import folder | Close study | Launch has expired | Launch token has expired. Return to VIA
+PASS  PID-D4 expired JWT -> not stored  :: null
+PASS  PID-D5a valid launch -> fragment stripped  :: http://localhost:4173/?StudyInstanceUIDs=1.2.826.0.1.3680043.8.498.63670198670743084921363012413450714471
+PASS  PID-D5b valid launch -> token in sessionStorage only  :: stored
+PASS  PID-D5c out-of-scope import refused explicitly  :: Skipped 1 out-of-scope study in launched mode (not part of this VIARA launch): 1.2.826.0.1.3680043.8.498.25973082036611962513080466720512983444
+PASS  PID-D5d out-of-scope study never displayed  :: no Slice indicator
+INFO  PID-D5e launched-study-not-loaded banner (zero-study case)  :: banner NOT shown — its condition requires >=1 loaded study (App.tsx launchedStudyNotLoaded); the explicit Skipped out-of-scope import error is the visible refusal in the zero-study case
+PASS  PID-D5f no IndexedDB study record for out-of-scope study B  :: study-data keys: ["viara.audit.log"]
+PASS  PID-D5g out-of-scope refusal audited  :: "[{\"id\":\"92ca77f1-9638-4343-8759-78609e85d637\",\"timestamp\":\"2026-12-01T07:55:55.660Z\",\"type\":\"error\",\"studyInstanceUID\":\"\",\"detail\":\"[mode:web] Skipped 1 out-of-scope study on impor
+PASS  PID-D5h launch token still stored after refused import  :: token retained
+PASS  PID-D6a launched study A loads  :: Slice 1 / 2
+PASS  PID-D6b closing the last in-scope study discards the launch token  :: null
+PASS  PID-D6c multi-study launch: closing one study keeps the token  :: retained
+PASS  PID-D6d multi-study launch: other study remains open  :: one study remains
+PASS  PID-D7 failed launch -> local import refused, nothing loads  :: VIARA Imaging Workstationعارض الصور — VIARA | MVP — NOT FOR DIAGNOSTIC USE | VIARA Web Viewer | Viewer ready | Import files | Import folder | Close study | Launch has expired | Launch token has expired. Return to VIARA and launch the study again. | The launch token la
+PASS  SEC-E1 password=value pasted in annotation is redacted from stored audit  :: redacted
+PASS  SEC-E2 JWT-shaped string pasted in annotation is redacted from stored audit  :: redacted
+PASS  SEC-E3 long token-like run pasted in annotation is redacted from stored audit  :: redacted
+PASS  SEC-E4 Bearer header pasted in annotation is redacted from stored audit  :: redacted
+FAIL  SEC-E5 bare credential with no key label / no token shape (best-effort limit)  :: BARE SECRET STORED VERBATIM (known best-effort gap)
+INFO  SEC-E6 audit JSON export redaction  :: redacted in export
+PASS  SEC-E7 corrupt audit log does not crash the app on reload  :: app mounted after corrupt audit log
+INFO  SEC-E7b corrupt-audit banner shown  :: audit error surfaced
+PASS  SEC-E8 zero page errors in audit run  :: none
+PASS  SEC-F1 unscoped QIDO search returns 4 studies  :: DICOMWEB |  | Local import is the primary MVP path. This panel stores a DICOMweb base URL + study-scoped bearer token (session only) and runs a real QIDO-RS search against it. WADO-RS retrieval (frames / 
+PASS  SEC-F2 wrong token -> 401 shown as token-expired, not generic HTTP  :: DICOMweb server rejected the request (HTTP 401): the token is expired or not accepted. Return to VIARA and launch the study again.
+PASS  SEC-F2b wrong token value never echoed in the error  :: token not in error text
+PASS  SEC-F3 scoped bare browse -> empty list (no study enumeration)  :: DICOMWEB |  | Local import is the primary MVP path. This panel stores a DICOMweb base URL + study-scoped bearer token (session only) and runs a real QIDO-RS search against it. WADO-RS retrieval (frames / 
+PASS  SEC-F4 expired scoped token -> token-expired message  :: DICOMweb server rejected the request (HTTP 401): the token is expired or not accepted. Return to VIARA and launch the study again.
+PASS  SEC-F5 wrong scoped token -> 401/token-expired message  :: DICOMweb server rejected the request (HTTP 401): the token is expired or not accepted. Return to VIARA and launch the study again.
+PASS  SEC-F6 scoped QIDO with in-scope UID -> 200 + study  :: HTTP 200
+PASS  SEC-F7 scoped QIDO with out-of-scope UID -> 403  :: HTTP 403
+PASS  SEC-F8 scoped path for out-of-scope study -> 403  :: HTTP 403
+PASS  SEC-F9 scoped bare browse without token -> 401  :: HTTP 401
+PASS  SEC-F10 mock renew with valid token -> 200 + renewed token  :: HTTP 200
+PASS  SEC-F11 mock renew with expired token -> 401  :: HTTP 401
+PASS  SEC-F12 scoped series list for in-scope study -> 200  :: HTTP 200
+INFO  SEC-F13 WADO-RS frame fetch (mock)  :: HTTP 200, 131072 bytes (expect 131072 for 256x256 int16)
+INFO  SEC-G1 settings token after close-study (G3-10 by design)  :: STILL PRESENT: staff-settings-token-xyz
+PASS  SEC-G1 settings token survives close-study (recorded by design, verify)  :: present until tab close
+
+==== 58 PASS, 4 FAIL, 9 INFO (of 71) ====
+FAILED: PID-B1 duplicate SOP import is deduplicated (expect 1 slice), PID-B2 conflicting PatientID on same SOP is flagged or refused (not silently dropped), PID-B3 conflicting PatientID on same Study UID (new series) is flagged or refused, SEC-E5 bare credential with no key label / no token shape (best-effort limit)

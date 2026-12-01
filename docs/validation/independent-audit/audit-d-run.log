@@ -1,0 +1,21 @@
+NOTE DICOMWEB-scoped-mock-up :: scoped mock on 8044 did not answer bare /studies (expected: scoped mode 401s bare browse — checking via fetch below)
+NOTE PERF-mount-3runs :: [{"wallToReady":4583,"entry":{"moduleInitMs":990.8000000000029,"recordedAtMs":3691.300000000003,"mountMs":3691.100000000006,"timeToMountMs":2700.300000000003,"firstPaintMs":212,"timeToFirstPaintMs":-778.8000000000029},"nav":{"domContentLoaded":2486.7000000000116,"load":2486.9000000000087,"transfer":795},"paints":[{"name":"first-paint","start":212},{"name":"first-contentful-paint","start":3084}],"mem":{"usedMB":17.5}},{"wallToReady":3946,"entry":{"moduleInitMs":1184.6000000000058,"recordedAtMs":3181.600000000006,"mountMs":3181.5,"timeToMountMs":1996.8999999999942,"firstPaintMs":460,"timeToFirstPaintMs":-724.6000000000058},"nav":{"domContentLoaded":2162.4000000000087,"load":2162.600000000006,"transfer":795},"paints":[{"name":"first-paint","start":460},{"name":"first-contentful-paint","start":2480}],"mem":{"usedMB":19.6}},{"wallToReady":2983,"entry":{"moduleInitMs":919.1000000000058,"recordedAtMs":2522.699999999997,"mountMs":2522.600000000006,"timeToMountMs":1603.5,"firstPaintMs":308,"timeToFirstPaintMs":-611.1000000000058},"nav":{"domContentLoaded":1811.800000000003,"load":1812,"transfer":795},"paints":[{"name":"first-paint","start":308},{"name":"first-contentful-paint","start":2116}],"mem":{"usedMB":18}}]
+PASS PERF-mount-ready-under-30s :: 4583,3946,2983 ms wall to Viewer ready
+PASS PERF-entry-timing-present :: [{"moduleInitMs":990.8000000000029,"recordedAtMs":3691.300000000003,"mountMs":3691.100000000006,"timeToMountMs":2700.300000000003,"firstPaintMs":212,"timeToFirstPaintMs":-778.8000000000029},{"moduleInitMs":1184.6000000000058,"recordedAtMs":3181.600000000006,"mountMs":3181.5,"timeToMountMs":1996.8999999999942,"firstPaintMs":460,"timeToFirstPaintMs":-724.6000000000058},{"moduleInitMs":919.1000000000058,"recordedAtMs":2522.699999999997,"mountMs":2522.600000000006,"timeToMountMs":1603.5,"firstPaintMs":308,"timeToFirstPaintMs":-611.1000000000058}]
+NOTE PERF-first-paint-claim-check :: claimed firstPaint 92-144ms (modes note: moduleInit 381-428, timeToMount 547-672); my runs: fp=212 mount=2700.300000000003 init=990.8000000000029 | fp=460 mount=1996.8999999999942 init=1184.6000000000058 | fp=308 mount=1603.5 init=919.1000000000058
+NOTE PERF-baseline-memory :: post-mount performance.memory={"usedMB":19.7,"totalMB":23.1,"limitMB":4063.3} cache=Cache 0.0 MB / 512 MB · 0 images pageErrors=0 consoleErrors=[] failedReq=[]
+NOTE PERF-phantom-5slice-import :: 594 ms, cache=Cache 0.1 MB / 512 MB · 1 images, mem={"usedMB":21.3,"totalMB":25.8,"limitMB":4063.3}
+NOTE PERF-large-200-import :: 2143 ms (claimed 1366 ms) cache-after-import=Cache 0.1 MB / 512 MB · 2 images mem={"usedMB":25.1,"totalMB":37,"limitMB":4063.3}
+PASS PERF-large-import-under-60s :: 2143 ms
+NOTE PERF-cache-slice-50 :: {"settleMs":60,"cache":"Cache 0.2 MB / 512 MB · 5 images","mem":{"usedMB":27.8,"totalMB":37.4,"limitMB":4063.3},"slice":"Slice 50 / 200 · WW 400 / WL 40"}
+NOTE PERF-cache-slice-100 :: {"settleMs":24,"cache":"Cache 0.2 MB / 512 MB · 8 images","mem":{"usedMB":30.4,"totalMB":40,"limitMB":4063.3},"slice":"Slice 100 / 200 · WW 400 / WL 40"}
+NOTE PERF-cache-slice-150 :: {"settleMs":27,"cache":"Cache 0.2 MB / 512 MB · 11 images","mem":{"usedMB":18.8,"totalMB":39.5,"limitMB":4063.3},"slice":"Slice 150 / 200 · WW 400 / WL 40"}
+NOTE PERF-cache-slice-200 :: {"settleMs":286,"cache":"Cache 0.2 MB / 512 MB · 12 images","mem":{"usedMB":20.7,"totalMB":39.5,"limitMB":4063.3},"slice":"Slice 200 / 200 · WW 400 / WL 40"}
+PASS PERF-cache-at-100-gte-3 :: Cache 0.2 MB / 512 MB · 8 images
+NOTE PERF-prefetch-end :: slice200 cache=Cache 0.2 MB / 512 MB · 12 images (forward prefetch must stop at end)
+NOTE PERF-cache-199 :: Cache 0.2 MB / 512 MB · 15 images
+NOTE PERF-cache-back-to-100 :: Cache 0.3 MB / 512 MB · 17 images
+NOTE PERF-rapid-nav-10fills :: settled on Slice 77 / 200 · WW 400 / WL 40 in 760 ms after 10 rapid fills ending 77; cache=Cache 0.4 MB / 512 MB · 41 images
+PASS PERF-rapid-nav-settles-last :: Slice 77 / 200 · WW 400 / WL 40
+NOTE PERF-rapid-1-to-200 :: slice=Slice 200 / 200 · WW 400 / WL 40 cache=Cache 0.4 MB / 512 MB · 41 images
+NOTE PERF-mem-before-close :: mem={"usedMB":19.7,"totalMB":37.5,"limitMB":4063.3} cache=Cache 0.4 MB / 512 MB · 41 images

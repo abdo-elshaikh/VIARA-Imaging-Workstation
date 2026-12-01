@@ -1,0 +1,40 @@
+{
+  "dist": "index-DpX6Fojy.js",
+  "results": [
+    {
+      "name": "P11 30 s timeout in UI (properly waited)",
+      "ok": true,
+      "actual": "30102 ms :: timed out message appeared :: DICOMWEB |  | Local import is the primary MVP path. This panel stores a DICOMweb base URL + study-scoped bearer token (session only) and runs a real QIDO-RS search against it. WADO-RS retrieval (frames / instances) is implemented in lib/dicomweb.ts. No Orthanc REST, no hardcoded credentials. Note: w"
+    },
+    {
+      "name": "P11/B-14 panel token field value at test time",
+      "ok": null,
+      "actual": "\"bogus-staff-settings-token\""
+    },
+    {
+      "name": "P11/B-14 stored settings token at test time",
+      "ok": null,
+      "actual": "null"
+    },
+    {
+      "name": "P11/B-14 Authorization headers sent to scoped mock",
+      "ok": null,
+      "actual": "[]"
+    },
+    {
+      "name": "P11/B-14 full panel text",
+      "ok": null,
+      "actual": "DICOMWEB |  | Local import is the primary MVP path. This panel stores a DICOMweb base URL + study-scoped bearer token (session only) and runs a real QIDO-RS search against it. WADO-RS retrieval (frames / instances) is implemented in lib/dicomweb.ts. No Orthanc REST, no hardcoded credentials. Note: when a VIARA launch is active the launch token is used instead of any token entered here (B-14), and launching clears the stored settings token. |  | Base URL | Bearer token (session only) | Test connection (QIDO-RS search) | DICOMweb server rejected the request (HTTP 401): the token is expired or no"
+    },
+    {
+      "name": "P11/B-14 launched QIDO sends the LAUNCH token (not the stale settings token)",
+      "ok": false,
+      "actual": "auth=[]"
+    },
+    {
+      "name": "P11 token in QUERY string ignored (fresh context, no token stored)",
+      "ok": true,
+      "actual": "stored=null launchBanner=false"
+    }
+  ]
+}

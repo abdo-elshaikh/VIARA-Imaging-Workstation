@@ -1,0 +1,14 @@
+dist bundle: index-DsypEMLi.js md5=2b25a8e5181ac78b2b3aa70988f3bc05
+PASS  P4C-a staff point appears in panel  :: MEASUREMENTS | Ahmed^Mohamed · VIARA-ISO-001 | Undo | Redo | ☆ Bookmark frame | Series …9940908594542029 | Frame
+PASS  P4C-b staff seed persisted (1 measurement + 1 key image)  :: measurements=1, keyImages=1
+INFO  P4C-c record visible from patient page before load (shared-context proof)  :: measurements=1, keyImages=1
+PASS  P4C-c staff record is visible in the patient page context (shared storage)  :: keyImages=1
+PASS  P4C-d URL-param mode resolves to Patient Viewer  :: mode-label=VIARA Patient Viewer
+INFO  P4C-e key-image list in URL-param patient session  :: لا توجد صور رئيسية بعد / No key images yet
+PASS  P4C-e URL-param patient launch: staff key images must NOT appear  :: no key images shown
+INFO  P4C-f staff record after patient session  :: measurements=1, keyImages=1
+PASS  P4C-f patient session did not destroy the staff record  :: measurements=1, keyImages=1
+PASS  P4C-g staff point + key image survive after the patient session  :: MEASUREMENTS | Ahmed^Mohamed · VIARA-ISO-001 | Undo | Redo | ★ Key image | Series …9940908594542029 | Frame 1 | Point | Point 1 | calibrated | Edit | Delete | Delete all 1 me
+PASS  P4C-h zero page errors in shared-context run  :: none
+
+==== 8 PASS, 0 FAIL, 3 INFO (of 11) ====

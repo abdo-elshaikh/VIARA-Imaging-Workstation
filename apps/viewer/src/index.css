@@ -1,0 +1,541 @@
+/* Design refresh (2026-12-01): one consistent dark radiology-workstation
+   palette. The original variable names are unchanged; the new ones only
+   add depth (raised surfaces, soft accent fills, focus ring). */
+:root {
+  --bg: #0b0d10;
+  --bg-deep: #08090c;
+  --panel: #14171c;
+  --panel-2: #1a1e24;
+  --panel-raised: #20252d;
+  --border: #2a2f37;
+  --border-soft: #22272e;
+  --text: #e6e9ee;
+  --muted: #9aa3af;
+  --muted-2: #7d8590;
+  --accent: #2f81f7;
+  --accent-dim: #1f6feb;
+  --accent-soft: rgba(47, 129, 247, 0.14);
+  --accent-border: rgba(47, 129, 247, 0.45);
+  --danger: #f85149;
+  --danger-soft: rgba(248, 81, 73, 0.12);
+  --warn: #d29922;
+  --ok: #3fb950;
+  --radius: 8px;
+  --radius-sm: 6px;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+}
+
+* { box-sizing: border-box; }
+
+html, body, #root { height: 100%; margin: 0; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  font-size: 14px;
+}
+
+button {
+  background: var(--panel-2);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 6px 10px;
+  cursor: pointer;
+  font-size: 13px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  line-height: 1.25;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+button:hover:not(:disabled) { border-color: var(--accent); background: var(--panel-raised); }
+button.active { background: var(--accent-dim); border-color: var(--accent-dim); color: #fff; box-shadow: var(--shadow); }
+button:disabled { opacity: 0.45; cursor: default; }
+button:focus-visible, input:focus-visible, select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Shared inline-SVG icon (components/Icon.tsx). Always aria-hidden;
+   the button's accessible name comes from its text / aria-label. */
+.icon { display: inline-flex; flex: none; align-items: center; justify-content: center; }
+.icon svg { display: block; }
+.logo-mark { color: var(--accent); }
+
+input, select {
+  background: var(--panel-2);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 6px 8px;
+  font-size: 13px;
+}
+input:focus, select:focus { outline: 1px solid var(--accent); }
+
+.ltr { direction: ltr; unicode-bidi: isolate; }
+
+.app { display: flex; flex-direction: column; height: 100%; }
+
+.topbar {
+  display: flex; align-items: center; gap: 12px;
+  padding: 8px 16px;
+  background: linear-gradient(var(--panel), var(--panel));
+  border-bottom: 1px solid var(--border);
+  box-shadow: var(--shadow);
+}
+.topbar h1 { font-size: 17px; font-weight: 650; letter-spacing: 0.01em; margin: 0; white-space: nowrap; }
+.topbar h1 .ar { color: var(--muted); font-size: 13px; font-weight: 400; margin-inline-start: 10px; }
+.badge {
+  font-size: 11px; font-weight: 600; letter-spacing: 0.03em; padding: 3px 9px; border-radius: 999px;
+  border: 1px solid var(--warn); color: var(--warn); background: rgba(210, 153, 34, 0.08); white-space: nowrap;
+}
+.topbar .spacer { flex: 1; }
+.topbar .hint { color: var(--muted); font-size: 12px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.topbar button { flex: none; white-space: nowrap; padding: 5px 8px; }
+/* Narrow topbar: the Arabic subtitle hides below 1550 px so the
+   status hint ("Viewer ready · N file(s)") stays readable instead of
+   collapsing to "Vi…". The brand name stays visible. */
+@media (max-width: 1550px) {
+  .topbar h1 .ar { display: none; }
+}
+
+.main {
+  flex: 1; display: grid;
+  grid-template-columns: 264px 1fr 300px;
+  min-height: 0;
+}
+.main.dragging { outline: 2px dashed var(--accent); outline-offset: -2px; }
+
+.sidebar {
+  border-inline-end: 1px solid var(--border);
+  background: var(--panel);
+  overflow-y: auto;
+  padding: 10px;
+  min-height: 0;
+}
+.sidebar h2, .inspector h2 { font-size: 12px; font-weight: 650; text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); margin: 6px 0 10px; }
+
+.center { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+
+.toolbar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+  padding: 8px 12px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+}
+.toolbar .sep { width: 1px; height: 24px; background: var(--border); margin: 0 6px; flex: none; }
+.toolbar-group { display: inline-flex; gap: 4px; align-items: center; flex-wrap: wrap; }
+.toolbar button { min-height: 30px; padding: 4px 8px; white-space: nowrap; }
+.toolbar button .icon { color: var(--muted); }
+.toolbar button:hover:not(:disabled) .icon { color: var(--text); }
+.toolbar button.active .icon { color: #fff; }
+.toolbar label { color: var(--muted); font-size: 12px; display: flex; align-items: center; gap: 4px; }
+.toolbar input[type="number"] { width: 76px; }
+.toolbar select { padding: 6px 4px; }
+/* A4-09: visible group identity when labels are on (the Labels toggle,
+   default off — the default toolbar is byte-identical to the icon-only
+   toolbar that fixed the design-refresh blowout). A caption sits above
+   each toolbar group and each tool button shows a short label under its
+   icon. Off, neither is rendered at all. */
+.toolbar-group-caption {
+  flex-basis: 100%; font-size: 10.5px; font-weight: 650;
+  text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted);
+}
+.toolbar button .tool-label { font-size: 11px; color: var(--muted); }
+.toolbar button.active .tool-label { color: #fff; }
+
+/* Multi-viewport grid (Milestone B): fills the centre column; each cell
+   is a full viewport-column that shrinks to its grid track. */
+.viewport-grid {
+  flex: 1; display: grid; min-height: 0; gap: 4px; padding: 4px;
+  background: #000;
+  /* A4-18: a minimum row height so multi-viewport cells never shrink to
+     postage stamps — 2-row layouts at 1280x720 used to get ~142 px-tall
+     viewports. Rows below the minimum scroll inside the grid instead of
+     clipping the image. */
+  grid-auto-rows: minmax(260px, 1fr);
+  overflow-y: auto;
+}
+.viewport-grid .viewport-column { min-height: 0; min-width: 0; }
+
+.viewport-column {
+  flex: 1; display: flex; flex-direction: column; min-height: 0;
+  border: 2px solid transparent; border-radius: 4px;
+  background: #000;
+}
+.viewport-column.viewport-active { border-color: var(--accent); }
+.viewport-column[data-drop-highlight="true"] { border-color: var(--ok); }
+.viewport-slot-label {
+  display: flex; gap: 8px; align-items: center;
+  padding: 3px 8px; background: var(--panel); color: var(--muted);
+  font-size: 12px; border-bottom: 1px solid var(--border);
+  /* Single line, always: the "active" tag appearing used to let the
+     slot name ("Viewport 1") wrap to a second line in narrow columns,
+     growing the label by ~17 px and shifting the viewport element down
+     between pointerdown and pointerup — every click tool then mapped
+     its point against the shifted rect (~2.7 mm y error in 1x2).
+     The name/tag never shrink or wrap; the series name absorbs all
+     shrinking via ellipsis (min-width: 0). */
+  white-space: nowrap; overflow: hidden;
+}
+.viewport-slot-label > span { white-space: nowrap; flex-shrink: 0; }
+.viewport-slot-label .active-tag {
+  color: #fff; background: var(--accent-dim); border-radius: 999px;
+  padding: 1px 7px; font-size: 11px;
+}
+.viewport-slot-label .slot-series { margin-inline-start: auto; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex-shrink: 1; }
+.viewport-framebar {
+  display: flex; gap: 10px; align-items: center;
+  padding: 4px 10px; background: var(--panel);
+  border-top: 1px solid var(--border); font-size: 12px; color: var(--muted);
+}
+.viewport-framebar label { display: flex; align-items: center; gap: 6px; }
+.viewport-framebar input[type="range"] { width: 140px; accent-color: var(--accent); }
+.viewport-framebar input[type="number"] { width: 60px; padding: 3px 6px; }
+.viewport-framebar .frame-hint { margin-inline-start: auto; }
+
+.study-nav { display: flex; gap: 6px; align-items: center; margin-bottom: 8px; }
+.study-nav .study-count { flex: 1; text-align: center; color: var(--muted); font-size: 12.5px; }
+.study-card.study-selected { border-color: var(--accent); }
+.study-header {
+  display: block; width: 100%; text-align: start;
+  background: transparent; border: none; padding: 0; cursor: pointer;
+}
+.study-header:hover .patient { color: var(--accent); }
+.viewport-wrap {
+  flex: 1; position: relative; min-height: 0;
+  background: #000;
+}
+.viewport-element { width: 100%; height: 100%; position: relative; }
+.viewport-element canvas { display: block; }
+.measure-overlay { position: absolute; inset: 0; pointer-events: none; }
+.orientation-marker {
+  position: absolute; color: #fff; font-size: 13px; font-weight: 600;
+  text-shadow: 0 0 3px #000, 0 0 3px #000; pointer-events: none; z-index: 3;
+}
+.om-top { top: 6px; left: 50%; transform: translateX(-50%); }
+.om-bottom { bottom: 6px; left: 50%; transform: translateX(-50%); }
+.om-left { left: 8px; top: 50%; transform: translateY(-50%); }
+.om-right { right: 8px; top: 50%; transform: translateY(-50%); }
+.viewport-status {
+  position: absolute; left: 8px; bottom: 8px; z-index: 3;
+  background: rgba(0,0,0,0.65); color: var(--text);
+  font-size: 12px; padding: 4px 8px; border-radius: 4px; pointer-events: none;
+}
+.viewport-empty {
+  position: absolute; inset: 0; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 10px; color: var(--muted);
+  text-align: center; padding: 20px;
+}
+.viewport-error { color: var(--danger); max-width: 520px; }
+.measure-readout {
+  display: flex; gap: 16px; align-items: center;
+  padding: 6px 12px; background: var(--panel);
+  border-top: 1px solid var(--border);
+  font-size: 13px; min-height: 32px;
+}
+.measure-readout .uncalibrated { color: var(--warn); font-weight: 600; }
+.measure-readout .value { font-weight: 700; }
+.measure-readout .hint { color: var(--muted); font-size: 12px; }
+
+.inspector {
+  border-inline-start: 1px solid var(--border);
+  background: var(--panel);
+  overflow-y: auto;
+  padding: 10px;
+  min-height: 0;
+}
+.meta-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.meta-table th, .meta-table td {
+  text-align: start; vertical-align: top;
+  padding: 5px 4px; border-bottom: 1px solid var(--border-soft);
+  overflow-wrap: anywhere;
+}
+.meta-table th { color: var(--muted); font-weight: 600; width: 42%; }
+.meta-table td { font-family: ui-monospace, monospace; font-size: 12px; }
+.missing { color: var(--muted); }
+
+.study-card { border: 1px solid var(--border); border-radius: 10px; padding: 10px; margin-bottom: 10px; background: var(--panel-2); transition: border-color 120ms ease; }
+.study-card:hover { border-color: var(--border); }
+.study-card .patient { font-weight: 650; }
+.study-card .sub { color: var(--muted); font-size: 12px; margin-top: 2px; }
+.series-item {
+  display: flex; gap: 8px; align-items: center;
+  width: 100%; text-align: start;
+  margin-top: 8px; padding: 6px; border-radius: 6px;
+  background: transparent; border: 1px solid transparent;
+}
+.series-item:hover { border-color: var(--accent); }
+.series-item.selected { border-color: var(--accent); background: rgba(47,129,247,0.12); }
+.series-item .thumb { width: 48px; height: 48px; flex: none; background: #000; border-radius: 4px; overflow: hidden; display: flex; align-items: center; justify-content: center; }
+.series-item .thumb canvas { width: 48px; height: 48px; display: block; }
+.series-item .thumb .no-thumb { color: var(--muted); font-size: 10px; text-align: center; padding: 2px; }
+.series-item .smeta { min-width: 0; }
+.series-item .smeta .desc { font-size: 12.5px; overflow-wrap: anywhere; }
+.series-item .smeta .count { color: var(--muted); font-size: 11.5px; margin-top: 2px; }
+
+.settings { border-top: 1px solid var(--border); margin-top: 14px; padding-top: 10px; }
+.settings .row { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; }
+.settings label { color: var(--muted); font-size: 12px; }
+.settings .status { font-size: 12.5px; padding: 6px 8px; border-radius: 6px; background: var(--panel-2); overflow-wrap: anywhere; }
+.settings .status.ok { color: var(--ok); }
+.settings .status.error { color: var(--danger); }
+.settings .status.loading { color: var(--warn); }
+.stub-note { color: var(--muted); font-size: 12px; margin: 0 0 10px; }
+/* AUD-17: `panel-note` is the same style under an honest name —
+   DicomWebSettings is a fully functional panel, not a stub. (AuditLog
+   still uses `stub-note`; renaming it there is a one-line patch for
+   its owner — see the phase-2 report.) */
+.panel-note { color: var(--muted); font-size: 12px; margin: 0 0 10px; }
+
+.import-errors { color: var(--danger); font-size: 12.5px; margin-top: 8px; overflow-wrap: anywhere; }
+.import-errors li { margin-bottom: 4px; }
+/* V3-01: warnings are a separate block from errors — a warning (e.g. a
+   series mixing modalities) describes files that DID import, so it must
+   never sit under the "could not be imported" header. Same layout as
+   .import-errors, warn colour instead of danger. */
+.import-warnings { color: var(--warn); font-size: 12.5px; margin-top: 8px; overflow-wrap: anywhere; }
+.import-warnings li { margin-bottom: 4px; }
+.launch-status { font-size: 12.5px; margin-top: 8px; padding: 6px 8px; border-radius: 6px; background: var(--panel-2); overflow-wrap: anywhere; }
+.empty-note { color: var(--muted); font-size: 13px; }
+
+/* Measurement panel (Milestone C2/C3) */
+.measure-panel { border-top: 1px solid var(--border); margin-top: 14px; padding-top: 10px; }
+.measure-panel h2 { margin-top: 14px; }
+.measure-panel h2:first-child { margin-top: 0; }
+.mp-study { color: var(--muted); font-size: 12.5px; margin-bottom: 8px; overflow-wrap: anywhere; }
+.mp-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.mp-actions button .icon { color: var(--muted); }
+.mp-actions button:hover:not(:disabled) .icon { color: var(--text); }
+.mp-actions button.active .icon { color: #fff; }
+.mp-actions button.mp-danger-btn .icon { color: var(--danger); }
+.mp-group { margin-bottom: 10px; }
+.mp-group-title { color: var(--muted); font-size: 12px; margin-bottom: 4px; overflow-wrap: anywhere; }
+.mp-frame { margin-bottom: 6px; }
+.mp-frame-title { font-size: 12px; color: var(--muted); margin-bottom: 3px; }
+.mp-item { display: flex; align-items: center; gap: 4px; margin-bottom: 4px; border-radius: var(--radius-sm); }
+.mp-item-main {
+  flex: 1; display: flex; align-items: center; gap: 6px;
+  min-width: 0; text-align: start; padding: 5px 7px;
+}
+.mp-kind { font-weight: 600; font-size: 12px; white-space: nowrap; }
+.mp-value { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; }
+.mp-badge { font-size: 10.5px; padding: 1px 6px; border-radius: 999px; white-space: nowrap; }
+.mp-badge.mp-cal { color: var(--ok); border: 1px solid var(--ok); }
+.mp-badge.mp-uncal { color: var(--warn); border: 1px solid var(--warn); }
+.mp-mini { padding: 4px 7px; font-size: 12px; flex: none; }
+.mp-mini.mp-danger, .mp-danger-btn { color: var(--danger); }
+.mp-danger-btn { margin: 6px 0 4px; }
+.mp-edit { flex: 1; min-width: 0; padding: 4px 6px; }
+.mp-keylist { list-style: none; margin: 0 0 6px; padding: 0; }
+.mp-storage { font-size: 12.5px; color: var(--muted); margin-bottom: 8px; overflow-wrap: anywhere; }
+.mp-storage .import-errors { margin-top: 6px; }
+.key-image-btn { margin-inline-start: auto; padding: 3px 8px; font-size: 12px; flex: none; }
+.key-image-btn .icon { color: var(--warn); }
+
+/* MPR / 3D (Milestone D2–D5) */
+.mpr-panel { flex: 1; display: flex; flex-direction: column; min-height: 0; background: #000; }
+.mpr-header {
+  display: flex; gap: 12px; align-items: center;
+  padding: 6px 10px; background: var(--panel);
+  border-bottom: 1px solid var(--border); font-size: 13px;
+}
+.mpr-header button { white-space: nowrap; }
+.mpr-header .spacer { flex: 1; }
+.mpr-series { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mpr-meta { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.mpr-crosshair { color: var(--text); font-size: 12.5px; white-space: nowrap; }
+.mpr-hint { padding: 5px 10px; color: var(--muted); font-size: 12px; background: var(--panel); border-bottom: 1px solid var(--border); }
+.mpr-loading { padding: 16px; color: var(--muted); text-align: center; }
+.mpr-grid { flex: 1; display: grid; min-height: 0; gap: 4px; padding: 4px; background: #000; }
+.mpr-grid .mpr-pane { min-height: 0; min-width: 0; }
+.mpr-pane { display: flex; flex-direction: column; min-height: 0; background: #000; border: 1px solid var(--border); border-radius: 4px; overflow: hidden; }
+.mpr-pane-header {
+  display: flex; gap: 8px; align-items: center;
+  padding: 3px 8px; background: var(--panel); color: var(--muted);
+  font-size: 12px; border-bottom: 1px solid var(--border);
+}
+.mpr-pane-header strong { color: var(--text); }
+.mpr-plane-index { margin-inline-start: auto; }
+/* A4-11: three aligned rows by construction (see MprPlaneControls).
+   Row 1 is the Plane slider (full width); row 2 is Projection + Slab;
+   row 3 is WW + WL. The old single wrapping row produced 4 ragged
+   label rows and a 146 px tall strip at 1400 px. */
+.mpr-controls {
+  display: flex; flex-direction: column; gap: 4px; align-items: stretch;
+  padding: 4px 10px; background: var(--panel);
+  border-top: 1px solid var(--border); font-size: 12px; color: var(--muted);
+}
+.mpr-controls-row { display: flex; gap: 8px; align-items: center; }
+/* Only the Plane row's label flexes (its slider fills the row). The
+   Projection/Slab and WW/WL rows size to content — flexing their first
+   label would shove the second control to the pane's right edge. */
+.mpr-controls-row:first-child label { flex: 1; min-width: 0; }
+.mpr-controls label { display: flex; align-items: center; gap: 4px; }
+.mpr-controls input[type="range"] { flex: 1; min-width: 60px; accent-color: var(--accent); }
+.mpr-controls input[type="number"] { width: 52px; padding: 3px 6px; }
+.mpr-controls select { padding: 4px; }
+.mpr-check { padding: 4px 10px; background: var(--panel); border-top: 1px solid var(--border); color: var(--muted); font-size: 12px; }
+.mpr-hint-inline { color: var(--muted); font-size: 12px; }
+.mpr-notice {
+  margin: 16px; padding: 14px; border: 1px solid var(--danger); border-radius: 8px;
+  background: var(--panel); color: var(--text); display: flex; flex-direction: column;
+  gap: 10px; align-items: flex-start; max-width: 640px;
+}
+.mpr-notice div { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.mpr-refusal { margin: 8px 10px 0; padding: 8px 10px; border: 1px solid var(--danger); border-radius: 6px; background: var(--panel); display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.mpr-refusal button { margin-inline-start: auto; }
+
+/* Segmentation + registration (Milestone E) */
+.seg-panel .mp-actions label { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
+.seg-panel .mp-actions input[type="number"] { width: 76px; }
+.seg-item { flex-wrap: wrap; }
+.seg-item .mp-item-main { flex-wrap: wrap; }
+.seg-item .mp-value { flex: 1 1 100%; }
+.seg-color-dot { width: 12px; height: 12px; border-radius: 50%; flex: none; }
+.seg-opacity { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; flex-basis: 100%; }
+.seg-opacity input[type="range"] { flex: 1; accent-color: var(--accent); }
+.for-ok { padding: 6px 8px; margin-bottom: 8px; border: 1px solid var(--ok); border-radius: 6px; color: var(--ok); font-size: 12.5px; overflow-wrap: anywhere; }
+.for-warn { padding: 6px 8px; margin-bottom: 8px; border: 1px solid var(--warn); border-radius: 6px; color: var(--warn); font-size: 12.5px; overflow-wrap: anywhere; }
+.reg-panel .mp-actions label { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
+.reg-panel .mp-actions select { max-width: 100%; }
+.reg-panel .mp-actions input[type="range"] { width: 110px; accent-color: var(--accent); }
+.fusion-view canvas { width: 100%; display: block; background: #000; border: 1px solid var(--border); border-radius: 4px; image-rendering: pixelated; }
+
+/* Milestone F — hanging protocols, comparison, cache, export */
+.protocol-override-note { color: var(--warn); font-size: 12px; }
+.non-diagnostic-label { color: var(--warn); font-weight: 700; font-size: 13px; margin: 4px 0 8px; }
+.comparison-view { display: flex; flex-direction: column; gap: 10px; min-height: 0; overflow: auto; padding: 4px 2px; }
+.comparison-banner { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); }
+.comparison-groups { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: start; }
+.comparison-group .viewport-grid { min-height: 0; }
+/* A3-11 (Wave 2): the old selector named `.viewport`, a class the
+   Viewport component never renders (it renders `.viewport-column`),
+   so this rule matched nothing and the comparison viewports
+   collapsed to zero height — the comparison images never rendered
+   at all (verified on the Wave 1 dist too: 399x0 / 407x0).
+   The column is a flex column whose `.viewport-wrap` stretches
+   (flex: 1), so a min-height on the column gives the canvas a real
+   height. 420 px matches the main stack viewports at 1400x900.
+   The group itself must be a flex column too: the prior viewport
+   is a bare <Viewport> (not a grid item), and its `.viewport-element`
+   (height: 100%) only resolves once the column's height is definite
+   — as a plain block child the column's min-height is not definite
+   and the prior canvas stayed 0 px while the current (grid-item)
+   viewport rendered. Making the group a flex column gives both
+   viewports a definite height. */
+.comparison-group { display: flex; flex-direction: column; }
+/* A definite height (not min-height): the prior viewport is a bare
+   <Viewport> whose `.viewport-element` uses height: 100%, and that
+   percentage only resolves once every ancestor height in the chain
+   is definite. With min-height the column's height is content-sized
+   and the chain breaks — the prior canvas stayed 0 px while the
+   current (grid-item) viewport rendered. The column also carries
+   `flex: 1` (flex-basis 0%), which as a flex item OVERRIDES height,
+   so `flex: none` is needed too — otherwise the height is ignored
+   and the column collapses to its chrome (108 px). The wrap
+   (flex: 1, min-height: 0) still absorbs any chrome-height change. */
+.comparison-group .viewport-column { height: 420px; flex: none; }
+.comparison-sync-controls { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; color: var(--muted); font-size: 13px; }
+.comparison-sync-controls label { display: flex; align-items: center; gap: 6px; }
+.comparison-picker { display: flex; flex-direction: column; gap: 6px; }
+.comparison-picker select { width: 100%; }
+.comparison-row { display: flex; flex-direction: column; gap: 2px; color: var(--muted); font-size: 12px; }
+.cache-status { color: var(--muted); font-size: 12px; padding: 6px 2px; border-top: 1px solid var(--border); }
+
+/* Three-mode phase — mode label, entry states, Patient Viewer */
+.mode-label { color: var(--accent); background: var(--accent-soft); font-size: 12px; font-weight: 650; letter-spacing: 0.02em; white-space: nowrap; border: 1px solid var(--accent-border); border-radius: 999px; padding: 3px 10px; }
+.entry-state { padding: 8px 2px; }
+.patient-view { display: flex; flex-direction: column; gap: 14px; padding: 16px; overflow: auto; font-size: 17px; }
+.patient-header { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.patient-header h1 { font-size: 22px; font-weight: 650; letter-spacing: 0.01em; margin: 0; }
+.patient-study-label { color: var(--muted); font-size: 15px; }
+.patient-viewport {
+  /* Definite height + flex column: the .viewport-column inside is
+     flex:1/min-height:0 and the Cornerstone element is height:100%,
+     so the chain needs a sized parent — a bare min-height on this
+     container left the element at 0 px tall (image set, canvas black).
+     Found by the M-g headless probe, 2026-12-01. */
+  display: flex; flex-direction: column;
+  height: 420px; min-height: 320px;
+  border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: #000;
+}
+.patient-viewport .viewport-column { flex: 1; min-height: 0; }
+.patient-toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+/* V4-02: the preset select was 170 px wide but rendered the bilingual
+   placeholder "Preset… / إعداد جاهز…" clipped at both ends — the select
+   is min-width: 170 px so it can grow past its inline width; the
+   placeholder text was also shortened to "Preset / إعداد". */
+.patient-toolbar select { min-width: 170px; }
+.patient-btn { min-height: 48px; padding: 10px 16px; font-size: 17px; gap: 10px; border-radius: 10px; white-space: nowrap; }
+.patient-btn .icon { color: var(--accent); }
+.patient-btn:disabled .icon { color: var(--muted); }
+.patient-btn-large { min-height: 56px; padding: 12px 20px; font-size: 18px; }
+.patient-refusal { padding: 12px 14px; border: 1px solid var(--warn); border-radius: 8px; color: var(--warn); font-size: 16px; overflow-wrap: anywhere; }
+.patient-frame-count { font-size: 17px; }
+.patient-sep { width: 1px; align-self: stretch; background: var(--border); }
+.patient-voi { display: flex; align-items: center; gap: 8px; font-size: 16px; }
+.patient-voi input[type="range"] { width: 160px; accent-color: var(--accent); }
+.patient-key-images, .patient-report { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.patient-key-images ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.patient-restricted-note { color: var(--muted); font-size: 14px; }
+.patient-loading { padding: 12px 14px; border: 1px solid var(--border); border-radius: 8px; font-size: 16px; }
+
+/* Wave 4 — viewport context menu (A4-07) + Preferences panel (A4-15) */
+.context-menu-backdrop { position: fixed; inset: 0; z-index: 40; }
+.context-menu {
+  position: fixed; z-index: 41; min-width: 220px;
+  background: var(--panel); border: 1px solid var(--border); border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45); padding: 4px; color: var(--text);
+}
+.context-menu-caption {
+  padding: 6px 10px; font-size: 11px; font-weight: 650; text-transform: uppercase;
+  letter-spacing: 0.07em; color: var(--muted);
+}
+.context-menu button {
+  display: flex; width: 100%; align-items: center; gap: 8px;
+  padding: 7px 10px; border: none; background: none; color: var(--text);
+  font-size: 13px; text-align: start; border-radius: 6px; cursor: pointer;
+  /* The base button rule centres its content (justify-content:
+     center) — a menu left-aligns its items. */
+  justify-content: flex-start;
+}
+.context-menu button:hover:not(:disabled) { background: var(--accent-soft); }
+.context-menu button:disabled { color: var(--muted); cursor: default; }
+.context-menu button .icon { color: var(--muted); }
+.context-menu button kbd { margin-inline-start: auto; }
+.context-menu-sep { height: 1px; background: var(--border); margin: 4px 6px; }
+
+.prefs-panel { border-top: 1px solid var(--border); margin-top: 14px; padding-top: 10px; }
+.prefs-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 8px; font-size: 12.5px; }
+.prefs-row label { display: flex; align-items: center; gap: 6px; color: var(--muted); }
+.prefs-row input[type="number"] { width: 76px; }
+.prefs-shortcuts { width: 100%; border-collapse: collapse; font-size: 12.5px; margin: 6px 0; }
+.prefs-shortcuts td { padding: 3px 6px 3px 0; color: var(--muted); }
+.prefs-shortcuts td:first-child { white-space: nowrap; color: var(--text); }
+.prefs-note { color: var(--muted); font-size: 12px; margin: 6px 0 0; overflow-wrap: anywhere; }
+
+/* Wave 4 A4-17 / A4-10 — small-laptop layout (<=1366 px, e.g. 1280x720):
+   the fixed 264 px + 300 px side panels and the 3-row toolbar left only
+   ~401 px of viewport height at 1280x720 (probe: 704x400.8, toolbar
+   158 px). Below 1366 px the panels narrow (220/260 px), the toolbar
+   compacts (tighter gaps/padding, narrower WW/WL inputs, capped
+   preset/protocol selects) so it fits three rows like the 1400 px
+   layout, and the mode pill hides — the status hint is the primary load
+   feedback and must stay readable. The 1400x900 default layout is
+   untouched by this block (it only applies <=1366 px).
+   NOTE: this block MUST stay at the end of the stylesheet — it
+   overrides the base .main/.toolbar rules above at equal specificity,
+   so it only wins when it comes later in the file. */
+@media (max-width: 1366px) {
+  .main { grid-template-columns: 220px 1fr 260px; }
+  .topbar .mode-label { display: none; }
+  .toolbar { gap: 4px; padding: 6px 8px; }
+  .toolbar .sep { margin: 0 3px; }
+  .toolbar button { padding: 4px 6px; }
+  .toolbar input[type="number"] { width: 60px; }
+  .toolbar select { max-width: 150px; }
+}

@@ -1,0 +1,21 @@
+tool,dataset,expected,actual,absolute_error,relative_error,tolerance,pass/fail
+distance,synthetic-ct-phantom IM-0003 (A-B),50.0 mm,50 mm,0.0000,0.00%,±0.5 mm or ±1%,PASS
+angle,synthetic-ct-phantom IM-0003 (vertex A),90.0 deg,90 deg,0.0000,0.00%,±0.5 deg,PASS
+ellipse ROI mean,synthetic-roi-phantom disk (inscribed r=16),50.0 HU,50 HU,0.0000,0.00%,±0.5 HU,PASS
+ellipse ROI count,synthetic-roi-phantom disk (inscribed r=16),797 px,801 px,4,0.50%,±2%,PASS
+ellipse ROI area,synthetic-roi-phantom disk (inscribed r=16),201.062 mm2,201 mm2,0.062,0.03%,±2%,PASS
+rect ROI mean,synthetic-roi-phantom block 64x64,100.0 HU,100 HU,0.0000,0.00%,±0.5 HU,PASS
+rect ROI count,synthetic-roi-phantom block 64x64,4096 px,4096 px,0,0.00%,exact,PASS
+rect ROI area,synthetic-roi-phantom block 64x64,1024.0 mm2,1023.9 mm2,0.100,0.01%,±1%,PASS
+distance,synthetic-ct-oblique D-E,40.0 mm,39.9 mm,0.1000,0.25%,±0.5 mm or ±1%,PASS
+AvgIP full slab,synthetic-volume-phantom axial centre,-40.5 HU,-40.5 HU,0.0000,0.00%,±0.5 HU,PASS
+MIP full slab,synthetic-volume-phantom axial centre,100.0 HU,100 HU,0.0000,0.00%,±0.5 HU,PASS
+MinIP full slab,synthetic-volume-phantom axial centre,-1024.0 HU,-1024 HU,0.0000,0.00%,±0.5 HU,PASS
+distance,"synthetic-ct-phantom, after UI zoom",50.0 mm,50 mm,0.0000,0.00%,±0.5 mm or ±1%,PASS
+distance,"synthetic-ct-phantom, after UI pan",50.0 mm,50 mm,0.0000,0.00%,±0.5 mm or ±1%,PASS
+distance,"synthetic-ct-phantom, after Flip H",50.0 mm,50 mm,0.0000,0.00%,±0.5 mm or ±1%,PASS
+distance,"synthetic-ct-phantom, DPR 2.0",50.0 mm,50 mm,0.0000,0.00%,±0.5 mm or ±1%,PASS
+distance,"synthetic-ct-phantom, after UI zoom",50.0 mm,50 mm,0.0000,0.00%,±0.5 mm or ±1%,PASS
+distance,"synthetic-ct-phantom, after layout 1x1->2x2",50.0 mm,49.7 mm,0.3000,0.60%,±0.5 mm or ±1%,PASS
+distance,"synthetic-ct-phantom, after viewport resize 1400x900 -> 1100x750",50.0 mm,50.1 mm,0.1000,0.20%,±0.5 mm or ±1%,PASS
+distance (uncalibrated),ADV-no-ipp.dcm (no IPP),pixels only; no mm,Measure: click two points on the image. | uncalibrated — pixels only | Key image,n/a,n/a,no mm value,FAIL

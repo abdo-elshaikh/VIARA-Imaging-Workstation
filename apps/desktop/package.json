@@ -1,0 +1,68 @@
+{
+  "build": {
+    "appId": "com.viara.desktop",
+    "directories": {
+      "output": "release"
+    },
+    "extraResources": [
+      {
+        "from": "viewer-dist",
+        "to": "viewer-dist"
+      }
+    ],
+    "files": [
+      "dist/**/*",
+      "package.json",
+      "NOTICE"
+    ],
+    "linux": {
+      "category": "Graphics",
+      "target": [
+        "AppImage"
+      ],
+      "maintainer": "VIARA Imaging Workstation"
+    },
+    "nsis": {
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "oneClick": false
+    },
+    "productName": "VIARA Desktop Workstation",
+    "win": {
+      "artifactName": "${productName}-${version}-setup.${ext}",
+      "target": [
+        "nsis"
+      ]
+    }
+  },
+  "description": "VIARA Desktop Workstation — Electron shell around the shared VIARA viewer (apps/viewer). Not for diagnostic use.",
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0",
+    "typescript": "^5.9.3"
+  },
+  "license": "UNLICENSED",
+  "main": "dist/main.js",
+  "name": "viara-desktop",
+  "private": true,
+  "scripts": {
+    "build:main": "tsc -p tsconfig.json",
+    "copy-viewer-dist": "node scripts/copy-viewer-dist.mjs",
+    "dev": "electron . --dev",
+    "dist:linux": "npm run generate-notice && npm run build:main && npm run copy-viewer-dist && electron-builder --linux",
+    "dist:win": "npm run generate-notice && npm run build:main && npm run copy-viewer-dist && electron-builder --win --dir",
+    "dist:win-installer": "npm run generate-notice && npm run build:main && npm run copy-viewer-dist && electron-builder --win nsis",
+    "pack:linux": "npm run generate-notice && npm run build:main && npm run copy-viewer-dist && electron-builder --linux --dir",
+    "smoke": "npm run build:main && VIARA_DESKTOP_SMOKE_TEST=1 ELECTRON_DISABLE_SANDBOX=1 xvfb-run -a electron .",
+    "start": "npm run build:main && electron .",
+    "test:ipc-validation": "npm run build:main && node --test scripts/test-ipc-validation.mjs",
+    "test:navigation-policy": "npm run build:main && node --test scripts/test-navigation-policy.mjs",
+    "test:mount": "node scripts/mount-check.mjs",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "generate-notice": "node ../../scripts/generate-desktop-notice.mjs"
+  },
+  "type": "commonjs",
+  "version": "0.1.0"
+}

@@ -1,0 +1,150 @@
+{
+  "dist": "index-DpX6Fojy.js",
+  "results": [
+    {
+      "name": "P10-clean truncated DICOM",
+      "ok": null,
+      "actual": "studies=0 slice=[] pageErrors=0 errArea=Some files could not be imported: | TRUNCATED-0001.dcm: PixelData in file TRUNCATED-0001.dcm is truncated: declared 131072 bytes at offset 1088 but the file is only 2048 bytes. | Cache 0.0 MB / 512 MB · 0 images (tracked this session) | Stack | MPR | Protocol | CT — Axial + MPR (2x2) | MR — Multi-series (2x2) | DX / CR — Single image (1x1) | US — Dual (1x2) | Default — Single viewport (1x1) | session override | 90° | 90° | Cine | fps | 1 | 4 | 8 | 16 | 30 | WW | WL | Preset… shot=(none)"
+    },
+    {
+      "name": "P10-clean empty DICOM",
+      "ok": null,
+      "actual": "studies=0 slice=[] pageErrors=0 errArea=Some files could not be imported: | EMPTY-0001.dcm: Not a readable DICOM file: dicomParser.readFixedString: attempt to read past end of buffer | Cache 0.0 MB / 512 MB · 0 images (tracked this session) | Stack | MPR | Protocol | CT — Axial + MPR (2x2) | MR — Multi-series (2x2) | DX / CR — Single image (1x1) | US — Dual (1x2) | Default — Single viewport (1x1) | session override | 90° | 90° | Cine | fps | 1 | 4 | 8 | 16 | 30 | WW | WL | Preset… | Brain (80/40) | Lung (1500/-600) | Bo shot=(none)"
+    },
+    {
+      "name": "P10-clean no-PixelData DICOM",
+      "ok": null,
+      "actual": "studies=0 slice=[] pageErrors=0 errArea=Some files could not be imported: | NO-PIXELDATA-0001.dcm: No PixelData (7FE0,0010) in file NO-PIXELDATA-0001.dcm — the file has no image data and cannot be displayed. | Cache 0.0 MB / 512 MB · 0 images (tracked this session) | Stack | MPR | Protocol | CT — Axial + MPR (2x2) | MR — Multi-series (2x2) | DX / CR — Single image (1x1) | US — Dual (1x2) | Default — Single viewport (1x1) | session override | 90° | 90° | Cine | fps | 1 | 4 | 8 | 16 | 30 | WW | WL | Preset… | Brain (8 shot=(none)"
+    },
+    {
+      "name": "P10-clean non-DICOM .txt",
+      "ok": null,
+      "actual": "studies=0 slice=[] pageErrors=0 errArea=Some files could not be imported: | w5-not-dicom.txt: Not a readable DICOM file: dicomParser.readFixedString: attempt to read past end of buffer | Cache 0.0 MB / 512 MB · 0 images (tracked this session) | Stack | MPR | Protocol | CT — Axial + MPR (2x2) | MR — Multi-series (2x2) | DX / CR — Single image (1x1) | US — Dual (1x2) | Default — Single viewport (1x1) | session override | 90° | 90° | Cine | fps | 1 | 4 | 8 | 16 | 30 | WW | WL | Preset… | Brain (80/40) | Lung (1500/-600) |  shot=(none)"
+    },
+    {
+      "name": "P10-clean unknown transfer syntax 1.2.840.10008.1.2.4.99",
+      "ok": null,
+      "actual": "studies=1 slice=[Slice 1 / 1] pageErrors=0 errArea=(none) shot=/home/hatch/workspace/.verify-tmp/w5/w5-unknown-transfer-syntax-1-2-840-10008-1-2-4-99.png"
+    },
+    {
+      "name": "P10-clean JPEG baseline TS 1.2.840.10008.1.2.4.50",
+      "ok": null,
+      "actual": "studies=1 slice=[Slice 1 / 1] pageErrors=0 errArea=(none) shot=/home/hatch/workspace/.verify-tmp/w5/w5-jpeg-baseline-ts-1-2-840-10008-1-2-4-50.png"
+    },
+    {
+      "name": "P10-clean multiframe 3 frames",
+      "ok": null,
+      "actual": "studies=1 slice=[Slice 1 / 1] pageErrors=0 errArea=(none) shot=/home/hatch/workspace/.verify-tmp/w5/w5-multiframe-3-frames.png"
+    },
+    {
+      "name": "P10-clean missing IPP",
+      "ok": null,
+      "actual": "studies=1 slice=[Slice 1 / 1] pageErrors=0 errArea=(none) shot=(none)"
+    },
+    {
+      "name": "P10-clean zero PixelSpacing",
+      "ok": null,
+      "actual": "studies=1 slice=[Slice 1 / 1] pageErrors=0 errArea=(none) shot=(none)"
+    },
+    {
+      "name": "P10-clean conflicting-identity file ALONE",
+      "ok": null,
+      "actual": "studies=1 slice=[Slice 1 / 1] pageErrors=0 errArea=(none) shot=(none)"
+    },
+    {
+      "name": "P10 multiframe: only frame 1 reachable, warned (not silent)",
+      "ok": true,
+      "actual": "VIARA Imaging Workstation | MVP — NOT FOR DIAGNOSTIC USE | VIARA Web Viewer | Viewer ready · 1 file(s) imported | Import files | Import folder | Close study | Close all | Compare studies | Current | Phantom^ROI · — | Prior | Phantom^ROI · — | Compare | STUDIES (1) | ‹ Prev | Study 1 of 1 | Next › | Phantom^ROI | ID: VIARA-ROI-001 · CT | Study UID: 1.2.826.0.1.3680043.8.49… | no preview | VIARA mul"
+    },
+    {
+      "name": "P11 QIDO-RS via UI finds 4 studies",
+      "ok": true,
+      "actual": "DICOMWEB |  | Local import is the primary MVP path. This panel stores a DICOMweb base URL + study-scoped bearer token (session only) and runs a real QIDO-RS search against it. WADO-RS retrieval (frames / instances) is implemented in lib/dicomweb.ts. No Orthanc REST, no hardcoded credentials. Note: w"
+    },
+    {
+      "name": "P11 PACS-down shows actionable error",
+      "ok": true,
+      "actual": "DICOMWEB |  | Local import is the primary MVP path. This panel stores a DICOMweb base URL + study-scoped bearer token (session only) and runs a real QIDO-RS search against it. WADO-RS retrieval (frames / instances) is implemented in lib/dicomweb.ts. "
+    },
+    {
+      "name": "P11 slow network shows loading indicator (Searching…)",
+      "ok": true,
+      "actual": "DICOMWEB |  | Local import is the primary MVP path. This panel stores a DICOMweb base URL + study-scoped bearer token (session only) and runs a real Q"
+    },
+    {
+      "name": "P11 30 s timeout in UI",
+      "ok": false,
+      "actual": "1256 ms :: DICOMWEB |  | Local import is the primary MVP path. This panel stores a DICOMweb base URL + study-scoped bearer token (session only) and runs a real Q"
+    },
+    {
+      "name": "P11 malformed QIDO response surfaced (not silent, not fake studies)",
+      "ok": true,
+      "actual": "DICOMWEB |  | Local import is the primary MVP path. This panel stores a DICOMweb base URL + study-scoped bearer token (session only) and runs a real QIDO-RS search against it. WADO-RS retrieval (frames / instances) is implemented in lib/dicomweb.ts. "
+    },
+    {
+      "name": "P11 DICOMweb run zero page errors",
+      "ok": true,
+      "actual": "none"
+    },
+    {
+      "name": "P11/B-14 launch clears lingering settings token",
+      "ok": true,
+      "actual": "settings token after launch=null"
+    },
+    {
+      "name": "P11/B-14 launch token stored",
+      "ok": true,
+      "actual": "stored=remediation-scoped-token"
+    },
+    {
+      "name": "P11/B-14 launched session QIDO succeeds with launch token (not 401)",
+      "ok": false,
+      "actual": "DICOMWEB |  | Local import is the primary MVP path. This panel stores a DICOMweb base URL + study-scoped bearer token (session only) and runs a real QIDO-RS search against it. WADO-RS retrieval (frames / instances) is implemented in lib/dicomweb.ts. "
+    },
+    {
+      "name": "P11/B-01 launch panel before renewal",
+      "ok": null,
+      "actual": "Launched from VIARA | Study: 1.2.826.0.1.3680043.8.498.38038141909108577931230305512492347028 | Study-scoped token stored for this session only. Only this study can be opened. | Session token expires at 12:25:01 PM — renewed automatically every 8 minutes while this tab stays open."
+    },
+    {
+      "name": "P11/B-01 renewal fires at 8 min, renewed token stored",
+      "ok": true,
+      "actual": "stored=mock-renewed-token"
+    },
+    {
+      "name": "P11/SEC-03 expired patient launch reports token-expired (not \"no launch\")",
+      "ok": true,
+      "actual": "VIARA Imaging Workstation | MVP — NOT FOR DIAGNOSTIC USE | VIARA Patient Viewer | Viewer ready | Import files | Import folder | Close study | Close all | عارض المريض / Patient Viewer | Patient Viewer / عارض المريض | عارض المريض / Patient Viewer | Launch token has expired. Return to VIARA and launch "
+    },
+    {
+      "name": "P11 failed launch leaves no token in URL fragment",
+      "ok": true,
+      "actual": "hash="
+    },
+    {
+      "name": "P11 tampered-UID patient launch does NOT load the out-of-scope study",
+      "ok": true,
+      "actual": "VIARA Imaging Workstation | MVP — NOT FOR DIAGNOSTIC USE | VIARA Patient Viewer | Viewer ready | Import files | Import folder | Close study | Close all | عارض المريض / Patient Viewer | Patient Viewer / عارض المريض | Session valid until 12:25:01 PM — patient sessions last 10 minutes and are not renew"
+    },
+    {
+      "name": "P11 token in QUERY string is ignored (no launch token stored)",
+      "ok": false,
+      "actual": "stored=remediation-scoped-token"
+    },
+    {
+      "name": "P11 out-of-scope local import refused (0 studies loaded)",
+      "ok": true,
+      "actual": "VIARA Imaging Workstation | MVP — NOT FOR DIAGNOSTIC USE | VIARA Web Viewer | Viewer ready | Import files | Import folder | Close study | Close all | Launched from VIARA | Study: 1.2.826.0.1.3680043.8.498.38038141909108577931230305512492347028 | Study-scoped token stored for this session only. Only "
+    },
+    {
+      "name": "P11/B-02 second import merges (prior study kept)",
+      "ok": true,
+      "actual": "study-headers=3"
+    },
+    {
+      "name": "P11/B-03 duplicate re-import does not double the stack",
+      "ok": true,
+      "actual": ""
+    }
+  ]
+}

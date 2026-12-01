@@ -1,0 +1,66 @@
+Finding ID,Workstream,Verdict,Severity,Evidence summary,Coordinator adjudication
+ADV-02,w6,CONFIRMED-FIXED,P3,Entrypoint suite 32/32; manual stray test; live nginx header 2026-12-01.,
+B-04,w6,CONFIRMED-FIXED,P1,main.ts sandbox/contextIsolation/nodeIntegration flags; smoke log 2026-12-01; IPC suite 13/13 PASS under /tmp.,
+B-12,w6,CONFIRMED-FIXED,P1,Headless B-12 probe (staff seed + patient launch of same UID): no staff key images/measurements leak.,
+B-14,w6,CONFIRMED-FIXED,P1,Probe log 2026-12-01 (W6-2 PASS); dicomweb unit tests 39/39.,"PARTIAL — W1 recorded CONFIRMED-FIXED (guards/storage), W5 reproduced the panel mount-time stale-token send (A5-02). The panel path is the decisive reproduction: PARTIAL."
+B-16,w6,STILL FAILING,P2,"Wave 5 re-attempt 2026-12-01 (npm run dist:win-installer, ONCE): exit 1, failedTask=build, ""wine process failed 1"" — wine: failed to load L""\\??\C:\windows\syswow64\ntdll.dll"" error c0000135 (Wine 9.0 wine64, no 32-bit support). Payload rebuilt from the current dist (viara-desktop-0.1.0-x64.nsis.7z, 123,267,251 bytes, md5 31aff80edd8c6e293a29535b8937903f); 190,477-byte .exe stub deleted (NSIS exehead only). Log: ~/workspace/.verify-tmp/wave5/b16-win-installer.log. Evidence: audit/remediation/wave5-release-delivery.md §2.","STILL FAILING — no Windows installer; wine32 missing (W1, W6 agree; Wave 5 re-attempt failed identically)."
+B-17,w6,CONFIRMED-FIXED,P2,Probe log W6-7a/b/c PASS; modes unit tests 39/39; all tested refusals work as specified.,
+PERF-002,w4,CONFIRMED-FIXED,P2,"probe2 entryTiming_debug: {moduleInitMs:391, mountMs:976, timeToMountMs:585, firstPaintMs:168} - timeToFirstPaintMs correctly ABSENT (168 < 391, paint predates module init); getEntryTiming omits the field when firstPaintMs < MODULE_INIT_MS; plain load publishes nothing (gated behind ?debug= per AUD-18, by design).",
+READ-01,w6,FIXED_NOT_VERIFIED,P2,"Wave 5 re-pack: AppImage 128,663,723 bytes, md5 a5ed8f05fe18c2956f1dbba9869d73ad. Verified by extraction: embedded bundle is index-D8krKyTt.js (md5 00ade9dd4d3db74df9cfba1d486a7b49) — the audited Wave 4 dist; embedded viewer-dist byte-identical to apps/viewer/dist. AppImage smoke exit 0, IPC 13/13 PASS, upgrade/rollback PASS. Evidence: audit/remediation/wave5-release-delivery.md §1.",FIXED_NOT_VERIFIED — Wave 5 re-pack embeds the audited dist (Phase 22 re-audit decides verification).
+SEC-02,w6,CONFIRMED-FIXED,P2,Probe log 2026-12-01 (W6-5a/b/c PASS); audit.test.ts 27/27.,
+SEC-06,w6,CONFIRMED-FIXED,P2,Live nginx header 2026-12-01; entrypoint suite 32/32.,
+SEC-07,w6,CONFIRMED-FIXED,P3,Entrypoint suite 32/32 (2026-12-01); hostile-value run output.,
+V3-01,w4,FIXED_NOT_VERIFIED,P3,"Wave 4: real split — new importWarnings state; warnings render in their own .import-warnings block headed ""Import warnings:"" (warn colour); errors keep .import-errors + ""Some files could not be imported:"". wave4-check W4-18 PASS + third-adv01-check 6/6 PASS on the exact new dist dist index-D8krKyTt.js (md5 00ade9dd4d3db74df9cfba1d486a7b49): warning ""Series 1.2.3.4.5.101 mixes modalities CT and MR (study 1.2.3.4.5.100) - displayed as one series; verify before reading."" in .import-warnings; no .import-errors block; files still import (Slice 1 / 2). third-adv01-check.mjs selector updated to .import-errors,.import-warnings (deliberate UI change).",
+V3-02,w6,NOT REPRODUCIBLE,P3,release/ listing 2026-12-01.,NOT REPRODUCIBLE — W6: win-unpacked/ is gone (trashed by the parent agent after v7 upload).
+V3-03,w4,FIXED_NOT_VERIFIED,P3,"Wave 4: deployment/nginx/nginx.conf:14-17 stale comment replaced with the verified record: nginx -t WAS run and passes (twice 2026-12-01: the audit run and the Wave 4 re-run with the nginx 1.24.0 binary extracted from the Ubuntu package; VM-only adjustments user root; + stubs). The Docker-host run (nginx:1.27-alpine, user nginx;) is still NOT_VERIFIED.",
+V4-01,w4,FIXED_NOT_VERIFIED,P3,"Wave 4 (A4-10 root cause): hint shortened to ""Viewer ready - N file(s)"" (~125 px, was ~178 px) + mode pill hidden below 1366 px. wave4-check W4-04 PASS on the exact new dist dist index-D8krKyTt.js (md5 00ade9dd4d3db74df9cfba1d486a7b49): desktop 1400x900 hint not truncated (sw 122, cw 122); web 1280x720 not truncated.",
+V4-02,w4,FIXED_NOT_VERIFIED,P3,"Wave 4: patient preset placeholder shortened to ""Preset / اعداد"" + CSS .patient-toolbar select { min-width: 170px; }. wave4-check W4-05 PASS on the exact new dist dist index-D8krKyTt.js (md5 00ade9dd4d3db74df9cfba1d486a7b49): placeholder ""Preset / اعداد"", canvas-measured text width 77 px vs select clientWidth 168 px; zoomed screenshot ~/workspace/.verify-tmp/wave4/patient-preset-zoom.png shows the full text with no clipping (RTL rendering, dropdown arrow on the left).",
+B-01,w1,CONFIRMED-FIXED,P1,Renewal loop + R6 reproduced,
+B-05,w1,CONFIRMED-FIXED,P1,Gate works on exact dist + negative test,
+B-17,w1,CONFIRMED-FIXED,P1,Guards at all call sites + R9,
+PAR-04,w1,CONFIRMED-FIXED,P3,"Matrix corrected to PARTIAL, code matches",
+PAR-05,w1,CONFIRMED-FIXED,P3,"Matrix corrected to PARTIAL, code matches",
+PAR-07,w1,CONFIRMED-FIXED,P3,Phase-2 33/33 re-run; JPEG Baseline only,
+PAR-08,w1,CONFIRMED-FIXED,P3,Arch 3.1 corrected; protocols still fixed catalogue,
+PAR-09,w1,CONFIRMED-FIXED,P3,Arch 3.1 corrected,
+PAR-12,w1,CONFIRMED-FIXED,P3,Multiframe warning at import,
+SEC-06,w1,CONFIRMED-FIXED,P2,Explicit CSP include + entrypoint 32/32,
+B-16,w1,STILL FAILING,P1,"Wave 5 re-attempt 2026-12-01: npm run dist:win-installer exit 1 at makensis — wine: failed to load L""\\??\C:\windows\syswow64\ntdll.dll"" error c0000135; no Windows .exe produced (190,477-byte stub deleted). Evidence: audit/remediation/wave5-release-delivery.md §2.",
+B-03,w2,CONFIRMED-FIXED,P1,Dedupe reproduced,
+B-06,w2,CONFIRMED-FIXED,P1,Corrupt file refused,
+B-07,w2,CONFIRMED-FIXED,P1,No-PixelData file refused,
+B-08,w2,CONFIRMED-FIXED,P1,Flip changes pixels,
+B-09,w2,CONFIRMED-FIXED,P1,Rotate changes pixels,
+B-10,w2,CONFIRMED-FIXED,P1,Markers track transforms,
+B-11,w2,CONFIRMED-FIXED,P1,AvgIP -40.5 HU,
+B-13,w2,CONFIRMED-FIXED,P1,Both conflict shapes refused naming both IDs,
+AUD-07,w2,CONFIRMED-FIXED,P2,All 4 rescale variants exact,
+AUD-09,w2,CONFIRMED-FIXED,P2,Multiframe -> 1 image + explicit limitation,PARTIAL — W2 recorded the limitation as fixed (frame-1 + note); W3 shows the note is unconditional static text with a stale code comment. The behaviour is fixed; the presentation is partial.
+AUD-10,w2,CONFIRMED-FIXED,P2,Explicit decode error for unknown TS,
+AUD-16,w2,CONFIRMED-FIXED,P3,Zero-length angle notice,
+GEO-05,w2,CONFIRMED-FIXED,P3,Combined oblique labels,
+ADV-01,w2,CONFIRMED-FIXED,P3,CT+MR series-modality warning,
+DIC-03,w2,CONFIRMED-FIXED,P2,"Wave 2 re-run closes it: headless W2-21 on the uncalibrated NOGEOM file - two clicks 24 px apart -> readout ""Distance: 24.0 px (uncalibrated - pixels only)"", no mm claim. Wave 1 probe A2-09 still PASS on the new dist (8.1 px). Dist index-B3-BnmVB.js (md5 672acd3fe6f0ce7f82cbd4b5160b4312, CSS index-C4OvomXD.css); wave2-check 62/62.",
+B-02,w3,CONFIRMED-FIXED,P1,2 studies preserved on merge,
+B-11,w3,CONFIRMED-FIXED,P1,AvgIP -40.5 HU exact,
+B-15,w3,CONFIRMED-FIXED,P2,Cache eviction 7/7; plateau 512.0 MB / 256 images,"CONFIRMED-FIXED — W3 and W5 agree (7/7 eviction, plateau 512.0 MB / 256 images)."
+G3-10,w3,CONFIRMED-FIXED,P3,Settings token survives close-study (by design),
+AUD-09,w3,CONFIRMED-FIXED,P2,"Wave 2: note is conditional (only for actually-multiframe files, data-testid multiframe-note) and the stale comment is fixed; headless W2-18: note absent after plain multi-slice phantom import, present after MF-0001 import. Dist index-B3-BnmVB.js (md5 672acd3fe6f0ce7f82cbd4b5160b4312, CSS index-C4OvomXD.css); wave2-check 62/62.",PARTIAL — W2 recorded the limitation as fixed (frame-1 + note); W3 shows the note is unconditional static text with a stale code comment. The behaviour is fixed; the presentation is partial.
+PERF-004,w3,PARTIAL,P3,7 images at slice 100 (auditor: 8); 10 at slice 180; bounded by eviction,
+PERF-006,w3,NOT REPRODUCIBLE,P3,+1.2 MB over 5 cycles vs auditor +27.8 MB over 10,"PARTIAL — W3 NOT_REPRODUCIBLE (+1.2 MB/5 cycles), W5 PARTIAL (small residual +1.7 MB/10 cycles after forced GC). Runaway growth is gone; a small residual remains."
+B-01,w5,CONFIRMED-FIXED,P1,Renewal fires at 8 min (mock),
+B-02,w5,CONFIRMED-FIXED,P1,Merge preserved,
+B-03,w5,CONFIRMED-FIXED,P1,Dedupe reproduced,
+B-06,w5,CONFIRMED-FIXED,P1,Truncated refused,
+B-07,w5,CONFIRMED-FIXED,P1,No-PixelData refused,
+PERF-002,w5,CONFIRMED-FIXED,P3,Entry timing coherent,
+PERF-005,w5,CONFIRMED-FIXED,P3,Entrypoint escaping; hostile URLs round-trip sanitised,
+SEC-07,w5,CONFIRMED-FIXED,P3,Entrypoint escaping (same as PERF-005),
+ADV-02,w5,CONFIRMED-FIXED,P2,CSP wildcard include; stray evil file ignored by live nginx,
+SEC-06,w5,CONFIRMED-FIXED,P2,CSP connect-src; live header verified,
+SEC-03,w5,CONFIRMED-FIXED,P3,Expired token reported correctly,
+B-15,w5,CONFIRMED-FIXED,P2,Eviction 7/7 re-run,"CONFIRMED-FIXED — W3 and W5 agree (7/7 eviction, plateau 512.0 MB / 256 images)."
+B-14,w5,PARTIAL,P1,Panel mount-time stale token send (A5-02),"PARTIAL — W1 recorded CONFIRMED-FIXED (guards/storage), W5 reproduced the panel mount-time stale-token send (A5-02). The panel path is the decisive reproduction: PARTIAL."
+PERF-004,w5,CONFIRMED-FIXED,P3,"Wave 3 A5-05 fix: rapid-nav growth +3 (1->4 images, 10 jumps, w5 method), threshold <=3 — wave3-check W3-01 PASS on final dist index-DomK_zF5.js (md5 fd8f3232493cf237fd069d676268110f); Vitest 645/645. Closes via A5-05.",
+PERF-006,w5,PARTIAL,P3,"Wave 3 re-measurement (w5 method, forced GC): before +1.7 MB/10 cycles (22.7->24.4) reproduced exactly; after ABA-safe remove-based fix +1.6 MB/10 cycles (22.8->24.4) — PASS (<15 MB). A purge-based fix measured +0.4 MB but introduced a fileManager id-reuse data-integrity bug (A3-08 AvgIP -274.7 HU) and was reverted. Residual retaining path identified: stale post-purge loads re-caching under old URIs + fileManager array growth.","PARTIAL — W3 NOT_REPRODUCIBLE (+1.2 MB/5 cycles), W5 PARTIAL (small residual +1.7 MB/10 cycles after forced GC). Runaway growth is gone; a small residual remains."
+PERF-009,w5,STILL FAILING,P3,Frame input silently ignored,

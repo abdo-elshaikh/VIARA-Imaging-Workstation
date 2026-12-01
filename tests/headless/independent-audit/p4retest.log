@@ -1,0 +1,18 @@
+dist bundle: index-DsypEMLi.js md5=2b25a8e5181ac78b2b3aa70988f3bc05
+INFO  P4R-viewport box  :: {"x":270,"y":246,"width":704,"height":390}
+INFO  P4R-panel after point click  :: MEASUREMENTS | Ahmed^Mohamed · VIARA-ISO-001 | Undo | Redo | ☆ Bookmark frame | Series …9940908594542029 | Frame 1 | Point | Point 1 | calibrated | Edit | Delete | Delete all 1 measurement(s) | KEY IM
+PASS  P4R-a point measurement appears in the panel  :: MEASUREMENTS | Ahmed^Mohamed · VIARA-ISO-001 | Undo | Redo | ☆ Bookmark frame | Series …9940908594542029 | Frame 1 | Point | Point 1 | cal
+INFO  P4R-key-image buttons found  :: 1
+INFO  P4R-persisted record  :: {"version":1,"studyInstanceUID":"1.2.826.0.1.3680043.8.498.63670198670743084921363012413450714471","measurements":[{"imageId":"dicomfile:0","studyInstanceUID":"1.2.826.0.1.3680043.8.498.63670198670743084921363012413450714471","seriesInstanceUID":"1.2.826.0.1.3680043.8.498.80202363158432479144649940908594542029","sopInstanceUID":"1.2.826.0.1.3680043.8.498.32593980424931217801682645658607101158","frameNumber":0,"calibrated":true,"kind":"point","point":{"row":127.5,"col":127.5},"label":"Point 1","id":"meas-1","unit":"mm","patientPoints":[[63.75,63.75,-1]],"savedAt":"2026-12-01T07:59:00.535Z"}],"k
+PASS  P4R-b staff seed persisted (measurement + 1 key image)  :: measurements=1, keyImages=1, pageErrors=none
+PASS  P4R-c patient-config copy is the same bundle  :: 2b25a8e5181ac78b2b3aa70988f3bc05
+PASS  P4R-d config-driven mode resolves to Patient Viewer (no ?mode= param)  :: mode-label=VIARA Patient Viewer
+INFO  P4R-e key-image list in config-driven patient session  :: لا توجد صور رئيسية بعد / No key images yet
+PASS  P4R-e config-driven patient launch: staff key images must NOT appear  :: no key images shown
+INFO  P4R-f staff record after patient session  :: measurements=0, keyImages=0
+PASS  P4R-g zero page errors in race run  :: none
+INFO  P3R-c expired token in patient mode  :: expired-word=false, no-launch-screen=true, images=false
+INFO  P3R-c body text  :: VIARA Imaging Workstationعارض الصور — VIARA | MVP — NOT FOR DIAGNOSTIC USE | VIARA Patient Viewer | Viewer ready | Import files | Import folder | Close study | عارض المريض / Patient Viewer | Patient Viewer / عارض المريض | عارض المريض / Patient Viewer | No study was launched for Patient Viewer. Open your images from VIARA. لم يتم فتح أي دراسة — افتح صورك من نظام VIARA. | Refusal code: no-launch. No study was loaded. |  | لا توجد دراسة مفتوحة / No study open |  | السابق / Previous | لا توجد دراسة 
+PASS  P3R-c expired token loads nothing  :: no images
+
+==== 7 PASS, 0 FAIL, 8 INFO (of 15) ====

@@ -1,0 +1,500 @@
+{
+  "error": "Error: locator.innerText: Error: strict mode violation: locator('.settings').filter({ hasText: 'DICOMweb' }) resolved to 2 elements:\n    1) <div class=\"settings\">…</div> aka getByText('DICOMwebLocal import is the')\n    2) <div class=\"settings\">…</div> aka getByText('Audit logLocal audit trail (')\n\nCall log:\n  - waiting for locator('.settings').filter({ hasText: 'DICOMweb' })\n",
+  "results": [
+    {
+      "name": "MOCK no token -> GET /studies",
+      "ok": null,
+      "actual": "401 {\"error\":\"Access Denied: No Token Provided\"}"
+    },
+    {
+      "name": "MOCK wrong token -> GET /studies",
+      "ok": null,
+      "actual": "401 {\"error\":\"Invalid Token\",\"code\":\"INVALID_ACCESS_TOKEN\"}"
+    },
+    {
+      "name": "MOCK expired token -> GET /studies",
+      "ok": null,
+      "actual": "401 {\"error\":\"Access token expired\",\"code\":\"TOKEN_EXPIRED\"}"
+    },
+    {
+      "name": "MOCK valid token + bare browse -> GET /studies",
+      "ok": null,
+      "actual": "200 []"
+    },
+    {
+      "name": "MOCK bare browse 200 [] + scoped header",
+      "ok": true,
+      "actual": "status=200 header=empty-study-browse body=[]"
+    },
+    {
+      "name": "MOCK valid token + in-scope study query",
+      "ok": null,
+      "actual": "200 [{\"0020000D\":{\"vr\":\"UI\",\"Value\":[\"1.2.826.0.1.3680043.8.498.38038141909108577931230305512492347028\"]},\"00100010\":{\"vr\":\"PN\",\"Value\":[{\"Alphabetic\":\"Phantom^Test"
+    },
+    {
+      "name": "MOCK valid token + OUT-OF-SCOPE study query (attack)",
+      "ok": null,
+      "actual": "403 {\"error\":\"PACS viewer session is not scoped to this study\"}"
+    },
+    {
+      "name": "MOCK out-of-scope query refused 403",
+      "ok": true,
+      "actual": "status=403"
+    },
+    {
+      "name": "MOCK valid token + out-of-scope series path (attack)",
+      "ok": null,
+      "actual": "403 {\"error\":\"PACS viewer session is not scoped to this study\"}"
+    },
+    {
+      "name": "MOCK out-of-scope path refused 403",
+      "ok": true,
+      "actual": "status=403"
+    },
+    {
+      "name": "MOCK valid token + tampered UID in path (attack)",
+      "ok": null,
+      "actual": "403 {\"error\":\"PACS viewer session is not scoped to this study\"}"
+    },
+    {
+      "name": "MOCK tampered/unknown UID refused 403",
+      "ok": true,
+      "actual": "status=403"
+    },
+    {
+      "name": "MOCK token in QUERY string ?token= (gateway fallback?)",
+      "ok": null,
+      "actual": "401 {\"error\":\"Access Denied: No Token Provided\"}"
+    },
+    {
+      "name": "MOCK query-string token accepted?",
+      "ok": null,
+      "actual": "status=401 (mock behaviour; viewer must never send it)"
+    },
+    {
+      "name": "MOCK STOW-RS POST /studies (write attempt)",
+      "ok": null,
+      "actual": "405 {\"error\":\"Only GET is supported by the mock server\"}"
+    },
+    {
+      "name": "MOCK STOW-RS POST not accepted as write",
+      "ok": true,
+      "actual": "status=405"
+    },
+    {
+      "name": "MOCK C-ECHO analogue: OPTIONS /studies",
+      "ok": null,
+      "actual": "204 "
+    },
+    {
+      "name": "MOCK renewal POST 200 + renewed token",
+      "ok": true,
+      "actual": "status=200 token=mock-renewed-token"
+    },
+    {
+      "name": "MOCK renewed token accepted for in-scope query",
+      "ok": null,
+      "actual": "200 [{\"0020000D\":{\"vr\":\"UI\",\"Value\":[\"1.2.826.0.1.3680043.8.498.38038141909108577931230305512492347028\"]},\"00100010\":{\"vr\":\"PN\",\"Value\":[{\"Alphabetic\":\"Phantom^Test"
+    },
+    {
+      "name": "MOCK renewed token works",
+      "ok": true,
+      "actual": "status=200"
+    },
+    {
+      "name": "MOCK renew with EXPIRED token (attack)",
+      "ok": null,
+      "actual": "401 {\"error\":\"Access token expired\"}"
+    },
+    {
+      "name": "MOCK renew with expired token refused 401",
+      "ok": true,
+      "actual": "status=401"
+    },
+    {
+      "name": "MOCK unscoped QIDO returns 4 studies",
+      "ok": true,
+      "actual": "status=200 n=4"
+    },
+    {
+      "name": "MOCK WADO frame exact 131072 B",
+      "ok": true,
+      "actual": "status=200 bytes=131072"
+    },
+    {
+      "name": "MOCK bad-json endpoint",
+      "ok": null,
+      "actual": "status=200 body=this is not json"
+    },
+    {
+      "name": "MOCK /__test/hang never responds (5s client abort)",
+      "ok": null,
+      "actual": "5003 ms, TimeoutError"
+    },
+    {
+      "name": "PERF cold load 1",
+      "ok": null,
+      "actual": "wall=1764 ms entryTiming={\"moduleInitMs\":510.19999999995343,\"recordedAtMs\":1594.1999999999534,\"mountMs\":1594.1000000000931,\"timeToMountMs\":1083.9000000001397,\"firstPaintMs\":184}"
+    },
+    {
+      "name": "PERF cold load 2",
+      "ok": null,
+      "actual": "wall=1560 ms entryTiming={\"moduleInitMs\":558.7999999998137,\"recordedAtMs\":1293.1999999999534,\"mountMs\":1293.0999999998603,\"timeToMountMs\":734.3000000000466,\"firstPaintMs\":136}"
+    },
+    {
+      "name": "PERF cold load 3",
+      "ok": null,
+      "actual": "wall=1285 ms entryTiming={\"moduleInitMs\":470.30000000004657,\"recordedAtMs\":1083.3000000000466,\"mountMs\":1083.1000000000931,\"timeToMountMs\":612.8000000000466,\"firstPaintMs\":208}"
+    },
+    {
+      "name": "PERF cold load < 10 s (all 3)",
+      "ok": true,
+      "actual": "cold=1764,1560,1285 ms"
+    },
+    {
+      "name": "PERF timeToFirstPaintMs never negative/omitted-when-early",
+      "ok": true,
+      "actual": "timeToMount=1083.9000000001397,734.3000000000466,612.8000000000466 firstPaint=184,136,208"
+    },
+    {
+      "name": "PERF baseline heap after mount",
+      "ok": null,
+      "actual": "{\"used\":15.7,\"total\":23.5}"
+    },
+    {
+      "name": "PERF mount zero page errors",
+      "ok": true,
+      "actual": "none"
+    },
+    {
+      "name": "PERF warm reload",
+      "ok": null,
+      "actual": "warm=801,532 ms"
+    },
+    {
+      "name": "P10 empty workspace shows no studies (no fake content)",
+      "ok": true,
+      "actual": "VIARA Imaging Workstation | MVP — NOT FOR DIAGNOSTIC USE | VIARA Web Viewer | Viewer ready | Import files | Import folder | Close study | Close all | No study loaded |  | Import DICOM files or launch from VIARA. |  | Compare"
+    },
+    {
+      "name": "P10 export refused on empty viewport (button disabled)",
+      "ok": true,
+      "actual": "disabled=true"
+    },
+    {
+      "name": "P10 cancel affordance visible in empty state",
+      "ok": null,
+      "actual": "matches=0"
+    },
+    {
+      "name": "PERF import 5-slice phantom",
+      "ok": null,
+      "actual": "183 ms cache=Cache 0.1 MB / 512 MB · 1 images (tracked this session) heap={\"used\":17.6,\"total\":23.7}"
+    },
+    {
+      "name": "PERF first image renders (canvas present)",
+      "ok": true,
+      "actual": "canvases=1"
+    },
+    {
+      "name": "PERF import 50-slice series",
+      "ok": null,
+      "actual": "304 ms cache=Cache 0.0 MB / 512 MB · 1 images (tracked this session) heap={\"used\":18.3,\"total\":27}"
+    },
+    {
+      "name": "PERF series switching / scroll latency (50-slice)",
+      "ok": null,
+      "actual": "to25=189 ms to50=106 ms to1=113 ms"
+    },
+    {
+      "name": "PERF frame navigation < 2 s each",
+      "ok": true,
+      "actual": "189,106,113 ms"
+    },
+    {
+      "name": "PERF-004 rapid-nav prefetch",
+      "ok": null,
+      "actual": "before=Cache 0.0 MB / 512 MB · 3 images (tracked this session) after=Cache 0.1 MB / 512 MB · 14 images (tracked this session) settled=Slice 25 / 50"
+    },
+    {
+      "name": "PERF import 24-slice volume",
+      "ok": null,
+      "actual": "73 ms cache=Cache 0.0 MB / 512 MB · 1 images (tracked this session) heap={\"used\":19.5,\"total\":29.8}"
+    },
+    {
+      "name": "PERF MPR init (study-header click -> MPR visible)",
+      "ok": null,
+      "actual": "113 ms"
+    },
+    {
+      "name": "PERF MPR visible within 10 s",
+      "ok": true,
+      "actual": "113 ms"
+    },
+    {
+      "name": "PERF segmentation threshold (24-slice volume)",
+      "ok": null,
+      "actual": "142 ms"
+    },
+    {
+      "name": "PERF threshold segmentation completes",
+      "ok": true,
+      "actual": "142 ms"
+    },
+    {
+      "name": "PERF 3D/rAF frame rate (SwiftShader software WebGL, NOT GPU)",
+      "ok": null,
+      "actual": "60.7 fps over 3 s"
+    },
+    {
+      "name": "PERF PNG export duration",
+      "ok": null,
+      "actual": "71 ms download=viara-export-1.2.826.0.1.3680043.8.498.47985815587769632956080489485005633774.png"
+    },
+    {
+      "name": "PERF PNG export produces a download",
+      "ok": true,
+      "actual": "download received"
+    },
+    {
+      "name": "PERF import 200-slice series",
+      "ok": null,
+      "actual": "917 ms cache=Cache 0.0 MB / 512 MB · 1 images (tracked this session) heap={\"used\":20.5,\"total\":28.6}"
+    },
+    {
+      "name": "PERF 200-slice import < 10 s",
+      "ok": true,
+      "actual": "917 ms"
+    },
+    {
+      "name": "PERF 200-slice at 50",
+      "ok": null,
+      "actual": "cache=Cache 0.0 MB / 512 MB · 4 images (tracked this session) heap={\"used\":20.6,\"total\":28.8}"
+    },
+    {
+      "name": "PERF 200-slice at 100",
+      "ok": null,
+      "actual": "cache=Cache 0.1 MB / 512 MB · 7 images (tracked this session) heap={\"used\":20.7,\"total\":28.9}"
+    },
+    {
+      "name": "PERF 200-slice at 150",
+      "ok": null,
+      "actual": "cache=Cache 0.1 MB / 512 MB · 10 images (tracked this session) heap={\"used\":20.7,\"total\":28.9}"
+    },
+    {
+      "name": "PERF 200-slice at 200",
+      "ok": null,
+      "actual": "cache=Cache 0.1 MB / 512 MB · 11 images (tracked this session) heap={\"used\":20.7,\"total\":28.9}"
+    },
+    {
+      "name": "PERF 200-slice at 100",
+      "ok": null,
+      "actual": "cache=Cache 0.1 MB / 512 MB · 13 images (tracked this session) heap={\"used\":20.8,\"total\":28.9}"
+    },
+    {
+      "name": "PERF-006 open/close cycle 1",
+      "ok": null,
+      "actual": "heapUsed=20.9 MB total=31.5 MB cache=Cache 0.0 MB / 512 MB · 0 images"
+    },
+    {
+      "name": "PERF-006 open/close cycle 2",
+      "ok": null,
+      "actual": "heapUsed=21.1 MB total=31.6 MB cache=Cache 0.0 MB / 512 MB · 0 images"
+    },
+    {
+      "name": "PERF-006 open/close cycle 3",
+      "ok": null,
+      "actual": "heapUsed=21.3 MB total=28.2 MB cache=Cache 0.0 MB / 512 MB · 0 images"
+    },
+    {
+      "name": "PERF-006 open/close cycle 4",
+      "ok": null,
+      "actual": "heapUsed=21.5 MB total=28.4 MB cache=Cache 0.0 MB / 512 MB · 0 images"
+    },
+    {
+      "name": "PERF-006 open/close cycle 5",
+      "ok": null,
+      "actual": "heapUsed=21.7 MB total=29 MB cache=Cache 0.0 MB / 512 MB · 0 images"
+    },
+    {
+      "name": "PERF-006 open/close cycle 6",
+      "ok": null,
+      "actual": "heapUsed=21.9 MB total=29.1 MB cache=Cache 0.0 MB / 512 MB · 0 images"
+    },
+    {
+      "name": "PERF-006 open/close cycle 7",
+      "ok": null,
+      "actual": "heapUsed=22.1 MB total=28.5 MB cache=Cache 0.0 MB / 512 MB · 0 images"
+    },
+    {
+      "name": "PERF-006 open/close cycle 8",
+      "ok": null,
+      "actual": "heapUsed=22.2 MB total=29.4 MB cache=Cache 0.0 MB / 512 MB · 0 images"
+    },
+    {
+      "name": "PERF-006 open/close cycle 9",
+      "ok": null,
+      "actual": "heapUsed=22.4 MB total=29.2 MB cache=Cache 0.0 MB / 512 MB · 0 images"
+    },
+    {
+      "name": "PERF-006 open/close cycle 10",
+      "ok": null,
+      "actual": "heapUsed=22.6 MB total=29.9 MB cache=Cache 0.0 MB / 512 MB · 0 images"
+    },
+    {
+      "name": "PERF-006 heap growth over 10 cycles (forced GC each sample)",
+      "ok": null,
+      "actual": "first=20.9 MB last=22.6 MB delta=1.7 MB series=20.9,21.1,21.3,21.5,21.7,21.9,22.1,22.2,22.4,22.6"
+    },
+    {
+      "name": "PERF-006 heap returns near baseline after forced GC (delta < 15 MB)",
+      "ok": true,
+      "actual": "delta=1.7 MB"
+    },
+    {
+      "name": "PERF zero page errors during perf run",
+      "ok": true,
+      "actual": "none"
+    },
+    {
+      "name": "P10 truncated DICOM",
+      "ok": null,
+      "actual": "sliceReadout=[] errorShown=true pageErrors=0 excerpt=VIARA Imaging Workstation | MVP — NOT FOR DIAGNOSTIC USE | VIARA Web Viewer | Viewer ready | Import files | Import folder | Close study | Close all | No study loaded |  | Import DICOM files or launch from VIARA. |  | Compare studies | Current | Prior | Compare | STUDIES |  | No studies loaded yet. I"
+    },
+    {
+      "name": "P10/B-06 truncated file NOT listed as a normal study",
+      "ok": true,
+      "actual": "readout= errShown=true"
+    },
+    {
+      "name": "P10 empty DICOM",
+      "ok": null,
+      "actual": "sliceReadout=[] errorShown=true pageErrors=0 excerpt=VIARA Imaging Workstation | MVP — NOT FOR DIAGNOSTIC USE | VIARA Web Viewer | Viewer ready | Import files | Import folder | Close study | Close all | No study loaded |  | Import DICOM files or launch from VIARA. |  | Compare studies | Current | Prior | Compare | STUDIES |  | No studies loaded yet. I"
+    },
+    {
+      "name": "P10 empty file refused with visible error",
+      "ok": true,
+      "actual": "errShown=true"
+    },
+    {
+      "name": "P10 no-PixelData file (B-07)",
+      "ok": null,
+      "actual": "sliceReadout=[] errorShown=true pageErrors=0 excerpt=VIARA Imaging Workstation | MVP — NOT FOR DIAGNOSTIC USE | VIARA Web Viewer | Viewer ready | Import files | Import folder | Close study | Close all | No study loaded |  | Import DICOM files or launch from VIARA. |  | Compare studies | Current | Prior | Compare | STUDIES |  | No studies loaded yet. I"
+    },
+    {
+      "name": "P10/B-07 no-PixelData file NOT shown as loaded study",
+      "ok": true,
+      "actual": "errShown=true"
+    },
+    {
+      "name": "P10 conflicting-identity file alone",
+      "ok": null,
+      "actual": "sliceReadout=[Slice 1 / 1] errorShown=true pageErrors=0 excerpt=VIARA Imaging Workstation | MVP — NOT FOR DIAGNOSTIC USE | VIARA Web Viewer | Viewer ready · 1 file(s) imported | Import files | Import folder | Close study | Close all | Compare studies | Current | Phantom^Conflict · — | Prior | Phantom^Conflict · — | Compare | STUDIES (1) | ‹ Prev | Study 1 of 1 |"
+    },
+    {
+      "name": "P10 non-DICOM .txt",
+      "ok": null,
+      "actual": "sliceReadout=[Slice 1 / 1] errorShown=true pageErrors=0 excerpt=VIARA Imaging Workstation | MVP — NOT FOR DIAGNOSTIC USE | VIARA Web Viewer | Viewer ready · 1 file(s) imported | Import files | Import folder | Close study | Close all | Compare studies | Current | Phantom^Conflict · — | Prior | Phantom^Conflict · — | Compare | STUDIES (1) | ‹ Prev | Study 1 of 1 |"
+    },
+    {
+      "name": "P10 non-DICOM refused with visible error",
+      "ok": true,
+      "actual": "errShown=true"
+    },
+    {
+      "name": "P10 unknown transfer syntax 1.2.840.10008.1.2.4.99",
+      "ok": null,
+      "actual": "sliceReadout=[Slice 1 / 1] errorShown=true pageErrors=0 excerpt=VIARA Imaging Workstation | MVP — NOT FOR DIAGNOSTIC USE | VIARA Web Viewer | Viewer ready · 1 file(s) imported | Import files | Import folder | Close study | Close all | Compare studies | Current | Phantom^Conflict · — | Phantom^JPEG · — | Prior | Phantom^Conflict · — | Phantom^JPEG · — | Compare |"
+    },
+    {
+      "name": "P10 unknown transfer syntax explicit error (not silent black viewport)",
+      "ok": true,
+      "actual": "errShown=true readout=Slice 1 / 1"
+    },
+    {
+      "name": "P10 JPEG baseline TS 1.2.840.10008.1.2.4.50",
+      "ok": null,
+      "actual": "sliceReadout=[Slice 1 / 1] errorShown=true pageErrors=0 excerpt=VIARA Imaging Workstation | MVP — NOT FOR DIAGNOSTIC USE | VIARA Web Viewer | Viewer ready · 1 file(s) imported | Import files | Import folder | Close study | Close all | Compare studies | Current | Phantom^Conflict · — | Phantom^JPEG · — | Phantom^JPEG · — | Prior | Phantom^Conflict · — | Phantom^J"
+    },
+    {
+      "name": "P10 JPEG baseline decode",
+      "ok": null,
+      "actual": "errShown=true readout=Slice 1 / 1"
+    },
+    {
+      "name": "P10 multiframe 3 frames",
+      "ok": null,
+      "actual": "sliceReadout=[Slice 1 / 1] errorShown=true pageErrors=0 excerpt=VIARA Imaging Workstation | MVP — NOT FOR DIAGNOSTIC USE | VIARA Web Viewer | Viewer ready · 1 file(s) imported | Import files | Import folder | Close study | Close all | Compare studies | Current | Phantom^Conflict · — | Phantom^JPEG · — | Phantom^JPEG · — | Phantom^ROI · — | Prior | Phantom^Confli"
+    },
+    {
+      "name": "P10 multiframe (frames beyond 1st reachable?)",
+      "ok": null,
+      "actual": "readout=Slice 1 / 1 errShown=true"
+    },
+    {
+      "name": "P10 missing IPP",
+      "ok": null,
+      "actual": "sliceReadout=[Slice 1 / 1] errorShown=true pageErrors=0 excerpt=VIARA Imaging Workstation | MVP — NOT FOR DIAGNOSTIC USE | VIARA Web Viewer | Viewer ready · 1 file(s) imported | Import files | Import folder | Close study | Close all | Compare studies | Current | Phantom^Conflict · — | Phantom^JPEG · — | Phantom^JPEG · — | Phantom^ROI · — | Phantom^Volume · — | P"
+    },
+    {
+      "name": "P10 missing IPP",
+      "ok": null,
+      "actual": "errShown=true readout=Slice 1 / 1"
+    },
+    {
+      "name": "P10 zero PixelSpacing",
+      "ok": null,
+      "actual": "sliceReadout=[Slice 1 / 1] errorShown=true pageErrors=0 excerpt=VIARA Imaging Workstation | MVP — NOT FOR DIAGNOSTIC USE | VIARA Web Viewer | Viewer ready | Import files | Import folder | Close study | Close all | Compare studies | Current | Phantom^Conflict · — | Phantom^JPEG · — | Phantom^JPEG · — | Phantom^ROI · — | Phantom^Volume · — | Prior | Phantom^Confli"
+    },
+    {
+      "name": "P10 zero PixelSpacing",
+      "ok": null,
+      "actual": "errShown=true readout=Slice 1 / 1"
+    },
+    {
+      "name": "P10 frame 999 does not crash / no fake slice",
+      "ok": true,
+      "actual": "Slice 5 / 5"
+    },
+    {
+      "name": "P10 frame 999 feedback",
+      "ok": null,
+      "actual": "NO feedback (silently stays)"
+    },
+    {
+      "name": "P10 WebGL context loss simulation",
+      "ok": null,
+      "actual": "no gl context; app still mounted=true pageErrors=0 bodyHasWebGLMsg=false"
+    },
+    {
+      "name": "P10 reload does not crash and shows empty workspace (files are session-only)",
+      "ok": true,
+      "actual": "VIARA Imaging Workstation | MVP — NOT FOR DIAGNOSTIC USE | VIARA Web Viewer | Viewer ready | Import files | Import folder | Close study | Close all | No study loaded | "
+    },
+    {
+      "name": "P10 reload with stray corrupt localStorage entry still mounts",
+      "ok": true,
+      "actual": "pageErrors=0"
+    },
+    {
+      "name": "P10 page errors across error-state run",
+      "ok": null,
+      "actual": "none"
+    },
+    {
+      "name": "P10 console errors across error-state run",
+      "ok": null,
+      "actual": "none"
+    },
+    {
+      "name": "P11 QIDO-RS via UI finds 4 studies",
+      "ok": true,
+      "actual": "DICOMWEB |  | Local import is the primary MVP path. This panel stores a DICOMweb base URL + study-scoped bearer token (session only) and runs a real QIDO-RS search against it. WADO-RS retrieval (frames / instances) is implemented in lib/dicomweb.ts. "
+    },
+    {
+      "name": "P11 QIDO with bad token (unscoped mock ignores auth)",
+      "ok": null,
+      "actual": "DICOMWEB |  | Local import is the primary MVP path. This panel stores a DICOMweb base URL + study-scoped bearer token (session only) and runs a real QIDO-RS search against it. WADO-RS retrieval (frame"
+    }
+  ]
+}

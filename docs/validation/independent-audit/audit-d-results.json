@@ -1,0 +1,285 @@
+{
+  "log": [
+    {
+      "id": "DICOMWEB-scoped-mock-up",
+      "ok": null,
+      "actual": "scoped mock on 8052 did not answer bare /studies (expected: scoped mode 401s bare browse — checking via fetch below)"
+    },
+    {
+      "id": "PERF-mount-3runs",
+      "ok": null,
+      "actual": "[{\"wallToReady\":2310,\"entry\":{\"moduleInitMs\":718.2999999999884,\"recordedAtMs\":1813.2999999999884,\"mountMs\":1813.100000000035,\"timeToMountMs\":1094.8000000000466,\"firstPaintMs\":220,\"timeToFirstPaintMs\":-498.29999999998836},\"nav\":{\"domContentLoaded\":1139.7000000000116,\"load\":1139.9000000000233,\"transfer\":795},\"paints\":[{\"name\":\"first-paint\",\"start\":220},{\"name\":\"first-contentful-paint\",\"start\":1440}],\"mem\":{\"usedMB\":15.4}},{\"wallToReady\":1711,\"entry\":{\"moduleInitMs\":396.5,\"recordedAtMs\":1415.2000000000116,\"mountMs\":1415.2000000000116,\"timeToMountMs\":1018.7000000000116,\"firstPaintMs\":120,\"timeToFirstPaintMs\":-276.5},\"nav\":{\"domContentLoaded\":1106.9000000000233,\"load\":1107.100000000035,\"transfer\":795},\"paints\":[{\"name\":\"first-paint\",\"start\":120},{\"name\":\"first-contentful-paint\",\"start\":1436}],\"mem\":{\"usedMB\":17.5}},{\"wallToReady\":1496,\"entry\":{\"moduleInitMs\":561.0999999999767,\"recordedAtMs\":1367.4000000000233,\"mountMs\":1367.2999999999884,\"timeToMountMs\":806.2000000000116,\"firstPaintMs\":196,\"timeToFirstPaintMs\":-365.0999999999767},\"nav\":{\"domContentLoaded\":1113.2000000000116,\"load\":1113.2999999999884,\"transfer\":795},\"paints\":[{\"name\":\"first-paint\",\"start\":196},{\"name\":\"first-contentful-paint\",\"start\":1376}],\"mem\":{\"usedMB\":18.1}}]"
+    },
+    {
+      "id": "PERF-mount-ready-under-30s",
+      "ok": true,
+      "actual": "2310,1711,1496 ms wall to Viewer ready"
+    },
+    {
+      "id": "PERF-entry-timing-present",
+      "ok": true,
+      "actual": "[{\"moduleInitMs\":718.2999999999884,\"recordedAtMs\":1813.2999999999884,\"mountMs\":1813.100000000035,\"timeToMountMs\":1094.8000000000466,\"firstPaintMs\":220,\"timeToFirstPaintMs\":-498.29999999998836},{\"moduleInitMs\":396.5,\"recordedAtMs\":1415.2000000000116,\"mountMs\":1415.2000000000116,\"timeToMountMs\":1018.7000000000116,\"firstPaintMs\":120,\"timeToFirstPaintMs\":-276.5},{\"moduleInitMs\":561.0999999999767,\"recordedAtMs\":1367.4000000000233,\"mountMs\":1367.2999999999884,\"timeToMountMs\":806.2000000000116,\"firstPaintMs\":196,\"timeToFirstPaintMs\":-365.0999999999767}]"
+    },
+    {
+      "id": "PERF-first-paint-claim-check",
+      "ok": null,
+      "actual": "claimed firstPaint 92-144ms (modes note: moduleInit 381-428, timeToMount 547-672); my runs: fp=220 mount=1094.8000000000466 init=718.2999999999884 | fp=120 mount=1018.7000000000116 init=396.5 | fp=196 mount=806.2000000000116 init=561.0999999999767"
+    },
+    {
+      "id": "PERF-baseline-memory",
+      "ok": null,
+      "actual": "post-mount performance.memory={\"usedMB\":20.2,\"totalMB\":23.4,\"limitMB\":4063.3} cache=Cache 0.0 MB / 512 MB · 0 images pageErrors=0 consoleErrors=[] failedReq=[]"
+    },
+    {
+      "id": "PERF-phantom-5slice-import",
+      "ok": null,
+      "actual": "574 ms, cache=Cache 0.1 MB / 512 MB · 1 images, mem={\"usedMB\":21.9,\"totalMB\":27.2,\"limitMB\":4063.3}"
+    },
+    {
+      "id": "PERF-large-200-import",
+      "ok": null,
+      "actual": "1498 ms (claimed 1366 ms) cache-after-import=Cache 0.1 MB / 512 MB · 2 images mem={\"usedMB\":27.2,\"totalMB\":34.8,\"limitMB\":4063.3}"
+    },
+    {
+      "id": "PERF-large-import-under-60s",
+      "ok": true,
+      "actual": "1498 ms"
+    },
+    {
+      "id": "PERF-cache-slice-50",
+      "ok": null,
+      "actual": "{\"settleMs\":86,\"cache\":\"Cache 0.2 MB / 512 MB · 5 images\",\"mem\":{\"usedMB\":25.5,\"totalMB\":38.9,\"limitMB\":4063.3},\"slice\":\"Slice 50 / 200 · WW 400 / WL 40\"}"
+    },
+    {
+      "id": "PERF-cache-slice-100",
+      "ok": null,
+      "actual": "{\"settleMs\":84,\"cache\":\"Cache 0.2 MB / 512 MB · 8 images\",\"mem\":{\"usedMB\":27.9,\"totalMB\":39.5,\"limitMB\":4063.3},\"slice\":\"Slice 100 / 200 · WW 400 / WL 40\"}"
+    },
+    {
+      "id": "PERF-cache-slice-150",
+      "ok": null,
+      "actual": "{\"settleMs\":112,\"cache\":\"Cache 0.2 MB / 512 MB · 11 images\",\"mem\":{\"usedMB\":30.5,\"totalMB\":39.6,\"limitMB\":4063.3},\"slice\":\"Slice 150 / 200 · WW 400 / WL 40\"}"
+    },
+    {
+      "id": "PERF-cache-slice-200",
+      "ok": null,
+      "actual": "{\"settleMs\":173,\"cache\":\"Cache 0.2 MB / 512 MB · 12 images\",\"mem\":{\"usedMB\":18.7,\"totalMB\":37.5,\"limitMB\":4063.3},\"slice\":\"Slice 200 / 200 · WW 400 / WL 40\"}"
+    },
+    {
+      "id": "PERF-cache-at-100-gte-3",
+      "ok": true,
+      "actual": "Cache 0.2 MB / 512 MB · 8 images"
+    },
+    {
+      "id": "PERF-prefetch-end",
+      "ok": null,
+      "actual": "slice200 cache=Cache 0.2 MB / 512 MB · 12 images (forward prefetch must stop at end)"
+    },
+    {
+      "id": "PERF-cache-199",
+      "ok": null,
+      "actual": "Cache 0.2 MB / 512 MB · 15 images"
+    },
+    {
+      "id": "PERF-cache-back-to-100",
+      "ok": null,
+      "actual": "Cache 0.3 MB / 512 MB · 17 images"
+    },
+    {
+      "id": "PERF-rapid-nav-10fills",
+      "ok": null,
+      "actual": "settled on Slice 77 / 200 · WW 400 / WL 40 in 942 ms after 10 rapid fills ending 77; cache=Cache 0.4 MB / 512 MB · 41 images"
+    },
+    {
+      "id": "PERF-rapid-nav-settles-last",
+      "ok": true,
+      "actual": "Slice 77 / 200 · WW 400 / WL 40"
+    },
+    {
+      "id": "PERF-rapid-1-to-200",
+      "ok": null,
+      "actual": "slice=Slice 200 / 200 · WW 400 / WL 40 cache=Cache 0.4 MB / 512 MB · 41 images"
+    },
+    {
+      "id": "PERF-mem-before-close",
+      "ok": null,
+      "actual": "mem={\"usedMB\":26.8,\"totalMB\":39.1,\"limitMB\":4063.3} cache=Cache 0.4 MB / 512 MB · 41 images"
+    },
+    {
+      "id": "PERF-close-0s",
+      "ok": null,
+      "actual": "{\"cache\":\"Cache 0.1 MB / 512 MB · 1 images\",\"mem\":{\"usedMB\":27.6,\"totalMB\":39.1,\"limitMB\":4063.3},\"bodyHasSlice\":0}"
+    },
+    {
+      "id": "PERF-close-5s",
+      "ok": null,
+      "actual": "{\"cache\":\"Cache 0.1 MB / 512 MB · 1 images\",\"mem\":{\"usedMB\":27.8,\"totalMB\":39.1,\"limitMB\":4063.3}}"
+    },
+    {
+      "id": "PERF-close-30s",
+      "ok": null,
+      "actual": "{\"cache\":\"Cache 0.1 MB / 512 MB · 1 images\",\"mem\":{\"usedMB\":19.2,\"totalMB\":20,\"limitMB\":4063.3},\"requestsAfterClose\":0}"
+    },
+    {
+      "id": "PERF-close-clears-cache-status",
+      "ok": false,
+      "actual": "Cache 0.1 MB / 512 MB · 1 images"
+    },
+    {
+      "id": "PERF-close-no-slice-text",
+      "ok": true,
+      "actual": "slice-text count=0"
+    },
+    {
+      "id": "PERF-reload-after-close",
+      "ok": null,
+      "actual": "{\"body\":\"VIARA Imaging Workstationعارض الصور — VIARA | MVP — NOT FOR DIAGNOSTIC USE | VIARA Web Viewer | Viewer ready | Import files | Import folder | Close study | No study loaded |  | Import DICOM files or launch from VIARA. |  | Compare studies | Current | Prior | Compare | STUDIES |  | No studies loaded yet. Import DICOM files or a folder to begin. |  | Cache 0.0 MB / 512 MB · 0 images | 1×1 | 1×2 | 2×1 | 2×2 | 2×3 | Stack | MPR | Protocol | CT — Axial + MP\",\"cache\":\"Cache 0.0 MB / 512 MB · 0 images\",\"mem\":{\"usedMB\":23.7,\"totalMB\":30.5,\"limitMB\":4063.3},\"studies\":0}"
+    },
+    {
+      "id": "PERF-reload-no-leaked-study",
+      "ok": true,
+      "actual": "study-headers=0"
+    },
+    {
+      "id": "ADV-empty-bad-import",
+      "ok": null,
+      "actual": "after 3s: pageErrors=[] body~ VIARA Imaging Workstationعارض الصور — VIARA | MVP — NOT FOR DIAGNOSTIC USE | VIARA Web Viewer | Viewer ready | Import files | Import folder | Close study | No study loaded |  | Import DICOM files or launch from VIARA. |  | Compare studies | Current | Prior | Compare | STUDIES |  | No studies loaded yet. Import DICOM files or a folder to begin. |  | 2 file(s) could not be imported: | not-dicom.txt: Not a readable DICOM file: dicomParser.readFixedString: attempt to read past end of buffer | empty.dcm: Not a readable DICOM file: dicomParser.readFixedString: attempt to read past end of buffer | Ca"
+    },
+    {
+      "id": "ADV-bad-import-no-crash",
+      "ok": true,
+      "actual": "pageErrors=[]"
+    },
+    {
+      "id": "ADV-open-close-10x",
+      "ok": null,
+      "actual": "[{\"i\":1,\"importMs\":108,\"cache\":\"Cache 0.0 MB / 512 MB · 0 images\",\"sliceGone\":true},{\"i\":2,\"importMs\":106,\"cache\":\"Cache 0.0 MB / 512 MB · 0 images\",\"sliceGone\":true},{\"i\":3,\"importMs\":103,\"cache\":\"Cache 0.0 MB / 512 MB · 0 images\",\"sliceGone\":true},{\"i\":4,\"importMs\":97,\"cache\":\"Cache 0.0 MB / 512 MB · 0 images\",\"sliceGone\":true},{\"i\":5,\"importMs\":55,\"cache\":\"Cache 0.0 MB / 512 MB · 0 images\",\"sliceGone\":true},{\"i\":6,\"importMs\":151,\"cache\":\"Cache 0.0 MB / 512 MB · 0 images\",\"sliceGone\":true},{\"i\":7,\"importMs\":202,\"cache\":\"Cache 0.0 MB / 512 MB · 0 images\",\"sliceGone\":true},{\"i\":8,\"importMs\":98,\"cache\":\"Cache 0.0 MB / 512 MB · 0 images\",\"sliceGone\":true},{\"i\":9,\"importMs\":59,\"cache\":\"Cache 0.0 MB / 512 MB · 0 images\",\"sliceGone\":true},{\"i\":10,\"importMs\":113,\"cache\":\"Cache 0.0 MB / 512 MB · 0 images\",\"sliceGone\":true}] mem-end={\"usedMB\":32.6,\"totalMB\":58.3,\"limitMB\":4063.3} pageErrors=[]"
+    },
+    {
+      "id": "ADV-open-close-10x-all-settle",
+      "ok": true,
+      "actual": "true,true,true,true,true,true,true,true,true,true"
+    },
+    {
+      "id": "ADV-measure-before-reload",
+      "ok": null,
+      "actual": "readout=Distance: 51.0 mm\n☆ Key image | panel mentions mm"
+    },
+    {
+      "id": "ADV-measure-after-reload-no-reimport",
+      "ok": null,
+      "actual": "measurement visible without re-import? true | studies=0 | excerpt=VIARA Imaging Workstationعارض الصور — VIARA | MVP — NOT FOR DIAGNOSTIC USE | VIARA Web Viewer | Viewer ready | Import files | Import folder | Close study | No study loaded |  | Import DICOM files or launch from VIARA. |  | Compare studies | Current | Prior | Compare | STUDIES |  | No studies loaded yet. Import DICOM files or a folder to begin. |  | Cache 0.0 MB / 512 MB · 0 images | 1×1 | 1×2 | 2×"
+    },
+    {
+      "id": "ADV-measure-after-reimport",
+      "ok": null,
+      "actual": "measurement resurrects on re-import? excerpt=VIARA Imaging Workstationعارض الصور — VIARA | MVP — NOT FOR DIAGNOSTIC USE | VIARA Web Viewer | Viewer ready · 5 file(s) imported | Import files | Import folder | Close study | Compare studies | Current | Phantom^Test · — | Prior | Phantom^Test · — | Compare | STUDIES (1) | ‹ Prev | Study 1 of 1 | Next › | Phantom^Test | ID: VIARA-PHANTOM-001 · CT | Study UID: 1.2.826.0.1.3680043.8.49… | VIARA synthetic CT phantom - 50mm / 90deg ground truth5 images · CT | Cache 0.1 MB / 512 MB · 1 images | 1×1 "
+    },
+    {
+      "id": "ADV-duplicate-import",
+      "ok": null,
+      "actual": "studies=1 slice=Slice 1 / 10 · WW 400 / WL 40 cache=Cache 0.3 MB / 512 MB · 2 images body-has-duplicate-warning=false"
+    },
+    {
+      "id": "ADV-slice-999",
+      "ok": null,
+      "actual": "slice=Slice 5 / 10 · WW 400 / WL 40 (expect clamp/stay at 5/5 or explicit refusal, not crash) pageErrors=[]"
+    },
+    {
+      "id": "ADV-slice-0",
+      "ok": null,
+      "actual": "slice=Slice 5 / 10 · WW 400 / WL 40 pageErrors=[]"
+    },
+    {
+      "id": "ADV-WW-1",
+      "ok": null,
+      "actual": "no crash; slice=Slice 5 / 10 · WW 1 / WL 40 pageErrors=[]"
+    },
+    {
+      "id": "ADV-WW-100000",
+      "ok": null,
+      "actual": "no crash; slice=Slice 5 / 10 · WW 100000 / WL 40 pageErrors=[]"
+    },
+    {
+      "id": "DICOMWEB-ui-qido-8043",
+      "ok": null,
+      "actual": "panel excerpt: DICOMWEB |  | Local import is the primary MVP path. This panel stores a DICOMweb base URL + study-scoped bearer token (session only) and runs a real QIDO-RS search against it. WADO-RS retrieval (frames / instances) is implemented in lib/dicomweb.ts. No Orthanc REST, no hardcoded credentials. |  | Base URL | Bearer token (session only) | Test connection (QIDO-RS search) | Server reachable — 4 studie(s) found: | Phantom^Test (VIARA-PHANTOM-001) · CT · 6 instance(s) | 1.2.826.0.1.3680043.8.498.3803"
+    },
+    {
+      "id": "DICOMWEB-ui-qido-lists-studies",
+      "ok": true,
+      "actual": "DICOMWEB |  | Local import is the primary MVP path. This panel stores a DICOMweb base URL + study-scoped bearer token (session only) and runs a real QIDO-RS search against it. WADO-RS retrieval (frames / instances) is implemented in lib/dicomweb.ts. No Orthanc REST, no hardcoded credentials. |  | Ba"
+    },
+    {
+      "id": "DICOMWEB-ui-bad-token-401",
+      "ok": null,
+      "actual": "DICOMWEB |  | Local import is the primary MVP path. This panel stores a DICOMweb base URL + study-scoped bearer token (session only) and runs a real QIDO-RS search against it. WADO-RS retrieval (frames / instances) is implemented in lib/dicomweb.ts. No Orthanc REST, no hardcoded credentials. |  | Base URL | Bearer token (session only) | Test connection (QIDO-RS search) | DICOMweb server rejected t"
+    },
+    {
+      "id": "DICOMWEB-ui-bad-token-error-shown",
+      "ok": true,
+      "actual": "DICOMWEB |  | Local import is the primary MVP path. This panel stores a DICOMweb base URL + study-scoped bearer token (session only) and runs a real QIDO-RS search against it. WADO-RS retrieval (frame"
+    },
+    {
+      "id": "DICOMWEB-direct-scoped-8044",
+      "ok": null,
+      "actual": "{\n \"noToken\": {\n  \"status\": 401,\n  \"headers\": {\n   \"scoped\": null\n  },\n  \"body\": \"{\\\"error\\\":\\\"Access Denied: No Token Provided\\\"}\"\n },\n \"wrongToken\": {\n  \"status\": 401,\n  \"headers\": {\n   \"scoped\": null\n  },\n  \"body\": \"{\\\"error\\\":\\\"Invalid Token\\\",\\\"code\\\":\\\"INVALID_ACCESS_TOKEN\\\"}\"\n },\n \"expiredToken\": {\n  \"status\": 401,\n  \"headers\": {\n   \"scoped\": null\n  },\n  \"body\": \"{\\\"error\\\":\\\"Access token expired\\\",\\\"code\\\":\\\"TOKEN_EXPIRED\\\"}\"\n },\n \"scopedOk\": {\n  \"status\": 200,\n  \"headers\": {\n   \"scoped\": null\n  },\n  \"body\": \"[{\\\"0020000D\\\":{\\\"vr\\\":\\\"UI\\\",\\\"Value\\\":[\\\"1.2.826.0.1.3680043.8.498.38038141909108577931230305512492347028\\\"]},\\\"00100010\\\":{\\\"vr\\\":\\\"PN\\\",\\\"Value\\\":[{\\\"Alphabetic\\\":\\\"Phantom^Test\\\"}]},\\\"00100020\\\":{\\\"vr\\\":\\\"LO\\\",\\\"Value\\\":[\\\"VIARA-PHANTOM-001\\\"]},\\\"00080061\\\":{\\\"vr\\\":\\\"CS\\\",\\\"Value\\\":[\\\"CT\\\"]},\\\"00201206\\\":{\\\"vr\\\":\\\"IS\\\",\\\"Value\\\":[6]}}]\"\n },\n \"scopedOut\": {\n  \"status\": 403,\n  \"headers\": {\n   \"scoped\": null\n  },\n  \"body\": \"{\\\"error\\\":\\\"PACS viewer session is not scoped to this study\\\"}\"\n },\n \"seriesOk\": {\n  \"status\": 200,\n  \"headers\": {\n   \"scoped\": null\n  },\n  \"body\": \"[{\\\"0020000D\\\":{\\\"vr\\\":\\\"UI\\\",\\\"Value\\\":[\\\"1.2.826.0.1.3680043.8.498.38038141909108577931230305512492347028\\\"]},\\\"0020000E\\\":{\\\"vr\\\":\\\"UI\\\",\\\"Value\\\":[\\\"1.2.826.0.1.3680043.8.498.90887875219130572927555218625521418270\\\"]},\\\"00200011\\\":{\\\"vr\\\":\\\"IS\\\",\\\"Value\\\":[1]},\\\"00080060\\\":{\\\"vr\\\":\\\"CS\\\",\\\"Value\\\":[\\\"CT\\\"]},\\\"00201209\\\":{\\\"vr\\\":\\\"IS\\\",\\\"Va\"\n },\n \"seriesOut\": {\n  \"status\": 403,\n  \"headers\": {\n   \"scoped\": null\n  },\n  \"body\": \"{\\\"error\\\":\\\"PACS viewer session is not scoped to this study\\\"}\"\n },\n \"instancesError\": \"SyntaxError: Unterminated string in JSON at position 300 (line 1 column 301)\",\n \"hang\": \"aborted after ~3s as expected (AbortError)\"\n}"
+    },
+    {
+      "id": "DICOMWEB-scoped-no-token-401",
+      "ok": true,
+      "actual": "status=401"
+    },
+    {
+      "id": "DICOMWEB-scoped-out-403",
+      "ok": true,
+      "actual": "status=403"
+    },
+    {
+      "id": "DICOMWEB-scoped-in-200",
+      "ok": true,
+      "actual": "status=200 body~[{\"0020000D\":{\"vr\":\"UI\",\"Value\":[\"1.2.826.0.1.3680043.8.498.38038141909108577931230305512492347028\"]},\"00100010\":{\"vr\":\""
+    },
+    {
+      "id": "DICOMWEB-wado-frame-bytes",
+      "ok": false,
+      "actual": ""
+    },
+    {
+      "id": "ADV-expired-launch",
+      "ok": null,
+      "actual": "url-after=http://localhost:4181/?StudyInstanceUIDs=1.2.826.0.1.3680043.8.498.38038141909108577931230305512492347028 token-lingers-in-url=false body~VIARA Imaging Workstationعارض الصور — VIARA | MVP — NOT FOR DIAGNOSTIC USE | VIARA Web Viewer | Viewer ready | Import files | Import folder | Close study | Launch has expired | Launch token has expired. Return to VIARA and launch the study again. | The launch token lasts 10 minutes. Return to VIARA and launch the study again — no study was loaded. | Launch failed (token-expired). No study was load sessionToken=absent"
+    },
+    {
+      "id": "ADV-expired-launch-refused",
+      "ok": true,
+      "actual": "VIARA Imaging Workstationعارض الصور — VIARA | MVP — NOT FOR DIAGNOSTIC USE | VIARA Web Viewer | Viewer ready | Import files | Import folder | Close study | Launch has expired | Launch token has expire"
+    },
+    {
+      "id": "ADV-expired-launch-no-token-in-url",
+      "ok": true,
+      "actual": "http://localhost:4181/?StudyInstanceUIDs=1.2.826.0.1.3680043.8.498.38038141909108577931230305512492347028"
+    },
+    {
+      "id": "ADV-out-of-scope-import",
+      "ok": null,
+      "actual": "studies-shown=0 body~VIARA Imaging Workstationعارض الصور — VIARA | MVP — NOT FOR DIAGNOSTIC USE | VIARA Web Viewer | Viewer ready | Import files | Import folder | Close study | Launched from VIARA | Study: 1.2.826.0.1.3680043.8.498.38038141909108577931230305512492347028 | Study-scoped token stored for this session only. Only this study can be opened. | Compare studies | Current | Prior | Compare | STUDIES |  | No studies loaded yet. Import DICOM files or a folder to begin. |  | 1 file(s) could not be imported: | Ski"
+    },
+    {
+      "id": "ADV-out-of-scope-import-refused-or-warned",
+      "ok": true,
+      "actual": "VIARA Imaging Workstationعارض الصور — VIARA | MVP — NOT FOR DIAGNOSTIC USE | VIARA Web Viewer | Viewer ready | Import files | Import folder | Close study | Launched from VIARA | Study: 1.2.826.0.1.3680043.8.498.38038141909108577931230305512492347028 | Study-scoped token stored for this session only."
+    },
+    {
+      "id": "MODES-patient-shell",
+      "ok": null,
+      "actual": "VIARA Imaging Workstationعارض الصور — VIARA | MVP — NOT FOR DIAGNOSTIC USE | VIARA Patient Viewer | Viewer ready | Import files | Import folder | Close study | عارض المريض / Patient Viewer | Patient Viewer / عارض المريض | عارض المريض / Patient Viewer | No study was launched for Patient Viewer. Open your images from VIARA. لم يتم فتح أي دراسة — افتح صورك من نظام VIARA. | Refusal code: no-launch. No study was loaded. |  | لا توجد دراسة مفتوحة / No study open |  | السابق / Previous | لا توجد دراسة "
+    },
+    {
+      "id": "PERF-final-errors",
+      "ok": null,
+      "actual": "pageErrors=[] consoleErrors=[\"Invalid vr type ox - using OW\",\"Invalid vr type ox - using OW\",\"Invalid vr type ox - using OW\",\"Invalid vr type ox - using OW\",\"Invalid vr type ox - using OW\",\"Invalid vr type ox - using OW\",\"Invalid vr type ox - using OW\",\"Invalid vr type ox - using OW\",\"Invalid vr type ox - using OW\",\"Invalid vr type ox - using OW\",\"Invalid vr type ox - using OW\",\"Invalid vr type ox - using OW\",\"Invalid vr type ox - using OW\",\"Invalid vr type ox - using OW\",\"Invalid vr type ox - using OW\",\"Invalid vr type ox - using OW\",\"Invalid vr type ox - using OW\",\"Invalid vr type ox - using OW\",\"Invalid vr type ox - using OW\",\"Invalid vr type ox - using OW\",\"Invalid vr type ox - using OW\",\"Invalid vr type ox - using OW\",\"Invalid vr type ox - using OW\",\"Invalid vr type ox - using OW\",\"Invalid vr type ox - using OW\",\"Invalid vr type ox - using OW\",\"Invalid vr type ox - using OW\",\"Invalid vr type ox - using OW\",\"Invalid vr type ox - using OW\",\"Invalid vr type ox - using OW\",\"Invalid vr type ox - using OW\",\"Invalid vr type ox - using OW\",\"Invalid vr type ox - using OW\",\"Invalid vr type ox - using OW\",\"Invalid vr type ox - using OW\",\"Invalid vr type ox - using OW\",\"Invalid vr type ox - using OW\",\"Invalid vr type ox - using OW\",\"Invalid vr type ox - using OW\",\"Invalid vr type ox - using OW\",\"Invalid vr type ox - using OW\",\"Invalid vr type ox - using OW\",\"Invalid vr type ox - using OW\",\"Invalid vr type ox - using OW\",\"Invalid vr type ox - using OW\",\"Invalid vr type ox - using OW\",\"Invalid vr type ox - using OW\",\"Invalid vr type ox - using OW\",\"Invalid vr type ox - using OW\",\"Invalid vr type ox - using OW\",\"Invalid vr type ox - using OW\",\"Invalid vr type ox - using OW\",\"Invalid vr type ox - using OW\",\"Invalid vr type ox - using OW\",\"Invalid vr type ox - using OW\",\"Invalid vr type ox - using OW\",\"Invalid vr type ox - using OW\",\"Invalid vr type ox - using OW\",\"Invalid vr type ox - using OW\",\"Invalid vr type ox - using OW\",\"Failed to load resource: the server responded with a status of 401 (Unauthorized)\",\"Failed to load resource: the server responded with a status of 401 (Unauthorized)\",\"Failed to load resource: the server responded with a status of 401 (Unauthorized)\",\"Failed to load resource: the server responded with a status of 401 (Unauthorized)\",\"Failed to load resource: the server responded with a status of 403 (Forbidden)\",\"Failed to load resource: the server responded with a status of 403 (Forbidden)\"] failedRequests=[\"http://127.0.0.1:8051/studies HTTP 401\",\"http://127.0.0.1:8052/studies HTTP 401\",\"http://127.0.0.1:8052/studies HTTP 401\",\"http://127.0.0.1:8052/studies HTTP 401\",\"http://127.0.0.1:8052/studies?StudyInstanceUID=1.2.826.0.1.3680043.8.498.63670198670743084921363012413450714471 HTTP 403\",\"http://127.0.0.1:8052/studies/1.2.826.0.1.3680043.8.498.63670198670743084921363012413450714471/series HTTP 403\",\"http://127.0.0.1:8051/__test/hang/studies net::ERR_ABORTED\"]"
+    }
+  ],
+  "at": "2026-12-01T07:47:58.457Z"
+}
