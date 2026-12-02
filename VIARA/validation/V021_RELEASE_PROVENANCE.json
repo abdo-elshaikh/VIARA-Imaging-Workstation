@@ -1,10 +1,11 @@
 {
   "schemaVersion": 1,
+  "recordScope": "Source-tracked history for package-fix candidate 8eaf4cb; the final source-to-artifact manifest is generated as a separate Actions artifact and must bind its own expected commit.",
   "product": "VIARA Imaging Workstation",
   "version": "0.2.1",
   "releaseReady": false,
   "releaseDecision": "ENGINEERING_PROTOTYPE_ONLY",
-  "qualificationStatus": "BLOCKED_PENDING_IMMUTABLE_CANDIDATE_AND_EXTERNAL_QUALIFICATION",
+  "qualificationStatus": "BLOCKED_PENDING_FINAL_PROVENANCE_AND_NATIVE_QUALIFICATION",
   "clinicalDiagnosticProductionUse": "NOT AUTHORIZED",
   "published": false,
   "source": {
@@ -14,8 +15,8 @@
     "remoteMainObservation": "GitHub main is a merge commit whose tree exactly matches superseded candidate cd11407f8f047b123b8154508394e792da5a31e1; follow-up packaging/provenance corrections are not in that tree.",
     "baseCommit": "82e0bc42b79cf49760c991fff4a6c27766accee3",
     "candidateCommit": null,
-    "candidateCommitNote": "This source-tracked evidence does not establish a qualified final candidate SHA. The current follow-up packaging/provenance corrections require an immutable commit and exact-SHA reruns. Bind that commit from the provenance workflow and require every producer to match it.",
-    "localWorktree": "contains follow-up packaging/provenance corrections plus preserved unrelated .gitignore, .refact, and README screenshot modifications; unrelated changes are excluded from the intended candidate commit",
+    "candidateCommitNote": "This record documents candidate 8eaf4cb and does not establish a final candidate SHA. The separate provenance workflow artifact must bind its explicit expected commit and every producer run to that exact SHA.",
+    "localWorktree": "package-fix source is committed; preserved unrelated .gitignore, .refact, and README screenshot modifications remain local and are excluded from release commits",
     "historicalQualifiedBaseline": "4715c132ff7ae83e323e74d8f9efcf45176adb34",
     "historicalDocumentationCommit": "82e0bc42b79cf49760c991fff4a6c27766accee3"
   },
@@ -40,13 +41,13 @@
       "status": "not-run-locally",
       "reason": "The harness requires Linux shell commands unavailable on the Windows host.",
       "assertionsModified": false,
-      "supersededCandidateWorkflow": {
+      "packageFixCandidateWorkflow": {
         "status": "passed",
-        "sourceCommit": "cd11407f8f047b123b8154508394e792da5a31e1",
-        "runId": "46990025493",
+        "sourceCommit": "8eaf4cb538f7169209a163d180391db4ed0c44ad",
+        "runId": "46992285125",
         "checks": 35
       },
-      "followUpRevisionRequiresExactShaRerun": true
+      "laterSourceRevisionsRequireExactShaRerun": true
     },
     "releaseProvenanceTests": {
       "status": "passed",
@@ -56,26 +57,26 @@
     },
     "workflowDefinitionChecks": {
       "status": "yaml-and-embedded-bash-parse-passed",
-      "githubHostedExecution": "superseded-candidate-only; follow-up revision requires exact-SHA rerun"
+      "githubHostedExecution": "CI/build/browser/security/Windows/Linux passed on 8eaf4cb; later source revisions require exact-SHA checks"
     },
     "pythonValidators": {
       "status": "passed-locally",
       "checks": 120,
       "pythonVersion": "3.13.5",
-      "githubPython312Job": "120/120 passed on superseded candidate cd11407f8f047b123b8154508394e792da5a31e1; follow-up revision pending"
+      "githubPython312Job": "120/120 passed on 8eaf4cb538f7169209a163d180391db4ed0c44ad"
     },
     "osvDependencyScan": {
       "status": "completed-locally",
       "viewerPackages": 269,
       "desktopPackages": 266,
       "vulnerabilityHits": 0,
-      "githubDependencyAndLicenseJob": "passed on superseded candidate cd11407f8f047b123b8154508394e792da5a31e1; follow-up revision pending"
+      "githubDependencyAndLicenseJob": "passed on 8eaf4cb538f7169209a163d180391db4ed0c44ad"
     },
     "licenseScan": {
       "status": "passed-locally",
       "viewerProductionPackages": 101,
       "desktopProductionPackages": 0,
-      "githubWorkflow": "passed on superseded candidate cd11407f8f047b123b8154508394e792da5a31e1; follow-up revision pending"
+      "githubWorkflow": "passed on 8eaf4cb538f7169209a163d180391db4ed0c44ad"
     },
     "orthancIntegration": {
       "status": "passed-locally",
@@ -86,9 +87,9 @@
     },
     "visualDprAndClinicalWorkflowReview": {
       "responsiveDprRtlChecks": {
-        "status": "passed-on-superseded-candidate",
-        "sourceCommit": "cd11407f8f047b123b8154508394e792da5a31e1",
-        "runId": "46990025493",
+        "status": "passed-on-package-fix-candidate",
+        "sourceCommit": "8eaf4cb538f7169209a163d180391db4ed0c44ad",
+        "runId": "46992285125",
         "checks": 15
       },
       "representativeClinicalStudies": "not-reviewed",
@@ -123,6 +124,54 @@
     },
     "linuxPackaging": "not-run",
     "qualificationNote": "These results belong to a superseded source SHA. The follow-up package and provenance corrections are not qualified by these runs."
+  },
+  "packageFixCandidateAttempt": {
+    "sourceCommit": "8eaf4cb538f7169209a163d180391db4ed0c44ad",
+    "ci": {
+      "runId": "46992284988",
+      "conclusion": "success",
+      "url": "https://github.com/abdo-elshaikh/VIARA-Imaging-Workstation/actions/runs/46992284988"
+    },
+    "buildAndMount": {
+      "runId": "46992285138",
+      "conclusion": "success",
+      "viewerDistArtifactId": "15663569971",
+      "viewerChecksumsArtifactId": "15666495220",
+      "buildEvidenceArtifactId": "15666215641",
+      "url": "https://github.com/abdo-elshaikh/VIARA-Imaging-Workstation/actions/runs/46992285138"
+    },
+    "browserRegression": {
+      "runId": "46992285125",
+      "conclusion": "success",
+      "checks": 405,
+      "url": "https://github.com/abdo-elshaikh/VIARA-Imaging-Workstation/actions/runs/46992285125"
+    },
+    "securityScan": {
+      "runId": "46992602080",
+      "conclusion": "success",
+      "url": "https://github.com/abdo-elshaikh/VIARA-Imaging-Workstation/actions/runs/46992602080"
+    },
+    "windowsPackaging": {
+      "runId": "46992934138",
+      "conclusion": "success",
+      "installerArtifactId": "15666261680",
+      "checksumsArtifactId": "15665797021",
+      "evidenceArtifactId": "15666001839",
+      "scope": "NSIS build, clean hosted install, embedded viewer identity, Chromium license presence, IPC/navigation probes",
+      "nativeWorkflowQualification": "partial",
+      "url": "https://github.com/abdo-elshaikh/VIARA-Imaging-Workstation/actions/runs/46992934138"
+    },
+    "linuxPackaging": {
+      "runId": "46992937697",
+      "conclusion": "success",
+      "appImageArtifactId": "15665234816",
+      "checksumsArtifactId": "15666051571",
+      "evidenceArtifactId": "15665164909",
+      "scope": "AppImage build/extraction, embedded viewer identity, Chromium license presence, headless startup",
+      "nativeWorkflowQualification": "partial",
+      "url": "https://github.com/abdo-elshaikh/VIARA-Imaging-Workstation/actions/runs/46992937697"
+    },
+    "qualificationNote": "All producer results are exact to this SHA; full Windows/Linux native workflow qualification, clinical validation, and human-factors review remain unverified. These artifacts were not attached to the GitHub draft."
   },
   "historicalEvidence": {
     "sourceCommit": "4715c132ff7ae83e323e74d8f9efcf45176adb34",
@@ -175,7 +224,9 @@
       "status": "historical-not-current-candidate"
     },
     "linuxAppImage": {
-      "status": "not-built-or-qualified-for-v0.2.1"
+      "sourceCommit": "8eaf4cb538f7169209a163d180391db4ed0c44ad",
+      "artifactId": "15665234816",
+      "status": "built-and-headless-smoke-passed; not full-runtime-qualified"
     }
   },
   "requiredProvenance": {
@@ -189,15 +240,14 @@
     "innerSha256Manifest": true,
     "wrongCommitArtifactNegativeTest": "passed-locally-7-test-suite",
     "mockedSameCommitProducerAssembly": "passed-locally",
-    "liveGitHubArtifactVerification": "not-run"
+    "liveGitHubArtifactVerification": "not-run-for-recorded-candidate-8eaf"
   },
   "releaseBlockers": [
-    "Run all mandatory workflows against one exact immutable commit on release-hardening/v0.2.1, without including unrelated .gitignore or .refact changes.",
-    "Run CI, build/mount, and full browser regression against the exact committed candidate; release provenance now requires those exact run IDs and head SHAs.",
-    "Run the Windows and Linux packaging workflows against that same source revision and verify their actual package contents.",
-    "Complete Windows native qualification and Linux desktop qualification; workflow headless/installation smoke alone is insufficient.",
-    "Run remaining required Python, pixel accuracy, Orthanc, IPC/navigation, dependency/license, visual, and security checks against the final revision.",
-    "Reconcile and independently verify release documentation and checksums from actual evidence.",
+    "Assemble and independently verify one exact source-to-artifact provenance manifest; the 8eaf producer outputs have not been assembled by the provenance workflow.",
+    "Complete Windows native qualification beyond hosted installer smoke: ordinary-user use, native dialogs, DICOM import/MPR/measurement/export, offline behavior, v0.2.0 upgrade/rollback, preference/data preservation, uninstall/reinstall, and screenshots.",
+    "Complete Linux desktop qualification beyond headless extraction/startup, including DICOM import, MPR, offline operation, upgrade/rollback, preference preservation, removal, and reinstallation.",
+    "Complete human-factors review on representative de-identified studies and keep clinical validation, code signing, GPU qualification, enterprise PACS deployment, and regulatory authorization explicitly unverified or blocked.",
+    "Reconcile and independently verify documentation and checksums for the final candidate and its exact workflow outputs.",
     "Do not modify or publish the existing draft until mandatory gates pass and explicit publication authorization is received."
   ],
   "historicalReleaseAssets": {

@@ -89,7 +89,7 @@ node audit/remediation/osv-scan.mjs       # viewer: 0/269, desktop: 0/266
 
 ## v0.2.1 Candidate Verification Status
 
-**Release state:** **BLOCKED / `ENGINEERING_PROTOTYPE_ONLY`**, unpublished. The superseded candidate `cd11407f8f047b123b8154508394e792da5a31e1` passed CI, build/mount, and all 405 browser checks, but its Windows packaging workflow failed before producing an installer. Workflow evidence is revision-specific; consult the validation reports and exact-SHA Actions runs before relying on any result. GitHub `main` is now merge commit `4bdf96225a79bb270a78558b10f135727fa9f737`, whose tree matches `cd11407`; the follow-up packaging corrections are not in that candidate. The v0.2.1 draft and v0.2.0 assets are unchanged.
+**Release state:** **BLOCKED / `ENGINEERING_PROTOTYPE_ONLY`**, unpublished. Package-fix candidate `8eaf4cb538f7169209a163d180391db4ed0c44ad` passed CI, build/mount, 405 browser checks, security scanning, and scoped Windows/Linux package workflows. Those results are SHA-bound and do not transfer to later source revisions. GitHub `main` is merge commit `4bdf96225a79bb270a78558b10f135727fa9f737`, whose tree matches the earlier candidate `cd11407`; the package-fix candidate is on the release-hardening branch. The v0.2.1 draft and v0.2.0 assets are unchanged.
 
 | Check | Current evidence |
 |---|---|
@@ -98,15 +98,15 @@ node audit/remediation/osv-scan.mjs       # viewer: 0/269, desktop: 0/266
 | Mixed-unit ROI numerical regressions | **PASS locally** — incompatible RWVM units and RWVM/VOI semantics reject; valid homogeneous measurements persist and export |
 | ROI browser regression | **20 / 20 PASS locally** — synthetic DICOM fixtures; not clinical or human-factors validation |
 | Release provenance tests | **7 / 7 PASS locally**, including wrong-commit rejection, unsafe ZIP rejection, and mocked end-to-end assembly from same-commit producers |
-| Flip/rotate pixel restoration | The unchanged pixel-comparison checks passed in Ubuntu run 46990025493 on superseded candidate `cd11407`; the Windows-local harness is unavailable and later source revisions require exact-SHA evidence |
-| Full browser regression workflow | All **405 checks passed** on superseded candidate `cd11407`; use the Actions run and acceptance report to confirm the exact revision under review |
-| Python validators | **120 / 120 PASS locally on Python 3.13.5**; GitHub Python 3.12 validators passed on superseded candidate `cd11407` |
-| OSV dependency scan | **0 hits** locally; GitHub dependency scan passed on superseded candidate `cd11407` |
-| Production license scan | **PASS locally**; GitHub license scan passed on superseded candidate `cd11407` |
+| Flip/rotate pixel restoration | **35/35 PASS** in Ubuntu browser run 46992285125 on `8eaf4cb`; exact-source results are required for later commits |
+| Full browser regression workflow | All **405 checks passed** on `8eaf4cb` |
+| Python validators | **120 / 120 PASS locally on Python 3.13.5** and in GitHub Python 3.12 CI on `8eaf4cb` |
+| OSV dependency scan | **0 hits locally**; GitHub dependency and standalone security workflows passed on `8eaf4cb` |
+| Production license scan | **PASS locally** and in GitHub CI on `8eaf4cb` |
 | Orthanc DICOMweb integration | **8 / 8 PASS locally** against isolated Orthanc 1.13.1 with synthetic DICOM; this does not establish enterprise PACS interoperability |
-| Windows NSIS installer | Superseded candidate workflow failed before installer generation due to a pre-build Electron license-file check. Native dialogs, ordinary-user operation, DICOM import, MPR, upgrades, rollback, and preservation remain unverified |
-| Linux AppImage | No full Linux runtime qualification is claimed here; verify any package against the exact-source workflow evidence |
-| Visual/DPR review and 30-minute soak | Previously reported local results are historical; they have not been repeated against the final committed candidate. The checked-in screenshot uses a synthetic phantom, not representative CT/MRI/X-ray clinical studies |
+| Windows NSIS installer | **PASS scoped hosted test** on `8eaf4cb`: built and installed; embedded viewer and Chromium license verified; IPC/navigation probes passed. Native dialogs, ordinary-user use, DICOM/MPR/measurement/export/offline, upgrade/rollback, data preservation, and uninstall/reinstall remain unverified |
+| Linux AppImage | **PASS headless scope** on `8eaf4cb`: built, extracted, embedded viewer and license verified, and extract-and-run startup passed. Full desktop, offline, upgrade/rollback, and data-preservation qualification remain unverified |
+| Visual/DPR review and 30-minute soak | **15/15 browser DPR/mobile/RTL checks passed** on `8eaf4cb`; representative CT/MRI/X-ray review and human-factors validation were not performed. Earlier memory-soak evidence is historical. The checked-in screenshot uses a synthetic phantom |
 | Clinical / regulatory status | **`ENGINEERING_PROTOTYPE_ONLY`**; clinical, diagnostic, and production use remain unauthorized |
 
-Release decision is **BLOCKED**. Workflow outcomes are revision-specific and do not qualify a later commit automatically. Windows and Linux platform qualification must be completed to the scope in the acceptance report; checksums and evidence must then be regenerated and independently verified. `VIARA/validation/V021_SHA256SUMS` records byte integrity only for its listed files, including historical unqualified artifacts; it does not establish provenance or release qualification. The unpublished v0.2.1 draft has not been changed, and v0.2.0 assets remain untouched.
+Release decision is **BLOCKED** because full native workflows, clinical/human-factors review, and strict final provenance assembly remain outstanding. Workflow artifacts for `8eaf4cb` are available from its Actions runs but have not been attached to the draft. `VIARA/validation/V021_SHA256SUMS` records byte integrity only for listed files, including historical unqualified artifacts; it does not establish provenance or release qualification. The unpublished v0.2.1 draft has not been changed, and v0.2.0 assets remain untouched.
