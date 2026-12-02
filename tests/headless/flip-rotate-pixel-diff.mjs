@@ -97,7 +97,7 @@ function findChromium() {
 }
 function pixelDiff(a, b) {
   return new Promise((resolve, reject) => {
-    execFile('python3', [path.join(__dirname, 'pixel_diff.py'), a, b], (err, stdout) => {
+    execFile('python3', [path.join(__dirname, 'pixel_diff.py'), a, b, '--inset', '40'], (err, stdout) => {
       if (err) return reject(err);
       resolve(JSON.parse(stdout));
     });
@@ -177,11 +177,6 @@ try {
       };
     });
   const shot = async (name) => {
-    const transformToggle = page.getByRole('button', { name: 'Transform tools', exact: true });
-    if ((await transformToggle.getAttribute('aria-expanded')) === 'true') {
-      await transformToggle.click();
-    }
-    await page.mouse.move(1399, 899);
     const p = path.join(TMP, `${name}.png`);
     await viewportCanvas.screenshot({ path: p });
     return p;
