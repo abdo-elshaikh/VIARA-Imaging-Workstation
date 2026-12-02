@@ -6,8 +6,8 @@
  *
  * Method (the auditor's GEO-01/GEO-02 method, now a regression test):
  * drive the real UI in headless Chromium against the production build,
- * screenshot the viewport element before/after each toolbar action,
- * and count changed pixels with PIL (tests/headless/pixel_diff.py).
+ * screenshot the Cornerstone image canvas before/after each toolbar
+ * action, and count changed pixels with PIL (tests/headless/pixel_diff.py).
  * A camera-state assertion alone is NOT sufficient — the audited
  * defect had flipHorizontal:true in camera state with 0 changed
  * pixels — so every transform must move pixels AND move the
@@ -148,7 +148,7 @@ try {
   await page.getByText('Viewer ready', { exact: false }).first().waitFor({ timeout: 30000 });
   check('app mounts (Viewer ready)', true, await page.title());
 
-  const viewportEl = page.locator('.viewport-element').first();
+  const viewportCanvas = page.locator('.viewport-element canvas').first();
   const markers = async () => {
     const read = async (cls) =>
       page.locator(`.orientation-marker.${cls}`).first().innerText().catch(() => '?');
@@ -168,22 +168,8 @@ try {
       return { flipHorizontal: !!c.flipHorizontal, flipVertical: !!c.flipVertical, rotation: vp.getRotation?.() ?? c.rotation ?? 0 };
     });
   const shot = async (name) => {
-    // Phase 4 (harness measurement only — assertions unchanged): the
-    // Transform popover stays open after a transform click (Toolbar
-    // buttons do not close it), and its panel overlaps the top ~6 px
-    // of the viewport element. The baseline shot is taken with it
-    // closed, so every restore comparison (changed === 0) would
-    // otherwise count the popover's edge (~1218 px, max diff 36) as a
-    // rendering difference. Close it before every screenshot so all
-    // shots share the same chrome state. Diagnosed Dec 2, 2026 by
-    // diffing base vs flipH-back: bbox y 0-5, x 557-761, max |diff| 36.
-    const toggle = page.getByRole('button', { name: 'Transform tools', exact: true });
-    if ((await toggle.getAttribute('aria-expanded')) === 'true') {
-      await toggle.click();
-      await sleep(150);
-    }
     const p = path.join(TMP, `${name}.png`);
-    await viewportEl.screenshot({ path: p });
+    await viewportCanvas.screenshot({ path: p });
     return p;
   };
   const expectMarkers = async (name, expected) => {
@@ -198,6 +184,7 @@ try {
   await page.getByText('Slice 1 / 5').first().waitFor({ timeout: 30000 });
   await page.locator('input[aria-label^="Frame number"]').first().fill('3');
   await page.getByText('Slice 3 / 5').first().waitFor({ timeout: 15000 });
+  await viewportCanvas.waitFor({ state: 'visible' });
   await sleep(800);
 
   const base = await shot('base');
@@ -225,16 +212,8 @@ try {
   // Cluster mirror: every bright baseline cluster (n>=15) must
   // reappear at x' = W-1-x, same y, in the flipped shot — i.e. the
   // image really mirrored, not just shifted or re-rendered.
-  // Clusters in the bottom ~30 px strip are excluded: the element
-  // screenshot catches the viewport status overlay there (static DOM
-  // text, not image content, so it correctly does NOT mirror).
-  // Phase 4: the top ~45 px are excluded for the same reason — the
-  // element screenshot also catches the "Slice 3 / 5 · WW 400 / WL 40"
-  // pill at top-left (bright DOM text, cy~24, cx 19-163), which
-  // correctly does NOT mirror on Flip H and produced 12 unmatched
-  // clusters. The phantom's own bright features (markers at cy 219 /
-  // 359, centre line, bottom band) all lie below y=45, so no image
-  // content is lost by the exclusion.
+  // Exclude the outer 30 px to avoid the synthetic phantom's border
+  // banding; the identifying marker clusters are well inside this area.
   {
     const { w, h } = await pngSize(base);
     const inImage = (c) => c.n >= 15 && c.cy >= 45 && c.cy <= h - 30;
