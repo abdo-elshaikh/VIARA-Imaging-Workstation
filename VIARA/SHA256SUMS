@@ -32,7 +32,7 @@ b42a24daa4d47ca0ebd3f220579d7150a5d4812ab0d07f52a74caacb99e1146a  builds/web/log
 5d6fad60941f0ff7661149c569b410a419834b2338e7f00bf7ec0d2dffe77c02  documentation/DESKTOP_README.md
 41c6039ae72be0d633c9b71ee218c9a3f4ecc55684aa4ec300bc39bcc20e3203  documentation/DICOM_CONFORMANCE_STATEMENT.md
 23cf18196cd1cd1a8375f399b71effa9870ce2837cb00394dc2524b2c124f1f4  documentation/VIEWER_README.md
-1d3bb0883388e015d992856489961d8fde0bed56743adc64fb12d8b40e8168b7  release-manifest.json
+75b92f3cb9b9c0e79fcfc0ec0b3a0ec650bd4c72b776aaae946be350cb362843  release-manifest.json
 aaf1e71c287f272295d12c5b3ed576de6982f6ebafe9938db1d6e976b930d007  validation/automated-tests/README.md
 23d119e42b3c5ead25a09f6c98f4b1e57cb7c868fcad9ae1790f76d999d16182  validation/automated-tests/cache-eviction-check.mjs
 25dfb412d2332bbb24e3c3c5593840b9209b8c605da4f5360cec59835d0c929e  validation/automated-tests/debug-rescale.mjs
@@ -144,5 +144,5 @@ a37116f4732e31b25feb8a409cad8212424c2318f98f0d0eff6b04edac389a8d  validation/dat
 # These lines are comments (ignored by 'sha256sum -c'). The Windows installer was built on
 # the user's Windows host; the artifact is NOT present in this repo and NOT VERIFIED from this VM.
 # B-16 is NOT closed. Windows packaging is BLOCKED in this VM (wine32:i386 uninstallable).
-# e60f7e8a96036d0c14f75780d63dad55565db1a4a7fd99ed2cff3aedac218b47  builds/windows/VIARA Desktop Workstation-0.1.0-setup.exe  # NOT_IN_REPO, 124125634 bytes
-# 9a2781677ac435b1d15ad61c517988aa12dff6ce46c191aa4dc41a049eb892fd  builds/windows/VIARA Desktop Workstation-0.1.0-setup.exe.blockmap  # NOT_IN_REPO
+# 985a4ad89df7eb9ba19c9772dd0e30b4ded7f92d6fd2f62a479fa2715c23ec65  builds/windows/VIARA Desktop Workstation-0.1.0-setup.exe  # NOT_IN_REPO, 124139168 bytes
+# 76d9c6cefa8ee8099b99fcb54ef78cdf490352772b4a9c935bfab2e0c91a6493  builds/windows/VIARA Desktop Workstation-0.1.0-setup.exe.blockmap  # NOT_IN_REPO, 131482 bytes
