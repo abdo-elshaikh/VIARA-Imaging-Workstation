@@ -8,7 +8,7 @@
 
 ## Overview
 
-VIARA Imaging Workstation (`v0.2.1` local release candidate; not published) is a multi-mode medical imaging engineering prototype built with **React 18.3**, **TypeScript 5.9**, **Cornerstone3D 5.24**, and **Electron 45** across three execution modes:
+VIARA Imaging Workstation (`v0.2.1` release candidate; GitHub Actions verified, unpublished) is a multi-mode medical imaging engineering prototype built with **React 18.3**, **TypeScript 5.9**, **Cornerstone3D 5.24**, and **Electron 45** across three execution modes:
 
 - **Web Viewer (`?mode=web`)**: Multi-viewport DICOM workstation with single-row `44 px` clinical toolbar, collapsible Series Browser & Inspector, custom `R×C` grids (`1×1`..`4×4`) + fullscreen (`F`/`Esc`), dark clinical themes, and English/Arabic i18n (chrome RTL while keeping medical image canvases strictly `ltr`).
 - **Desktop Workstation (`apps/desktop`)**: Hardened Electron 45 shell (`contextIsolation`, `sandbox`, strict IPC file allow-listing, navigation policy) with native file/folder dialogs and a locally staged v0.2.1 Windows NSIS installer. Clean-install, upgrade, rollback, and uninstall qualification remain open.
@@ -87,21 +87,24 @@ node audit/remediation/osv-scan.mjs       # viewer: 0/269, desktop: 0/266
 
 ---
 
-## v0.2.1 Local Verification Status
+## v0.2.1 Candidate Verification Status
 
 | Check | Result |
 |---|---|
 | Viewer TypeScript (`tsc -b --force`) | **0 errors** |
 | Viewer unit and component suite | **56 / 56 files, 885 / 885 tests PASS** |
-| Build and mount gate | **PASS**; all **7 / 7** CI-01 positive/negative controls pass |
+| GitHub Actions CI | **PASS** — lockfiles, TypeScript, Vitest, 120 Python validators on Python 3.12, dependency and license checks ([run](https://github.com/abdo-elshaikh/VIARA-Imaging-Workstation/actions/runs/46979847632)) |
+| Build and mount gate | **PASS**; all **7 / 7** CI-01 positive/negative controls pass ([run](https://github.com/abdo-elshaikh/VIARA-Imaging-Workstation/actions/runs/46979847415)) |
+| Browser regression | **394 / 394 PASS**, including exact flip/rotate image restoration ([run](https://github.com/abdo-elshaikh/VIARA-Imaging-Workstation/actions/runs/46979847558)) |
 | Standards browser checks | **9 / 9 PASS** (RWVM, promoted LUT, padding mask, deflated DICOM) |
 | Visual/DPR/browser checks | **15 / 15 PASS** across desktop sizes, 4K 2×2, mobile, Arabic RTL, and DPR 1.25/1.5/2 |
-| Python validators | **120 / 120 PASS** (108 historical + 12 v0.2.1 checks) with pinned dependencies |
+| Python validators | **120 / 120 PASS** (108 historical + 12 v0.2.1 checks), including CI's pinned Python 3.12 run |
 | Orthanc persistence probe | **8 / 8 PASS** (STOW → QIDO → WADO, SOP identity and pixel bytes) |
 | OSV dependency scan | **0 hits** across 269 viewer and 266 desktop package versions |
-| v0.2.1 Windows installer | Built and staged locally; installer execution, upgrade, rollback, and uninstall are **not yet qualified** |
-| GitHub Actions on v0.2.1 changes | **Not run**: changes are uncommitted and no push was authorized. The latest public run is for the v0.2.0 baseline and failed at CI-01/CI-02. |
+| CI-built web viewer | Source commit `4715c132ff7ae83e323e74d8f9efcf45176adb34`; `index-BHvNXt72.js` SHA-256 `a72d1b978395cc548779307d7c23ec9ee321ca2583a5a278acbc1e1fda89f501` |
+| v0.2.1 Windows installer | Built and staged locally; installer execution, upgrade, rollback, and uninstall are **not yet qualified**; local artifact is not tied to the CI commit |
+| v0.2.1 Linux package | Packaging and packaged-runtime qualification remain open |
 | 30-minute memory soak | **PASS**; 1,804.2 s, 515 loops, 0.00752 MB/loop steady-state slope (0.05 MB/loop limit), 0 browser/console errors, all closes clean |
 | Clinical / regulatory status | **`ENGINEERING_PROTOTYPE_ONLY`**; not approved for diagnostic or production use |
 
-These are local results for an uncommitted candidate, not a release approval. See the v0.2.1 validation evidence under `artifacts/validation/` and `VIARA/validation/`; `VIARA/validation/V021_SHA256SUMS` covers the candidate artifacts while the historical `VIARA/SHA256SUMS` remains scoped to v0.2.0. Review the current release blockers before using or distributing any build.
+The CI-built web bundle is verified against the source commit above; this does not establish provenance for the locally staged Windows installer. No installer or Linux package is attached as a qualified release asset. See the v0.2.1 validation evidence under `artifacts/validation/` and `VIARA/validation/`; `VIARA/validation/V021_SHA256SUMS` covers the local candidate artifacts while the historical `VIARA/SHA256SUMS` remains scoped to v0.2.0. This candidate is not approved for clinical use.

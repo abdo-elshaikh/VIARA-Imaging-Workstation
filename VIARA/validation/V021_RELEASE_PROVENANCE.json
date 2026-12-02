@@ -1,5 +1,5 @@
 {
-    "generatedAt":  "2026-12-02T21:17:52Z",
+    "generatedAt":  "2026-12-02T22:06:49Z",
     "product":  "VIARA Imaging Workstation",
     "version":  "0.2.1",
     "releaseReady":  false,
@@ -7,10 +7,10 @@
     "source":  {
                    "repository":  "abdo-elshaikh/VIARA-Imaging-Workstation",
                    "branch":  "main",
-                   "headCommit":  "0eec1e167a6b0215775650125392a28cb7235df2",
+                   "headCommit":  "4715c132ff7ae83e323e74d8f9efcf45176adb34",
                    "workingTree":  "dirty",
-                   "artifactSourceCommit":  null,
-                   "artifactSourceCommitNote":  "The candidate source tree contains uncommitted changes; the HEAD commit is a baseline reference, not the exact source revision for these artifacts."
+                   "artifactSourceCommit":  "4715c132ff7ae83e323e74d8f9efcf45176adb34",
+                   "artifactSourceCommitNote":  "This source commit applies to the CI-built viewer bundle only. The locally staged Windows installer was built from a dirty working tree and cannot be tied to this commit."
                },
     "environment":  {
                         "platform":  "Windows x64",
@@ -19,11 +19,32 @@
                         "playwrightCore":  "1.49.1",
                         "browser":  "Chrome for Testing 159.0.8154.6"
                     },
+    "ciVerification":  {
+                               "platform":  "ubuntu-24.04",
+                               "node":  "24",
+                               "python":  "3.12",
+                               "sourceCommit":  "4715c132ff7ae83e323e74d8f9efcf45176adb34",
+                               "workflows":  {
+                                                 "ci":  "https://github.com/abdo-elshaikh/VIARA-Imaging-Workstation/actions/runs/46979847632",
+                                                 "buildAndMount":  "https://github.com/abdo-elshaikh/VIARA-Imaging-Workstation/actions/runs/46979847415",
+                                                 "browserRegression":  "https://github.com/abdo-elshaikh/VIARA-Imaging-Workstation/actions/runs/46979847558"
+                                             },
+                               "results":  {
+                                               "ci":  "success",
+                                               "buildAndMount":  "success",
+                                               "browserRegression":  "success",
+                                               "mountGateChecks":  "7/7",
+                                               "browserChecks":  "394/394",
+                                               "pythonValidators":  "120/120",
+                                               "viewerUnitTests":  "885/885"
+                                           }
+                           },
     "artifacts":  {
                       "viewerBundle":  {
                                            "path":  "apps/viewer/dist/assets/index-BHvNXt72.js",
-                                           "sha256":  "A72D1B978395CC548779307D7C23EC9EE321CA2583A5A278ACBC1E1FDA89F501",
-                                           "desktopViewerCopyMatches":  true
+                                           "sha256":  "a72d1b978395cc548779307d7c23ec9ee321ca2583a5a278acbc1e1fda89f501",
+                                           "desktopViewerCopyMatches":  true,
+                                           "sourceCommit":  "4715c132ff7ae83e323e74d8f9efcf45176adb34"
                                        },
                       "windowsInstaller":  {
                                                "path":  "VIARA/builds/windows/VIARA Desktop Workstation-0.2.1-setup.exe",
@@ -47,11 +68,9 @@
                                             }
                   },
     "openGates":  [
-                      "Candidate GitHub Actions not run; changes are uncommitted and push was not authorized.",
                       "Windows installer install, upgrade, rollback, and uninstall qualification not performed.",
                       "Linux v0.2.1 packaging and packaged-runtime qualification not performed.",
-                      "Exact source commit-to-artifact provenance unavailable while the worktree is dirty.",
-                      "CI-configured Python 3.12 environment not exercised locally.",
+                      "Exact source commit-to-artifact provenance for the locally staged Windows installer is unavailable.",
                       "No clinical or regulatory qualification is claimed."
                   ],
     "historicalManifest":  {
