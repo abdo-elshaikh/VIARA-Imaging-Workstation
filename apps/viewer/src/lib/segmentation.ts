@@ -33,6 +33,7 @@
 import type { Vec3 } from './geometry';
 import type { Volume } from './volume';
 import type { MprPlane } from './volume';
+import { isPaddingBitSet } from './storedPixelRegistry';
 
 /** A binary segment mask: 1 = in segment, 0 = out. See header for layout. */
 export type SegmentMask = Uint8Array;
@@ -106,8 +107,11 @@ export function thresholdSegment(
   assertThresholds(lower, upper, 'thresholdSegment');
   const mask = new Uint8Array(volume.rows * volume.columns * volume.slices);
   for (let s = 0; s < volume.slices; s++) {
-    const data = volume.sliceData[s].pixelData;
+    const slice = volume.sliceData[s];
+    const data = slice.pixelData;
+    const padMask = slice.paddingMask;
     for (let i = 0; i < data.length; i++) {
+      if (padMask && isPaddingBitSet(padMask, i)) continue;
       const v = data[i];
       if (v >= lower && v <= upper) {
         mask[s * volume.rows * volume.columns + i] = 1;
@@ -139,6 +143,10 @@ export function regionGrow(
   if (!inBounds(volume, seed.slice, seed.row, seed.col)) {
     return mask;
   }
+  const seedPad = volume.sliceData[seed.slice].paddingMask;
+  if (seedPad && isPaddingBitSet(seedPad, seed.row * volume.columns + seed.col)) {
+    return mask;
+  }
   const seedValue = voxelValue(volume, seed.slice, seed.row, seed.col);
   if (seedValue < lower || seedValue > upper) {
     return mask;
@@ -167,6 +175,8 @@ export function regionGrow(
       if (!inBounds(volume, ns, nr, nc)) continue;
       const nIdx = maskIndex(volume, ns, nr, nc);
       if (mask[nIdx] === 1) continue;
+      const nPad = volume.sliceData[ns].paddingMask;
+      if (nPad && isPaddingBitSet(nPad, nr * columns + nc)) continue;
       const v = voxelValue(volume, ns, nr, nc);
       if (v >= lower && v <= upper) {
         mask[nIdx] = 1;
@@ -192,9 +202,12 @@ export function segmentStats(mask: SegmentMask, volume: Volume): SegmentStats {
   let max = -Infinity;
   let sum = 0;
   for (let s = 0; s < volume.slices; s++) {
-    const data = volume.sliceData[s].pixelData;
+    const slice = volume.sliceData[s];
+    const data = slice.pixelData;
+    const padMask = slice.paddingMask;
     const base = s * volume.rows * volume.columns;
     for (let i = 0; i < data.length; i++) {
+      if (padMask && isPaddingBitSet(padMask, i)) continue;
       if (mask[base + i] === 1) {
         const v = data[i];
         voxelCount++;

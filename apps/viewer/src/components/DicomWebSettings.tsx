@@ -27,7 +27,7 @@ type TestState =
 type StowState =
   | { status: 'idle' }
   | { status: 'uploading' }
-  | { status: 'ok'; stored: number; failed: number; total: number }
+  | { status: 'ok'; stored: number; failed: number; unknown: number; total: number; outcome: string; httpStatus: number }
   | { status: 'error'; message: string };
 
 export interface DicomWebSettingsProps {
@@ -142,6 +142,7 @@ export default function DicomWebSettings({ launchActive = false, onOpenStudy, la
    * own stored/failed counts.
    */
   const stowInputRef = useRef<HTMLInputElement | null>(null);
+  const stowAbortRef = useRef<AbortController | null>(null);
   const [stowFiles, setStowFiles] = useState<File[]>([]);
   const [stow, setStow] = useState<StowState>({ status: 'idle' });
   const uploadToPacs = async (): Promise<void> => {
@@ -154,25 +155,38 @@ export default function DicomWebSettings({ launchActive = false, onOpenStudy, la
       setStow({ status: 'error', message: 'Choose one or more .dcm files first.' });
       return;
     }
+    stowAbortRef.current?.abort();
+    const controller = new AbortController();
+    stowAbortRef.current = controller;
     setStow({ status: 'uploading' });
     try {
-      const instances: Uint8Array[] = [];
-      for (const file of stowFiles) {
-        instances.push(new Uint8Array(await file.arrayBuffer()));
-      }
-      const result = await storeInstances(base, effectiveToken(), instances);
-      setStow({ status: 'ok', stored: result.storedCount, failed: result.failedCount, total: stowFiles.length });
+      const result = await storeInstances(base, effectiveToken(), stowFiles, {
+        signal: controller.signal,
+      });
+      setStow({
+        status: 'ok',
+        stored: result.storedCount,
+        failed: result.failedCount,
+        unknown: result.unknownCount,
+        total: stowFiles.length,
+        outcome: result.outcome,
+        httpStatus: result.status,
+      });
       void recordAuditEvent(
         resolveAuditStore().adapter,
-        result.failedCount > 0 ? 'error' : 'import',
+        result.failedCount > 0 || result.unknownCount > 0 ? 'error' : 'import',
         '',
-        `STOW-RS upload to DICOMweb: stored ${result.storedCount} of ${stowFiles.length} instance(s)` +
-          (result.failedCount > 0 ? `, ${result.failedCount} failed (see server Failed SOP Sequence).` : '.'),
+        `STOW-RS upload to DICOMweb (${result.outcome}, HTTP ${result.status}): stored ${result.storedCount} of ${stowFiles.length} instance(s)` +
+          (result.failedCount > 0 ? `, ${result.failedCount} failed` : '') +
+          (result.unknownCount > 0 ? `, ${result.unknownCount} unconfirmed` : '') +
+          '.',
         getLaunchUserId(),
       );
     } catch (err) {
-      const message =
-        err instanceof DicomWebError
+      const cancelled = controller.signal.aborted || (err instanceof Error && err.message === 'DICOMweb request cancelled.');
+      const message = cancelled
+        ? t(lang, 'dwStowCancelled')
+        : err instanceof DicomWebError
           ? err.kind === 'token-expired'
             ? err.message
             : err.kind === 'http'
@@ -186,9 +200,13 @@ export default function DicomWebSettings({ launchActive = false, onOpenStudy, la
         resolveAuditStore().adapter,
         'error',
         '',
-        `STOW-RS upload failed: ${err instanceof DicomWebError ? err.kind : 'network'}.`,
+        cancelled
+          ? 'STOW-RS upload cancelled by user.'
+          : `STOW-RS upload failed: ${err instanceof DicomWebError ? err.kind : 'network'}.`,
         getLaunchUserId(),
       );
+    } finally {
+      if (stowAbortRef.current === controller) stowAbortRef.current = null;
     }
   };
 
@@ -304,8 +322,8 @@ export default function DicomWebSettings({ launchActive = false, onOpenStudy, la
       setTest({
         status: 'error',
         message: launchActive
-          ? 'No DICOMweb gateway origin is configured for this launch — the launch token was not sent anywhere. Ask the centre to check the viewer configuration.'
-          : 'Enter a DICOMweb base URL first.',
+          ? t(lang, 'dwErrNoLaunchGateway')
+          : t(lang, 'dwErrEnterBaseUrl'),
       });
       return;
     }
@@ -319,20 +337,15 @@ export default function DicomWebSettings({ launchActive = false, onOpenStudy, la
       const message =
         err instanceof DicomWebError
           ? err.kind === 'token-expired'
-            ? // H1/G3-4: a 401 (or an already-expired launch token
-              // refused before sending) is shown as what it is — an
-              // expired/rejected token, not a generic HTTP error.
-              // The message is the client's fixed string; it never
-              // contains the token.
-              err.message
+            ? err.message
             : err.kind === 'http'
-              ? `HTTP ${err.status ?? '?'} — server answered but the request was not accepted. Check the base URL and token.`
+              ? tf(lang, 'dwErrHttpStatus', { status: err.status ?? '?' })
               : err.kind === 'timeout'
-                ? `Request timed out — the server did not answer within the timeout. Check the base URL.`
+                ? t(lang, 'dwErrTimeout')
                 : err.kind === 'malformed'
-                  ? `Server response was not a valid QIDO-RS study list: ${err.message}`
-                  : `Connection failed: ${err.message} No server reachable at that base URL.`
-          : `Connection failed: ${err instanceof Error ? err.message : String(err)}.`;
+                  ? tf(lang, 'dwErrMalformed', { detail: err.message })
+                  : tf(lang, 'dwErrConnection', { detail: err.message })
+          : tf(lang, 'dwErrConnection', { detail: err instanceof Error ? err.message : String(err) });
       setTest({ status: 'error', message });
       const recorded = await recordAuditEvent(
         resolveAuditStore().adapter,
@@ -356,9 +369,7 @@ export default function DicomWebSettings({ launchActive = false, onOpenStudy, la
     if (!onOpenStudy || openingStudyUID) return;
     const base = effectiveBaseUrl().trim().replace(/\/+$/, '');
     if (!base) {
-      setOpenError(
-        'Enter a DICOMweb base URL first — the study cannot be opened without a gateway to fetch it from.',
-      );
+      setOpenError(t(lang, 'dwErrOpenNoUrl'));
       return;
     }
     const controller = new AbortController();
@@ -395,23 +406,7 @@ export default function DicomWebSettings({ launchActive = false, onOpenStudy, la
   return (
     <div className="settings">
       <h2>{t(lang, 'dwTitle')}</h2>
-      <p className="panel-note">
-        Local import is the primary MVP path. This panel stores a
-        DICOMweb base URL + study-scoped bearer token (session only)
-        and runs a real QIDO-RS search against it. WADO-RS retrieval
-        (frames / instances) is implemented in lib/dicomweb.ts. No
-        Orthanc REST, no hardcoded credentials. Note: when a VIARA
-        launch is active the launch token is used instead of any token
-        entered here (B-14), the launch talks only to the gateway
-        origin configured for this deployment (A6-01), and launching
-        clears the stored settings token and base URL. Each search
-        result has an “Open study” button (A3-02): it retrieves the
-        study over WADO-RS and loads it, scope-checked like a launch.
-        Outside a launch the panel also offers a STOW-RS upload (P4):
-        chosen .dcm files are stored on the PACS and become searchable
-        immediately; a launched session never offers an upload (the
-        reference gateway 405s DICOMweb writes).
-      </p>
+      <p className="panel-note">{t(lang, 'dwPanelNote')}</p>
       <div className="row">
         <label htmlFor="dicomweb-base">{t(lang, 'dwBaseUrl')}</label>
         <input
@@ -481,11 +476,11 @@ export default function DicomWebSettings({ launchActive = false, onOpenStudy, la
                 {/* P4 (v0.2.0, B-13) — show the issuer the server
                     reports, so a same-PatientID/different-issuer pair
                     is visible as two different patients, not one. */}
-                {study.issuerOfPatientID ? ` · issuer ${study.issuerOfPatientID}` : ''}
+                {study.issuerOfPatientID ? ` · ${tf(lang, 'dwIssuerLabel', { issuer: study.issuerOfPatientID })}` : ''}
                 {study.studyDate ? ` · ${study.studyDate}` : ''}
                 {study.modality ? ` · ${study.modality}` : ''}
                 {study.numberOfInstances !== undefined
-                  ? ` · ${study.numberOfInstances} instance(s)`
+                  ? ` · ${tf(lang, 'dwInstanceCount', { n: study.numberOfInstances })}`
                   : ''}
                 <br />
                 <span className="ltr">{study.studyInstanceUID}</span>
@@ -542,11 +537,7 @@ export default function DicomWebSettings({ launchActive = false, onOpenStudy, la
         <div style={{ marginTop: 12 }}>
           <h3>{t(lang, 'dwStowTitle')}</h3>
           <p className="panel-note">
-            Send local Part-10 .dcm files to the PACS above
-            (POST /studies, multipart/related). The server stores them
-            and they become searchable with “Test connection” right
-            after. A re-upload of an already-stored instance is
-            refused by the server instead of silently replacing it.
+            {t(lang, 'dwStowNote')}
           </p>
           <input
             ref={stowInputRef}
@@ -568,10 +559,31 @@ export default function DicomWebSettings({ launchActive = false, onOpenStudy, la
           >
             {stow.status === 'uploading' ? t(lang, 'dwUploading') : stowFiles.length > 0 ? tf(lang, 'dwUploadFiles', { n: stowFiles.length }) : t(lang, 'dwUpload')}
           </button>
+          {stow.status === 'uploading' && (
+            <button
+              type="button"
+              onClick={() => stowAbortRef.current?.abort()}
+              data-testid="stow-cancel-button"
+              style={{ marginLeft: 6 }}
+            >
+              {t(lang, 'dwStowCancel')}
+            </button>
+          )}
           {stow.status === 'ok' && (
-            <div className="status ok" role="status" data-testid="stow-result">
-              {tf(lang, 'dwStored', { s: stow.stored, t: stow.total })}
-              {stow.failed > 0 ? tf(lang, 'dwStoredFailed', { f: stow.failed }) : '.'}
+            <div
+              className={stow.outcome === 'unconfirmed' || stow.failed > 0 || stow.unknown > 0 ? 'status error' : 'status ok'}
+              role="status"
+              data-testid="stow-result"
+            >
+              {stow.outcome === 'unconfirmed'
+                ? tf(lang, 'dwStowUnconfirmed', { status: stow.httpStatus, u: stow.unknown })
+                : (
+                  <>
+                    {tf(lang, 'dwStored', { s: stow.stored, t: stow.total })}
+                    {stow.failed > 0 ? tf(lang, 'dwStoredFailed', { f: stow.failed }) : ''}
+                    {stow.unknown > 0 ? tf(lang, 'dwStowUnknownSuffix', { u: stow.unknown }) : stow.failed === 0 ? '.' : ''}
+                  </>
+                )}
             </div>
           )}
           {stow.status === 'error' && (

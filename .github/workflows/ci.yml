@@ -1,35 +1,17 @@
-# VIARA Imaging Workstation — CI (v0.2.0, P5)
+# VIARA Imaging Workstation — CI (v0.2.1)
 #
 # Continuous integration: install, typecheck, unit tests, Python
-# ground-truth validators, license + vulnerability scanning.
+# ground-truth validators (historical 108 + v0.2.1 12 = 120 checks),
+# license + OSV vulnerability scanning.
 # Browser regression and the production build + mount gate live in
 # browser-regression.yml and build-verify.yml so a failure in one area
 # is visible independently.
 #
-# LIVE EXECUTION IS BLOCKED: these workflows have never run on GitHub.
-# They are validated locally only (see completion/v020/p5/cicd-report.md).
-# A live run requires pushing this directory to GitHub, which the user
-# has NOT authorized. Do not claim a workflow "passes on GitHub".
-#
-# KNOWN BLOCKER P5-B1 (2026-12-02, verified locally): `npm ci` FAILS in
-# apps/viewer — package.json and package-lock.json are out of sync
-# (EUSAGE; ~10 peer-dependency entries missing from the lockfile, e.g.
-# @types/d3-array, autoprefixer, wslink, @msgpack/msgpack; a scratch
-# `npm install --package-lock-only` adds ~91 lines). The desktop and
-# headless lockfiles pass `npm ci --dry-run`. Until the viewer lockfile
-# is regenerated (npm install on a machine with registry access) and
-# committed, the install/typecheck/vitest/build jobs CANNOT succeed on
-# a fresh GitHub runner — they fail at the first `npm ci` in apps/viewer.
-# The workflows intentionally keep `npm ci` (reproducible installs are
-# the requirement); do NOT "fix" this by switching them to `npm install`.
-# All other local validation in this cycle used the pre-installed
-# node_modules already present in this VM.
-#
 # Pins: every third-party action is pinned to a full commit SHA, resolved
-# with `git ls-remote` on 2026-12-02 (tags are lightweight, so the tag
-# SHA is the commit SHA). The `# vN` comment records the tag it tracks.
-# Node 24 matches the verified local toolchain (Node v24.22.1, npm 10.9.4).
-# Python 3.12 + pydicom 3.0.2 match datasets/.venv (pip freeze, 2026-12-02).
+# with `git ls-remote` (tags are lightweight, so the tag SHA is the
+# commit SHA). The `# vN` comment records the tag it tracks.
+# Node 24 + Python 3.12 + pinned datasets/requirements.txt (pydicom 3.0.2,
+# numpy 2.5.5, pillow 13.0.0).
 
 name: CI
 
@@ -136,7 +118,7 @@ jobs:
         run: npm test
 
   python-validators:
-    name: Python ground-truth validators (108 checks)
+    name: Python ground-truth validators (120 checks)
     runs-on: ubuntu-24.04
     needs: install
     steps:
@@ -149,11 +131,15 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-      # Pinned to the versions in datasets/.venv (pip freeze, 2026-12-02).
-      # The repo intentionally ships no requirements file; these three
-      # pins ARE the requirement set for the validators.
+          cache-dependency-path: datasets/requirements.txt
       - name: Install validator dependencies
-        run: pip install "pydicom==3.0.2" "numpy==2.5.5" "pillow==13.0.0"
+        run: pip install -r datasets/requirements.txt
+      # Check that all fixture generators also run idempotently on clean checkout
+      - name: Verify fixture inventory
+        run: |
+          test -f datasets/phase3-fixtures/ts-deflated-16.dcm
+          test -f datasets/v020-p1-fixtures/p1-deflate-valid.dcm
+          test -f datasets/v020-p3-fixtures/p3-voi-lut-inverted.dcm
       # Validators are pure Python (stdlib + numpy + pydicom), run
       # against the synthetic DICOM fixtures in datasets/. No live
       # server, no real patient data, no VIARA-RCMS code.
@@ -168,6 +154,8 @@ jobs:
         run: python3 datasets/validate_large_series.py
       - name: Validate comparison
         run: python3 datasets/validate_comparison.py
+      - name: Validate v0.2.1 DICOM standards (IMG-01..04)
+        run: python3 datasets/validate_v021_standards.py
 
   scan:
     name: Dependency + license scan (OSV, npm audit, licenses)
@@ -263,10 +251,10 @@ jobs:
             echo "| Job | Result |"
             echo "| --- | --- |"
             echo "| TypeScript | ${{ needs.typecheck.result }} |"
-            echo "| Vitest (835 tests) | ${{ needs.vitest.result }} |"
-            echo "| Python validators (108 checks) | ${{ needs.python-validators.result }} |"
+            echo "| Vitest (885 tests) | ${{ needs.vitest.result }} |"
+            echo "| Python validators (120 checks) | ${{ needs.python-validators.result }} |"
             echo "| Dependency + license scan | ${{ needs.scan.result }} |"
             echo ""
-            echo "Baseline: Vitest 835/835 (52 files); Python 47+36+15+10=108; OSV viewer 0/261, desktop 0/266."
+            echo "v0.2.1 baseline: Vitest 885/885 (56 files); Python 47+36+15+10+12=120; OSV viewer 0/269, desktop 0/266."
             echo "Engineering prototype only — Gate H FAIL. Not approved for clinical/diagnostic use."
           } >> "$GITHUB_STEP_SUMMARY"

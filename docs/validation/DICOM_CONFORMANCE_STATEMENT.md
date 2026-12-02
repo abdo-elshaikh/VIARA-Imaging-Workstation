@@ -1,6 +1,6 @@
-# DICOM Conformance Statement — VIARA Imaging Workstation (v0.1.0-qual)
+# DICOM Conformance Statement — VIARA Imaging Workstation (v0.2.1)
 
-**Document Status:** Engineering Qualification Artifact (NOT a cleared medical device; NOT authorized for clinical/diagnostic deployment).  
+**Document Status:** Engineering Qualification Artifact (`ENGINEERING_PROTOTYPE_ONLY`; NOT a cleared medical device; NOT authorized for clinical/diagnostic deployment).
 **Application:** VIARA Imaging Workstation (`apps/viewer` + `apps/desktop`)  
 **Rendering / Codec Foundation:** Cornerstone3D `5.24.0`, `@cornerstonejs/dicom-image-loader` `5.24.0`, `dicom-parser` `1.8.21`.
 
@@ -48,7 +48,7 @@ VIARA Imaging Workstation operates as a standalone DICOMweb and local-media work
 | Implicit VR Little Endian | `1.2.840.10008.1.2` | **SUPPORTED & QUALIFIED** | `pydicom` + headless Chromium pixel parity |
 | Explicit VR Little Endian | `1.2.840.10008.1.2.1` | **SUPPORTED & QUALIFIED** | `pydicom` + headless Chromium pixel parity |
 | Explicit VR Big Endian (Retired) | `1.2.840.10008.1.2.2` | **SUPPORTED** | Cornerstone decoder |
-| Deflated Explicit VR Little Endian | `1.2.840.10008.1.2.1.99` | **SUPPORTED & QUALIFIED** | In-app inflate (raw deflate, fflate) + rebuild as Explicit VR Little Endian; pixel md5 verified vs `pydicom` (Phase 3, D-03). Files whose dataset cannot be inflated are refused with the failure named |
+| Deflated Explicit VR Little Endian | `1.2.840.10008.1.2.1.99` | **SUPPORTED & QUALIFIED** | In-app cooperative streaming inflate (`pako.Inflate` raw deflate) + rebuild as Explicit VR Little Endian with DICOM PS3.5 Annex A.5 single trailing `0x00` odd-length padding acceptance, nonzero/excess trailing-byte rejection, inflated byte cap enforcement, and active `AbortController` mid-decompression cancellation (v0.2.1, IMG-04). |
 | RLE Lossless | `1.2.840.10008.1.2.5` | **SUPPORTED & QUALIFIED** | `pydicom` + headless Chromium pixel parity |
 | JPEG Baseline (Process 1, 8-bit) | `1.2.840.10008.1.2.4.50` | **SUPPORTED & QUALIFIED** | `pydicom` / Pillow + headless Chromium pixel parity |
 | JPEG Extended (Process 2 & 4) | `1.2.840.10008.1.2.4.51` | **UNPROBED** | No probe file in the qualification suite; NOT claimed as supported until verified (RB-B-12) |
@@ -70,13 +70,13 @@ VIARA Imaging Workstation operates as a standalone DICOMweb and local-media work
 
 - **Photometric Interpretations:** `MONOCHROME1` (polarity inverted automatically so minimum stored pixel renders brightest, preserved in PNG export), `MONOCHROME2`, `RGB` (interleaved and planar), `YBR_FULL` / `YBR_FULL_422` (via Cornerstone color conversion). `PALETTE COLOR` is **UNPROBED** — no probe file in the qualification suite; NOT claimed as supported until verified (RB-B-12).
 - **Signedness (`PixelRepresentation` `0028,0103`):** Both unsigned (`0`) and two's-complement signed (`1`) 8/16-bit integer pixels are preserved in viewport rendering, thumbnail generation, Modality/VOI LUT evaluation, and ROI statistics.
-- **Pixel Padding (`0028,0120` / `0028,0121`):** Parsed with image signedness and excluded from ROI statistics and thumbnail auto-windowing.
+- **Pixel Padding (`0028,0120` / `0028,0121`):** Captured as a compact pre-transform 1-bit-per-pixel mask (`Uint8Array`) with explicit cache-eviction/study-close lifecycle before any irreversible Modality LUT mapping (preventing many-to-one LUT collisions), and excluded uniformly from ROI statistics, MPR volumes, threshold/region-grow segmentation, and thumbnail auto-windowing (v0.2.1, IMG-03).
 - **Modality LUT (`0028,3000`) & VOI LUT (`0028,3010`):**
-  - Descriptor `[count, firstMapped, bitsPerEntry]` and `LUTData` length/bounds are validated at import.
+  - Descriptor `[count, firstMapped, bitsPerEntry]` and `LUTData` length/bounds (`US`/`SS`/`OW`) are validated at import.
   - **Corrupt or incomplete LUT sequences are refused at import** (fail-closed) rather than silently displaying misleading pixel intensities.
-  - Validated Modality LUTs are applied to the display (in place, before first render) and to pixel probe / ROI values alongside `RescaleSlope` / `RescaleIntercept` (when a rescale is present it wins over the Modality LUT for both display and measurement; Phase 3, RB-B-03).
-  - Validated VOI LUTs are applied by the display and the probe / ROI values use the SAME transformed values the display shows, sampled with the Cornerstone VOI-LUT sampler over the current window width/center (Phase 3, D-02).
-- **Real World Value Mapping (`0040,9096`):** Linear mappings (`Slope` / `Intercept` + units) are applied to pixel probe and ROI values in real-world units, with a visible note naming the mapping (Phase 3, D-01); non-linear RWVM LUT tables (`0040,9212`) are refused explicitly at import to prevent misleading quantitative readouts.
+  - Validated Modality LUTs are applied uniformly across display, pixel probe, ROI, MPR, segmentation, and PNG export: when mapped outputs exceed the decoded array's numeric bounds (e.g., 8-bit pixels mapped to >255 or signed values), the pixel representation promotes cleanly to a safe typed array (`Uint16Array`, `Int16Array`, `Int32Array`, or exact-integer `Float32Array` within `±16,777,216`; v0.2.1, IMG-02), failing closed only if an exact representation cannot be guaranteed.
+  - Validated VOI LUTs are applied by the display and PNG export uses the same VOI transform; pixel probe / ROI values operate in modality units unless RWVM applies.
+- **Real World Value Mapping (`0040,9096`):** Top-level, Shared Functional Groups `(5200,9229)`, and Per-Frame Functional Groups `(5200,9230)` linear mappings (`Slope`/`Intercept`, stored-value first/last mapped bounds, and measurement units) are evaluated **independently on stored pixel values** per DICOM PS3.3 C.7.6.16.2.11.1.1 — never chained after Modality LUT or Rescale Slope/Intercept (v0.2.1, IMG-01). Malformed mandatory linear attributes, unsupported nonlinear LUT mappings (`0040,9212`), and overlapping multi-item mappings fail loudly without silent identity defaults.
 
 ---
 

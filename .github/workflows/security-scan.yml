@@ -1,4 +1,4 @@
-# VIARA Imaging Workstation — Security scan (v0.2.0, P5)
+# VIARA Imaging Workstation — Security scan (v0.2.1)
 #
 # Standalone, scheduled scan so new advisories are caught even when no
 # code changes: the OSV scan is re-run weekly against the exact locked
@@ -27,9 +27,6 @@
 # Baseline 2026-12-02: viewer 0/261, desktop 0/266, 0 hits total
 # (post-override re-scan; minimatch@11.0.8 + tar@8.0.2 overrides in
 # apps/desktop/package.json).
-#
-# LIVE EXECUTION IS BLOCKED: never run on GitHub. A live run requires
-# pushing this directory to GitHub, which the user has NOT authorized.
 
 name: Security scan
 

@@ -71,17 +71,52 @@ describe('modalityLutDisplay.ts — RB-B-03 display applies the Modality LUT', (
     unregisterModalityLutImages([colour.imageId]);
   });
 
-  it('refuses an array that cannot hold the LUT range (8-bit array, LUT up to 510)', () => {
+  it('promotes an 8-bit array when the LUT exceeds 255 so display matches measurements (IMG-02)', () => {
     const pixels = new Uint8Array([0, 32, 255]);
+    let current: ArrayLike<number> = pixels;
     const img: LoadedImageLike = {
       imageId: 'dicomfile:2',
       color: false,
       numberOfComponents: 1,
+      rows: 1,
+      columns: 3,
+      getPixelData: () => current,
+    };
+    // Monkeypatch check: updateImagePixelBuffer replaces img.getPixelData
+    Object.defineProperty(img, 'getPixelData', {
+      writable: true,
+      value: () => current,
+    });
+    registerModalityLutImage(img.imageId, modLut());
+    expect(applyModalityLutToLoadedImage(img)).toBe('applied-upgraded');
+    const upgraded = img.getPixelData();
+    expect(upgraded).toBeInstanceOf(Uint16Array);
+    expect([...(upgraded as Uint16Array)]).toEqual([0, 64, 510]);
+    expect(isModalityLutApplied(upgraded)).toBe(true);
+    expect(img.dataType).toBe('Uint16Array');
+    expect(img.minPixelValue).toBe(0);
+    expect(img.maxPixelValue).toBe(510);
+    unregisterModalityLutImages([img.imageId]);
+  });
+
+  it('rejects a LUT whose output exceeds exact Float32 integer precision (> 16,777,216)', () => {
+    const pixels = new Uint8Array([0, 1]);
+    const extremeLut: ParsedLut = {
+      valid: true,
+      identity: false,
+      entries: 2,
+      firstMapped: 0,
+      bitsPerEntry: 16,
+      data: new Int32Array([0, 20_000_000]),
+    };
+    const img: LoadedImageLike = {
+      imageId: 'dicomfile:extreme',
+      color: false,
+      numberOfComponents: 1,
       getPixelData: () => pixels,
     };
-    registerModalityLutImage(img.imageId, modLut());
+    registerModalityLutImage(img.imageId, extremeLut);
     expect(applyModalityLutToLoadedImage(img)).toBe('array-cannot-hold-lut');
-    expect([...pixels]).toEqual([0, 32, 255]);
     unregisterModalityLutImages([img.imageId]);
   });
 

@@ -37,15 +37,31 @@ export interface ParsedLut {
   error?: string;
 }
 
+export interface RwvmItem {
+  slope: number;
+  intercept: number;
+  firstMapped: number;
+  lastMapped: number;
+  label?: string;
+  unitsCode?: string;
+  unitsMeaning?: string;
+}
+
 export interface RwvmInfo {
   present: boolean;
   valid: boolean;
+  /** Validated linear parameters when unambiguous / single-range; undefined if invalid/ambiguous. */
   slope?: number;
   intercept?: number;
   firstMapped?: number;
   lastMapped?: number;
   label?: string;
   unitsCode?: string;
+  /** All parsed linear items when valid or inspected. */
+  items?: RwvmItem[];
+  multipleItems?: boolean;
+  ambiguous?: boolean;
+  source?: 'top-level' | 'shared-functional-group' | 'per-frame-functional-group';
   /** Non-linear RWVM LUT data (0040,9212) when present without linear slope/intercept. */
   unsupportedNonLinear?: boolean;
   error?: string;
@@ -379,64 +395,100 @@ export function sampleVoiLutDisplayValue(
   return Math.min(255, Math.max(0, (sampled / scale) * 255));
 }
 
+/** Apply a validated Modality LUT from `src` into pre-allocated `dst`. */
+export function applyModalityLutInto(
+  src: ArrayLike<number>,
+  lut: ParsedLut,
+  dst: { length: number; [index: number]: number },
+): void {
+  if (!lut.valid) {
+    throw new Error(`Cannot apply invalid Modality LUT: ${lut.error ?? 'unknown error'}`);
+  }
+  const len = Math.min(src.length, dst.length);
+  if (lut.identity) {
+    for (let i = 0; i < len; i++) dst[i] = src[i]!;
+    return;
+  }
+  const first = lut.firstMapped;
+  const last = lut.entries - 1;
+  const data = lut.data;
+  for (let i = 0; i < len; i++) {
+    const idx = Math.round(src[i]!) - first;
+    dst[i] = idx <= 0 ? data[0]! : idx >= last ? data[last]! : data[idx]!;
+  }
+}
+
 /**
  * Apply a validated Modality LUT to a pixel array IN PLACE (same array
  * object, same length) -> the mutated array. Used by the display hook
- * (lib/modalityLutDisplay.ts): the Cornerstone voxel manager holds a
- * reference to this exact array, so only an in-place transform changes
- * what the viewport renders. Values are LUT integers, so the transform
- * is exact when the array's type can hold the LUT output range — callers
- * must check `modalityLutFitsArray` first (an 8-bit array cannot hold
- * LUT values above 255; assigning them would wrap silently).
+ * (lib/modalityLutDisplay.ts) when the array's type can hold the output
+ * range without wrapping (`modalityLutFitsArray`).
  */
 export function applyModalityLutInPlace(
   values: ArrayLike<number> & { [index: number]: number },
   lut: ParsedLut,
 ): void {
-  if (!lut.valid) {
-    throw new Error(`Cannot apply invalid Modality LUT: ${lut.error ?? 'unknown error'}`);
+  applyModalityLutInto(values, lut, values);
+}
+
+/** Compute the inclusive min and max values produced by a validated LUT. */
+export function lutOutputBounds(lut: ParsedLut): { min: number; max: number } {
+  if (!lut.valid || lut.entries === 0) return { min: 0, max: 0 };
+  let min = Infinity;
+  let max = -Infinity;
+  for (let i = 0; i < lut.entries; i++) {
+    const v = lut.data[i]!;
+    if (v < min) min = v;
+    if (v > max) max = v;
   }
-  if (lut.identity) return;
-  const first = lut.firstMapped;
-  const last = lut.entries - 1;
-  const data = lut.data;
-  for (let i = 0; i < values.length; i++) {
-    const idx = Math.round(values[i]!) - first;
-    values[i] = idx <= 0 ? data[0]! : idx >= last ? data[last]! : data[idx]!;
-  }
+  return { min, max };
+}
+
+export type ModalityOutputArray =
+  | Uint8Array
+  | Int8Array
+  | Uint16Array
+  | Int16Array
+  | Float32Array;
+
+/**
+ * Choose and allocate a Cornerstone/WebGL-compatible typed array capable
+ * of holding every entry of `lut` without wrapping or precision loss
+ * (IMG-02). Exact integers fit Float32Array up to +-16,777,216 (2^24);
+ * returns null if outside that exact range.
+ */
+export function allocateSafeModalityOutputArray(
+  lut: ParsedLut,
+  length: number,
+  preferSigned = false,
+): ModalityOutputArray | null {
+  const { min, max } = lutOutputBounds(lut);
+  if (min >= 0 && max <= 255 && !preferSigned) return new Uint8Array(length);
+  if (min >= -128 && max <= 127) return new Int8Array(length);
+  if (min >= 0 && max <= 65535 && !preferSigned) return new Uint16Array(length);
+  if (min >= -32768 && max <= 32767) return new Int16Array(length);
+  if (min >= -16_777_216 && max <= 16_777_216) return new Float32Array(length);
+  return null;
 }
 
 /**
  * True iff every value of a validated Modality LUT fits in the given typed
- * array without wrapping. P1 v0.2.0: the old check looked at the MAXIMUM
- * only, and did not handle Int8Array at all (it fell through to `true`).
- * Both gaps wrap silently: a LUT with a -100 entry assigned to a
- * Uint8Array becomes 156, and a LUT up to 200 assigned to an Int8Array
- * becomes -56. The minimum is now checked against every array kind the
- * loader can produce (getPixelDataTypeFromMinMax: Uint8/Uint16/Uint32/
- * Int8/Int16/Float32). Signed LUT data (SS, see parseLutItem) is what
- * makes the minimum check load-bearing: an unsigned LUT's minimum is
- * always >= 0.
+ * array without wrapping.
  */
 export function modalityLutFitsArray(
   values: ArrayLike<number>,
   lut: ParsedLut,
 ): boolean {
   if (!lut.valid || lut.identity) return true;
-  let minEntry = Infinity;
-  let maxEntry = -Infinity;
-  for (let i = 0; i < lut.entries; i++) {
-    const v = lut.data[i]!;
-    if (v < minEntry) minEntry = v;
-    if (v > maxEntry) maxEntry = v;
-  }
+  const { min: minEntry, max: maxEntry } = lutOutputBounds(lut);
   if (values instanceof Uint8Array) return minEntry >= 0 && maxEntry <= 255;
   if (values instanceof Int8Array) return minEntry >= -128 && maxEntry <= 127;
   if (values instanceof Uint16Array) return minEntry >= 0 && maxEntry <= 65535;
   if (values instanceof Int16Array) return minEntry >= -32768 && maxEntry <= 32767;
-  if (values instanceof Uint32Array || values instanceof Int32Array) return true;
-  if (values instanceof Float32Array || values instanceof Float64Array) return true;
-  // Plain arrays / unknown typed arrays: assignment does not wrap.
+  if (values instanceof Uint32Array) return minEntry >= 0;
+  if (values instanceof Int32Array) return true;
+  if (values instanceof Float32Array) return minEntry >= -16_777_216 && maxEntry <= 16_777_216;
+  if (values instanceof Float64Array) return true;
   return true;
 }
 
@@ -585,6 +637,8 @@ export function modalityValueIsPadding(
  * 4. Otherwise the modality value itself, unit `HU` for CT else `val`.
  */
 export interface MeasuredValueInput {
+  /** Exact pre-transform stored pixel value when known (required for independent RWVM on many-to-one / non-identity LUTs). */
+  storedValue?: number;
   /** Loader pre-scaled the pixels (preScale.scalingParameters present). */
   alreadyRescaled: boolean;
   /** The display hook already applied the Modality LUT in place. */
@@ -595,6 +649,8 @@ export interface MeasuredValueInput {
   rescaleSlope?: number;
   rescaleIntercept?: number;
   modality?: string;
+  /** Stored-value signedness (1 = signed, 0 = unsigned) for inverse recovery when storedValue is omitted. */
+  pixelRepresentation?: number;
   /** Current viewport WW/WL range — the VOI-LUT sampling domain (display match). */
   voiRange?: { lower: number; upper: number };
 }
@@ -604,12 +660,124 @@ export interface MeasuredValue {
   unit: string;
   /** Which step produced the value. */
   transform: 'rwvm' | 'voi-display' | 'modality';
+  /** True when RWVM exists for the image but storedValue fell outside mapped item bounds. */
+  rwvmOutOfRange?: boolean;
 }
 
-export function transformMeasuredValue(
+export interface PixelRepresentations {
+  stored: number | null;
+  modality: number;
+  realWorld: {
+    status: 'mapped' | 'out-of-range' | 'invalid' | 'absent';
+    value: number | null;
+    unit?: string;
+    label?: string;
+  };
+  voiDisplay: number | null;
+}
+
+/**
+ * Resolve the exact stored pixel value from either explicit `storedValue`,
+ * untransformed `raw`, exact rescale inverse, or unambiguous LUT inverse.
+ */
+export function resolveStoredPixelValue(
+  raw: number,
+  input: Pick<
+    MeasuredValueInput,
+    'storedValue' | 'alreadyRescaled' | 'modalityLutApplied' | 'modalityLut' | 'rescaleSlope' | 'rescaleIntercept' | 'pixelRepresentation'
+  >,
+): number | null {
+  if (input.storedValue !== undefined && Number.isFinite(input.storedValue)) {
+    return input.storedValue;
+  }
+  if (!input.alreadyRescaled && !input.modalityLutApplied) {
+    return raw;
+  }
+  if (input.alreadyRescaled && !input.modalityLutApplied) {
+    const slope = input.rescaleSlope ?? 1;
+    const intercept = input.rescaleIntercept ?? 0;
+    if (!Number.isFinite(slope) || slope === 0) return null;
+    const recovered = (raw - intercept) / slope;
+    const rounded = Math.round(recovered);
+    return Math.abs(recovered - rounded) < 1e-6 ? rounded : recovered;
+  }
+  if (input.modalityLutApplied && input.modalityLut?.valid && !input.modalityLut.identity) {
+    const storedRange =
+      input.pixelRepresentation === 1
+        ? { min: -32768, max: 32767 }
+        : { min: 0, max: 65535 };
+    const inv = buildModalityLutInverse(input.modalityLut, storedRange);
+    return inv ? inv.storedFor(raw) : null;
+  }
+  return null;
+}
+
+export type RwvmEvalResult =
+  | { status: 'mapped'; value: number; unit: string; label?: string }
+  | { status: 'out-of-range' }
+  | { status: 'invalid'; error?: string }
+  | { status: 'absent' };
+
+/**
+ * Evaluate Real World Value Mapping strictly from the STORED pixel value
+ * per DICOM PS3.3 C.7.6.16.2.11.1.1 (never chained after Modality LUT or Rescale).
+ */
+export function evaluateRwvmFromStored(
+  storedValue: number,
+  rwvm: RwvmInfo | undefined,
+): RwvmEvalResult {
+  if (!rwvm || !rwvm.present) return { status: 'absent' };
+  if (!rwvm.valid || rwvm.ambiguous) {
+    return { status: 'invalid', error: rwvm.error };
+  }
+  if (rwvm.items && rwvm.items.length > 0) {
+    const matches = rwvm.items.filter(
+      (it) => storedValue >= it.firstMapped && storedValue <= it.lastMapped,
+    );
+    if (matches.length === 0) return { status: 'out-of-range' };
+    if (matches.length > 1) {
+      return {
+        status: 'invalid',
+        error: 'Multiple overlapping RWVM items match stored pixel value.',
+      };
+    }
+    const item = matches[0]!;
+    return {
+      status: 'mapped',
+      value: storedValue * item.slope + item.intercept,
+      unit: item.unitsCode ?? 'RWV',
+      label: item.label,
+    };
+  }
+  if (rwvm.slope !== undefined) {
+    if (
+      (rwvm.firstMapped !== undefined && storedValue < rwvm.firstMapped) ||
+      (rwvm.lastMapped !== undefined && storedValue > rwvm.lastMapped)
+    ) {
+      return { status: 'out-of-range' };
+    }
+    return {
+      status: 'mapped',
+      value: storedValue * rwvm.slope + (rwvm.intercept ?? 0),
+      unit: rwvm.unitsCode ?? 'RWV',
+      label: rwvm.label,
+    };
+  }
+  return { status: 'invalid', error: rwvm.error ?? 'Missing RWVM mapping parameters.' };
+}
+
+/**
+ * Compute all four DICOM pixel value representations separately:
+ *  1) Stored pixel value
+ *  2) Modality-transformed value
+ *  3) Real-world quantitative value (from stored, independent of Modality/Rescale)
+ *  4) VOI/display value (from modality)
+ */
+export function computePixelRepresentations(
   raw: number,
   input: MeasuredValueInput,
-): MeasuredValue {
+): PixelRepresentations {
+  const stored = resolveStoredPixelValue(raw, input);
   let modalityValue = raw;
   if (!input.alreadyRescaled && !input.modalityLutApplied) {
     if (input.modalityLut?.valid) {
@@ -620,108 +788,257 @@ export function transformMeasuredValue(
       modalityValue = raw * slope + intercept;
     }
   }
-  const rwvm = input.rwvmInfo;
-  if (rwvm?.present && rwvm.valid && rwvm.slope !== undefined) {
-    return {
-      value: modalityValue * rwvm.slope + (rwvm.intercept ?? 0),
-      unit: rwvm.unitsCode ?? 'RWV',
-      transform: 'rwvm',
-    };
+  let realWorld: PixelRepresentations['realWorld'] = { status: 'absent', value: null };
+  if (input.rwvmInfo?.present) {
+    if (!input.rwvmInfo.valid || stored === null) {
+      realWorld = { status: 'invalid', value: null };
+    } else {
+      const rwRes = evaluateRwvmFromStored(stored, input.rwvmInfo);
+      realWorld =
+        rwRes.status === 'mapped'
+          ? { status: 'mapped', value: rwRes.value, unit: rwRes.unit, label: rwRes.label }
+          : { status: rwRes.status, value: null };
+    }
   }
   const voi = input.voiLut;
-  if (voi?.valid) {
+  const voiDisplay = voi?.valid
+    ? sampleVoiLutDisplayValue(modalityValue, voi, input.voiRange)
+    : null;
+  return {
+    stored,
+    modality: modalityValue,
+    realWorld,
+    voiDisplay,
+  };
+}
+
+export function transformMeasuredValue(
+  raw: number,
+  input: MeasuredValueInput,
+): MeasuredValue {
+  const reps = computePixelRepresentations(raw, input);
+  if (input.rwvmInfo?.present && input.rwvmInfo.valid) {
+    if (reps.realWorld.status === 'mapped' && reps.realWorld.value !== null) {
+      return {
+        value: reps.realWorld.value,
+        unit: reps.realWorld.unit ?? 'RWV',
+        transform: 'rwvm',
+      };
+    }
+    if (reps.realWorld.status === 'out-of-range') {
+      if (reps.voiDisplay !== null) {
+        return { value: reps.voiDisplay, unit: 'gray', transform: 'voi-display', rwvmOutOfRange: true };
+      }
+      return {
+        value: reps.modality,
+        unit: input.modality === 'CT' ? 'HU' : 'val',
+        transform: 'modality',
+        rwvmOutOfRange: true,
+      };
+    }
+  }
+  if (reps.voiDisplay !== null) {
     return {
-      value: sampleVoiLutDisplayValue(modalityValue, voi, input.voiRange),
+      value: reps.voiDisplay,
       unit: 'gray',
       transform: 'voi-display',
     };
   }
   return {
-    value: modalityValue,
+    value: reps.modality,
     unit: input.modality === 'CT' ? 'HU' : 'val',
     transform: 'modality',
   };
 }
 
-/**
- * Parse Real World Value Mapping Sequence (0040,9096).
- * DICOM PS3.3 C.11.8: the sequence tag is (0040,9096); (0040,9210) is
- * LUTLabel, which lives INSIDE the RWVM item (it is the label of the
- * mapping, not the sequence). Item tags: Real World Value Slope
- * (0040,9225, FD), Intercept (0040,9224, FD), First Value Mapped
- * (0040,9216, US), Last Value Mapped (0040,9211, US/SS), LUT Data
- * (0040,9212, US/SS — non-linear tables only), MeasurementUnitsCodeSequence
- * (0040,08EA). Supports standard linear mapping and extracts
- * MeasurementUnitsCodeSequence (0040,08EA). Flags non-linear LUT tables
- * (0040,9212) as unsupported so callers never display misleading
- * quantitative units silently.
- *
- * D-01 (2026-12-02): this previously read the sequence at (0040,9210)
- * (LUTLabel) and the slope/intercept from non-existent tags
- * (0040,9245)/(0040,9246), and read lastMapped from (0040,9212)
- * (LUT Data). Correct-tag files therefore earned no warning and their
- * RWVM was never applied; the wave2 fixture generator wrote the same
- * wrong tag, so the old unit test was circular.
- */
-export function parseRwvmSequence(dataSet: dicomParser.DataSet): RwvmInfo {
-  const items = sequenceItems(dataSet, 'x00409096');
-  if (items.length === 0) {
-    return { present: false, valid: true };
-  }
-  const item = items[0]!;
-  const hasLutData = Boolean(item.elements['x00409212'] && !item.floatString('x00409225'));
-  // Standard RWVM tags only: (0040,9225) Slope, (0040,9224) Intercept —
-  // both FD (double) or DS (floatString). There are no (0040,9245/9246)
-  // tags in the DICOM dictionary; tolerating them masked bad fixtures.
-  const slope =
-    item.double('x00409225') ??
-    item.floatString('x00409225');
-  const intercept =
-    item.double('x00409224') ??
-    item.floatString('x00409224');
-  const firstMapped = item.uint16('x00409216') ?? item.int16('x00409216');
-  const lastMapped = item.uint16('x00409211') ?? item.int16('x00409211');
-  // LUTLabel (0040,9210) lives INSIDE the RWVM item.
-  const label = item.string('x00409210')?.trim() || undefined;
+function readRwvmFloat(item: dicomParser.DataSet, tag: string): number | undefined {
+  const el = item.elements[tag];
+  if (!el) return undefined;
+  const vr = el.vr;
+  if (vr === 'FD') return item.double(tag);
+  if (vr === 'FL') return item.float(tag);
+  if (vr === 'DS') return item.floatString(tag);
+  if (el.length === 8) return item.double(tag);
+  if (el.length === 4) return item.float(tag);
+  return item.double(tag) ?? item.floatString(tag);
+}
 
-  let unitsCode: string | undefined;
-  const unitsSeq = sequenceItems(item, 'x004008ea');
-  if (unitsSeq.length > 0) {
-    unitsCode =
-      unitsSeq[0]!.string('x00080100')?.trim() ||
-      unitsSeq[0]!.string('x00080104')?.trim() ||
-      undefined;
-  }
+function readRwvmBound(
+  item: dicomParser.DataSet,
+  tag: string,
+  pixelRepresentation = 0,
+): number | undefined {
+  const el = item.elements[tag];
+  if (!el) return undefined;
+  if (el.vr === 'SS') return item.int16(tag);
+  if (el.vr === 'US') return item.uint16(tag);
+  return pixelRepresentation === 1 ? item.int16(tag) : item.uint16(tag);
+}
 
-  if (hasLutData && slope === undefined) {
-    return {
-      present: true,
-      valid: false,
-      unsupportedNonLinear: true,
+function parseRwvmItemList(
+  items: dicomParser.DataSet[],
+  pixelRepresentation: number,
+  source: NonNullable<RwvmInfo['source']>,
+): RwvmInfo {
+  const parsedItems: RwvmItem[] = [];
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i]!;
+    const hasLutData = Boolean(item.elements['x00409212']);
+    const slope = readRwvmFloat(item, 'x00409225');
+    const intercept = readRwvmFloat(item, 'x00409224');
+    const firstMapped = readRwvmBound(item, 'x00409216', pixelRepresentation);
+    const lastMapped = readRwvmBound(item, 'x00409211', pixelRepresentation);
+    const label = item.string('x00409210')?.trim() || undefined;
+
+    let unitsCode: string | undefined;
+    let unitsMeaning: string | undefined;
+    const unitsSeq = sequenceItems(item, 'x004008ea');
+    if (unitsSeq.length > 0) {
+      unitsCode =
+        unitsSeq[0]!.string('x00080100')?.trim() ||
+        unitsSeq[0]!.string('x00080104')?.trim() ||
+        undefined;
+      unitsMeaning = unitsSeq[0]!.string('x00080104')?.trim() || undefined;
+    }
+
+    if (hasLutData && slope === undefined) {
+      return {
+        present: true,
+        valid: false,
+        unsupportedNonLinear: true,
+        label,
+        unitsCode,
+        source,
+        error: 'Real World Value Mapping Sequence (0040,9096) uses a non-linear LUT (0040,9212) which is not supported.',
+      };
+    }
+
+    if (
+      slope === undefined ||
+      intercept === undefined ||
+      firstMapped === undefined ||
+      lastMapped === undefined
+    ) {
+      return {
+        present: true,
+        valid: false,
+        label,
+        unitsCode,
+        source,
+        multipleItems: items.length > 1,
+        error: `Real World Value Mapping Sequence (0040,9096) item ${i + 1} is missing mandatory linear attributes (0040,9225 Slope / 0040,9224 Intercept / 0040,9216 First Value Mapped / 0040,9211 Last Value Mapped).`,
+      };
+    }
+
+    if (!Number.isFinite(slope) || !Number.isFinite(intercept)) {
+      return {
+        present: true,
+        valid: false,
+        label,
+        unitsCode,
+        source,
+        multipleItems: items.length > 1,
+        error: `Real World Value Mapping Sequence (0040,9096) item ${i + 1} has non-finite slope or intercept.`,
+      };
+    }
+
+    if (firstMapped > lastMapped) {
+      return {
+        present: true,
+        valid: false,
+        label,
+        unitsCode,
+        source,
+        multipleItems: items.length > 1,
+        error: `Real World Value Mapping Sequence (0040,9096) item ${i + 1} has invalid range (${firstMapped} > ${lastMapped}).`,
+      };
+    }
+
+    parsedItems.push({
+      slope,
+      intercept,
+      firstMapped,
+      lastMapped,
       label,
       unitsCode,
-      error: 'Real World Value Mapping Sequence (0040,9096) uses a non-linear LUT (0040,9212) which is not supported.',
-    };
+      unitsMeaning,
+    });
   }
 
-  if (slope !== undefined && !Number.isFinite(slope)) {
+  if (parsedItems.length > 1) {
+    for (let i = 0; i < parsedItems.length; i++) {
+      for (let j = i + 1; j < parsedItems.length; j++) {
+        const a = parsedItems[i]!;
+        const b = parsedItems[j]!;
+        if (a.firstMapped <= b.lastMapped && b.firstMapped <= a.lastMapped) {
+          return {
+            present: true,
+            valid: false,
+            multipleItems: true,
+            ambiguous: true,
+            items: parsedItems,
+            source,
+            error: `Real World Value Mapping Sequence (0040,9096) contains ${parsedItems.length} overlapping mappings (${a.firstMapped}..${a.lastMapped} and ${b.firstMapped}..${b.lastMapped}) — refused to select one silently.`,
+          };
+        }
+      }
+    }
     return {
       present: true,
-      valid: false,
-      error: 'Real World Value Mapping Sequence (0040,9096) has non-finite slope.',
+      valid: true,
+      multipleItems: true,
+      ambiguous: false,
+      items: parsedItems,
+      source,
     };
   }
 
+  const single = parsedItems[0]!;
   return {
     present: true,
     valid: true,
-    slope: slope ?? 1,
-    intercept: intercept ?? 0,
-    firstMapped,
-    lastMapped,
-    label,
-    unitsCode,
+    slope: single.slope,
+    intercept: single.intercept,
+    firstMapped: single.firstMapped,
+    lastMapped: single.lastMapped,
+    label: single.label,
+    unitsCode: single.unitsCode,
+    items: parsedItems,
+    multipleItems: false,
+    ambiguous: false,
+    source,
   };
+}
+
+/**
+ * Parse Real World Value Mapping Sequence (0040,9096) from Per-Frame
+ * Functional Groups (5200,9230)[frameIndex0], Shared Functional Groups
+ * (5200,9229), or top-level dataset, per DICOM PS3.3 C.7.6.16.2.11.
+ */
+export function parseRwvmSequence(
+  dataSet: dicomParser.DataSet,
+  pixelRepresentation = 0,
+  frameIndex0 = 0,
+): RwvmInfo {
+  const perFrame = sequenceItems(dataSet, 'x52009230')[frameIndex0];
+  if (perFrame) {
+    const pfItems = sequenceItems(perFrame, 'x00409096');
+    if (pfItems.length > 0) {
+      return parseRwvmItemList(pfItems, pixelRepresentation, 'per-frame-functional-group');
+    }
+  }
+  const shared = sequenceItems(dataSet, 'x52009229')[0];
+  if (shared) {
+    const shItems = sequenceItems(shared, 'x00409096');
+    if (shItems.length > 0) {
+      return parseRwvmItemList(shItems, pixelRepresentation, 'shared-functional-group');
+    }
+  }
+  const topItems = sequenceItems(dataSet, 'x00409096');
+  if (topItems.length > 0) {
+    return parseRwvmItemList(topItems, pixelRepresentation, 'top-level');
+  }
+  return { present: false, valid: true };
 }
 
 /** Extract Pixel Padding Value (0028,0120) and Range Limit (0028,0121) with proper signedness. */

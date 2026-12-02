@@ -1,4 +1,4 @@
-# VIARA Imaging Workstation — Release provenance (v0.2.0, P5)
+# VIARA Imaging Workstation — Release provenance (v0.2.1)
 #
 # Manual-only workflow. It assembles verifiable release artifacts from
 # the outputs of the other workflows and stops there:
@@ -21,9 +21,6 @@
 # Permissions are least-privilege: contents: read everywhere, plus
 # id-token: write and attestations: write ONLY in the attest job, which
 # is the minimum the attestation action requires.
-#
-# LIVE EXECUTION IS BLOCKED: never run on GitHub. A live run requires
-# pushing this directory to GitHub, which the user has NOT authorized.
 
 name: Release provenance
 
@@ -59,19 +56,37 @@ jobs:
       # from the CURRENT run or a run in the same repo specified by
       # run-id + github-token; cross-workflow download needs the
       # run-id of the producing workflow run.
+      - name: Resolve build-verify run ID
+        id: resolve_run
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ -n "${{ inputs.run_id }}" ]; then
+            echo "run_id=${{ inputs.run_id }}" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          rid=$(gh run list --repo "${{ github.repository }}" --workflow build-verify.yml --commit "${{ github.sha }}" --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+          if [ -z "$rid" ]; then
+            rid=$(gh run list --repo "${{ github.repository }}" --workflow build-verify.yml --branch main --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+          fi
+          if [ -z "$rid" ]; then
+            echo "No successful build-verify.yml run found; pass run_id explicitly or run Build and mount verification first." >&2
+            exit 1
+          fi
+          echo "run_id=$rid" >> "$GITHUB_OUTPUT"
       - name: Download verified viewer dist
         uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
         with:
           name: viewer-dist
           path: provenance/viewer-dist
-          run-id: ${{ inputs.run_id || github.run_id }}
+          run-id: ${{ steps.resolve_run.outputs.run_id }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
       - name: Download dist checksums
         uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
         with:
           name: viewer-dist-SHA256SUMS
           path: provenance
-          run-id: ${{ inputs.run_id || github.run_id }}
+          run-id: ${{ steps.resolve_run.outputs.run_id }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
       - name: Verify dist SHA-256
         working-directory: provenance/viewer-dist
@@ -96,7 +111,7 @@ jobs:
             }));
             const manifest = {
               product: 'VIARA Imaging Workstation',
-              version: '0.2.0',
+              version: '0.2.1',
               releaseDecision: 'ENGINEERING_PROTOTYPE_ONLY',
               releaseDecisionNote: 'Gate H FAIL (structural). NOT approved for clinical/diagnostic use or production.',
               sourceCommit: process.env.GITHUB_SHA,

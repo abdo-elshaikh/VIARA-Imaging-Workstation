@@ -113,6 +113,7 @@ import {
 } from '../lib/measurements';
 import { isModalityLutApplied } from '../lib/modalityLutDisplay';
 import { isPixelPadding, transformMeasuredValue, buildModalityLutInverse, modalityValueIsPadding } from '../lib/lut';
+import { getPaddingMask, getStoredPixelArray, isPaddingBitSet } from '../lib/storedPixelRegistry';
 import {
   DEFAULT_OVERLAY_CONFIG,
   type OverlayConfig,
@@ -845,14 +846,22 @@ export default function Viewport({
         );
       }
       try {
-        ToolGroupManager.destroyToolGroup(toolGroupId);
+        ToolGroupManager.getToolGroup(toolGroupId)?.removeViewports(
+          RENDERING_ENGINE_ID,
+          viewportId,
+        );
       } catch {
-        /* already destroyed */
+        /* already removed */
       }
       try {
         getSharedRenderingEngine().disableElement(viewportId);
       } catch {
         /* engine already gone / element not enabled */
+      }
+      try {
+        ToolGroupManager.destroyToolGroup(toolGroupId);
+      } catch {
+        /* already destroyed */
       }
       viewportRef.current = null;
     };
@@ -861,77 +870,119 @@ export default function Viewport({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, viewportId, toolGroupId]);
 
-  // ---- re-fit on element resize (Milestone E defect, found 2026-12-01) ----
-  // When the layout changes (e.g. 1x1 -> 1x2) the viewport element's CSS
-  // size changes, but nothing re-measured the Cornerstone canvas: the
-  // image still rendered (roughly) correctly, yet canvasToWorld() kept
-  // using the OLD canvas size, so every click-mapped point was wrong
-  // (landmark picking after a layout change recovered a translation of
-  // x=26.6 mm instead of +5.0 mm, RMS 2.28 mm). This is the same class
-  // of defect as the Milestone D MPR stretched-canvas bug.
-  //
-  // engine.resize() alone is NOT enough: with keepCamera=true (the
-  // default) _resizeVTKViewports calls resetCameraForResize() and then
-  // immediately restores the previous camera with setCamera(prevCamera)
-  // whenever the viewport has no displayArea — the refit is undone, and
-  // the restored camera no longer matches the new element size. The
-  // measured result was a constant y offset of ~-1.8 mm in the click
-  // mapping (grid probe: element centre mapped to (-0.5, -2.3, 0.0)
-  // instead of (0, 0, 0)) with the rendering and the mapping disagreeing
-  // by ~18 canvas px in y. So after the engine resize this viewport is
-  // refit explicitly with resetCameraForResize(), and the user's
-  // rotate/flip presentation — which resetCamera clears — is restored
-  // afterwards (the same preserve-presentation pattern
-  // _resizeVTKViewports uses for displayArea viewports). Zoom/pan are
-  // intentionally reset by the refit: the image re-fits the new pane.
-  // The 150 ms debounce matches the MPR window-resize handler.
+  // ---- re-fit & backing-store DPR sync on resize (Milestone E + v0.2.1 4K DPR) --
+  // Keeps every enabled Cornerstone canvas's backing store (`canvas.width` /
+  // `canvas.height`) locked to `Math.round(rect.width * devicePixelRatio)` ×
+  // `Math.round(rect.height * devicePixelRatio)` even when Cornerstone's
+  // `ContextPoolRenderingEngine._resizeVTKViewports` skips an update during
+  // `_animationFrameSet` or when DPR changes between monitors, and refits the
+  // camera preserving flip/rotation so click mapping stays aligned.
   useEffect(() => {
     const element = elementRef.current;
-    if (!element || typeof ResizeObserver === 'undefined') return;
+    if (!element) return;
     let timer: number | undefined;
-    const observer = new ResizeObserver(() => {
-      window.clearTimeout(timer);
-      timer = window.setTimeout(() => {
-        const viewport = viewportRef.current;
-        if (!viewport) return;
+    let rafId: number | undefined;
+
+    const syncBackingStore = (refitLoaded: boolean) => {
+      const viewport = viewportRef.current;
+      if (!viewport || !elementRef.current) return;
+      const el = elementRef.current;
+      const rect = el.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      const targetW = Math.round(rect.width * dpr);
+      const targetH = Math.round(rect.height * dpr);
+      const canvas = el.querySelector('canvas');
+      const mismatch =
+        targetW > 0 &&
+        targetH > 0 &&
+        (!canvas || Math.abs(canvas.width - targetW) > 1 || Math.abs(canvas.height - targetH) > 1);
+
+      if (refitLoaded || mismatch) {
         try {
-          getSharedRenderingEngine().resize();
+          getSharedRenderingEngine().resize(true, true);
         } catch {
           /* engine gone — nothing to resize */
         }
-        // Refit this viewport to its new element size. Skip the refit
-        // while no stack is loaded (resetCamera on an empty viewport
-        // is a no-op at best); the canvas resize above is still wanted.
-        try {
-          if (viewport.getImageIds().length === 0) return;
-          const camera = viewport.getCamera();
-          const rotation = viewport.getRotation?.() ?? 0;
-          viewport.resetCameraForResize();
-          // B-08/B-09: restore the presentation after the refit.
-          // Rotation is restored through setViewPresentation (the
-          // API that applies it); the flips are passed with their
-          // pre-refit values, so setViewPresentation re-applies a
-          // flip exactly when resetCameraForResize cleared it, and
-          // is a no-op for flips that survived. (Flips are NOT
-          // toggled through setViewPresentation in the toolbar
-          // handlers — it cannot turn a flip OFF; see the rotate /
-          // flip section below. Here only current values are ever
-          // passed, so that asymmetry cannot bite.)
-          viewport.setViewPresentation({
-            rotation,
-            flipHorizontal: !!camera.flipHorizontal,
-            flipVertical: !!camera.flipVertical,
-          });
-          viewport.render();
-        } catch {
-          /* viewport gone mid-resize — a no-op */
+      }
+
+      if (viewport.getImageIds().length === 0) {
+        if (canvas && targetW > 0 && targetH > 0 && (Math.abs(canvas.width - targetW) > 1 || Math.abs(canvas.height - targetH) > 1)) {
+          canvas.width = targetW;
+          canvas.height = targetH;
         }
-      }, 150);
-    });
-    observer.observe(element);
-    return () => {
-      observer.disconnect();
+        return;
+      }
+
+      try {
+        const camera = viewport.getCamera();
+        const rotation = viewport.getRotation?.() ?? 0;
+        viewport.resetCameraForResize();
+        viewport.setViewPresentation({
+          rotation,
+          flipHorizontal: !!camera.flipHorizontal,
+          flipVertical: !!camera.flipVertical,
+        });
+        viewport.render();
+      } catch {
+        /* viewport gone mid-resize — a no-op */
+      }
+
+      // Post-frame pass: if ContextPoolRenderingEngine had `_animationFrameSet`
+      // set during the first resize() call, verify after rAF that backing
+      // store converged to `targetW × targetH`.
+      if (typeof requestAnimationFrame !== 'undefined') {
+        window.cancelAnimationFrame(rafId ?? 0);
+        rafId = window.requestAnimationFrame(() => {
+          const curEl = elementRef.current;
+          const curVp = viewportRef.current;
+          if (!curEl || !curVp) return;
+          const c = curEl.querySelector('canvas');
+          const r2 = curEl.getBoundingClientRect();
+          const d2 = window.devicePixelRatio || 1;
+          const w2 = Math.round(r2.width * d2);
+          const h2 = Math.round(r2.height * d2);
+          if (c && w2 > 0 && h2 > 0 && (Math.abs(c.width - w2) > 1 || Math.abs(c.height - h2) > 1)) {
+            try {
+              getSharedRenderingEngine().resize(true, true);
+              curVp.resetCameraForResize();
+              curVp.render();
+            } catch {
+              /* no-op */
+            }
+          }
+        });
+      }
+    };
+
+    const scheduleSync = () => {
       window.clearTimeout(timer);
+      timer = window.setTimeout(() => syncBackingStore(true), 150);
+    };
+
+    const observer =
+      typeof ResizeObserver !== 'undefined' ? new ResizeObserver(scheduleSync) : null;
+    observer?.observe(element);
+
+    let dprMql: MediaQueryList | null = null;
+    const attachDprListener = () => {
+      if (typeof window.matchMedia !== 'function') return;
+      dprMql?.removeEventListener('change', onDprChange);
+      dprMql = window.matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`);
+      dprMql.addEventListener('change', onDprChange);
+    };
+    const onDprChange = () => {
+      attachDprListener();
+      syncBackingStore(true);
+    };
+    attachDprListener();
+
+    return () => {
+      observer?.disconnect();
+      dprMql?.removeEventListener('change', onDprChange);
+      window.clearTimeout(timer);
+      if (rafId !== undefined && typeof cancelAnimationFrame !== 'undefined') {
+        window.cancelAnimationFrame(rafId);
+      }
     };
   }, [ready, viewportId]);
 
@@ -1444,6 +1495,7 @@ export default function Viewport({
     const px = currentPixelData();
     const img = currentImage;
     if (!px || !img) return null;
+    const storedPixels = getStoredPixelArray(img.imageId);
     const input = {
       alreadyRescaled: px.alreadyRescaled,
       modalityLutApplied: px.modalityLutApplied,
@@ -1453,13 +1505,19 @@ export default function Viewport({
       rescaleSlope: img.rescaleSlope,
       rescaleIntercept: img.rescaleIntercept,
       modality: img.modality,
+      pixelRepresentation: img.pixelRepresentation,
       voiRange: voiRange(voi.windowWidth, voi.windowCenter),
     };
     if (px.values.length === 0) {
       return { values: px.values, rows: px.rows, cols: px.cols, unit: 'val' };
     }
-    const first = transformMeasuredValue(px.values[0]!, input);
+    const first = transformMeasuredValue(px.values[0]!, {
+      ...input,
+      storedValue: storedPixels?.[0],
+    });
     if (
+      !img.rwvmInfo?.present &&
+      !img.voiLut?.valid &&
       first.transform === 'modality' &&
       (px.alreadyRescaled || px.modalityLutApplied)
     ) {
@@ -1468,48 +1526,56 @@ export default function Viewport({
     const out = new Float32Array(px.values.length);
     let unit = first.unit;
     for (let i = 0; i < px.values.length; i++) {
-      const m = transformMeasuredValue(px.values[i]!, input);
+      const m = transformMeasuredValue(px.values[i]!, {
+        ...input,
+        storedValue: storedPixels?.[i],
+      });
       out[i] = m.value;
-      unit = m.unit;
+      if (m.transform === 'rwvm') unit = m.unit;
     }
     return { values: out, rows: px.rows, cols: px.cols, unit };
   };
 
   /**
-   * RB-B-09 (Phase 3) + P1 v0.2.0 item 3 (P3 wiring): pixel-padding
-   * exclusion for ROI stats. Padding is defined on STORED values,
-   * while ROI stats run on measured (transformed) values — so the
-   * predicate reconstructs the stored value per pixel: the raw array
-   * already holds stored values when the loader did not rescale;
-   * when it did, the rescale is inverted (slope !== 0) and rounded.
-   * When the display hook applied a Modality LUT in place, the raw
-   * values are LUT outputs, not stored values — the stored value is
-   * then recovered through the LUT inverse (`buildModalityLutInverse`
-   * over the image's stored-value domain from `pixelRepresentation`
-   * / `bitsStored`); a modality value with no unique preimage
-   * (folded LUT, clamp plateau wider than one stored value, or a
-   * value the LUT never produces) inverts to null and is NOT
-   * excluded (conservative — it stays in the stats, exactly as it
-   * did before this wiring when exclusion was unavailable). Returns
-   * null — no exclusion — only when the image has no Pixel Padding
-   * Value/Range. The returned counter counts how many pixels the
-   * predicate excluded inside the region it was called for.
+   * RB-B-09 + IMG-03 (v0.2.1): exact pixel-padding exclusion for ROI stats.
+   * Uses the pre-transform 1-bit padding mask from storedPixelRegistry when
+   * available (exact even under many-to-one or clamped Modality LUTs), and
+   * falls back to rescale/LUT inversion only when no stored mask exists.
    */
   const paddingExclusionForCurrentSlice = (): {
     exclude: (row: number, col: number) => boolean;
     excludedCount: { n: number };
+    ambiguousFallback: boolean;
   } | null => {
     const px = currentPixelData();
     const img = currentImage;
     const padding = img?.pixelPadding;
     if (!px || !img || !padding) return null;
     const { values, cols } = px;
+    const mask = getPaddingMask(img.imageId);
+    if (mask) {
+      const counter = { n: 0 };
+      const exclude = (row: number, col: number): boolean => {
+        const hit = isPaddingBitSet(mask, row * cols + col);
+        if (hit) counter.n += 1;
+        return hit;
+      };
+      return { exclude, excludedCount: counter, ambiguousFallback: false };
+    }
+    const storedPixels = getStoredPixelArray(img.imageId);
+    if (storedPixels) {
+      const counter = { n: 0 };
+      const exclude = (row: number, col: number): boolean => {
+        const idx = row * cols + col;
+        const sv = storedPixels[idx];
+        const hit = sv !== undefined && isPixelPadding(sv, padding);
+        if (hit) counter.n += 1;
+        return hit;
+      };
+      return { exclude, excludedCount: counter, ambiguousFallback: false };
+    }
     const slope = img.rescaleSlope ?? 1;
     const intercept = img.rescaleIntercept ?? 0;
-    // P1 v0.2.0: the LUT inverse is built once per slice, over the
-    // stored-value domain the image can actually hold (unsigned
-    // [0, 2^bits-1], signed [-2^(bits-1), 2^(bits-1)-1]); without
-    // bitsStored the helper falls back to the LUT domain itself.
     const bits = img.bitsStored;
     const storedRange =
       typeof bits === 'number' && Number.isFinite(bits) && bits > 0 && bits <= 32
@@ -1521,14 +1587,12 @@ export default function Viewport({
       px.modalityLutApplied && img.modalityLut
         ? buildModalityLutInverse(img.modalityLut, storedRange)
         : null;
+    const ambiguousFallback = Boolean(px.modalityLutApplied && (!inverse || !inverse.exact));
     const counter = { n: 0 };
     const exclude = (row: number, col: number): boolean => {
       const raw = values[row * cols + col]!;
       let hit: boolean;
       if (px.modalityLutApplied) {
-        // Raw is a modality value (a LUT output): invert to the
-        // stored value first. Ambiguous/unknown values are not
-        // padding (modalityValueIsPadding returns false for them).
         hit = modalityValueIsPadding(raw, inverse, padding);
       } else {
         const stored = px.alreadyRescaled
@@ -1541,7 +1605,7 @@ export default function Viewport({
       if (hit) counter.n += 1;
       return hit;
     };
-    return { exclude, excludedCount: counter };
+    return { exclude, excludedCount: counter, ambiguousFallback };
   };
 
   const addMeasurement = (m: NewMeasurement) => {
@@ -1661,7 +1725,16 @@ export default function Viewport({
     // are not mistaken for whole-region stats.
     if (paddingExclusion && paddingExclusion.excludedCount.n > 0) {
       const n = paddingExclusion.excludedCount.n;
-      setRoiNotice(`${n} padding pixel${n === 1 ? '' : 's'} excluded from the ROI statistics.`);
+      setRoiNotice(
+        `${n} padding pixel${n === 1 ? '' : 's'} excluded from the ROI statistics.` +
+          (paddingExclusion.ambiguousFallback
+            ? ' Limitation: ambiguous Modality LUT values without a stored mask could not be disambiguated.'
+            : ''),
+      );
+    } else if (paddingExclusion?.ambiguousFallback) {
+      setRoiNotice(
+        'Limitation: this slice uses Pixel Padding with a many-to-one Modality LUT without a stored mask; ambiguous padding values may remain in ROI statistics.',
+      );
     }
   };
 
@@ -1752,7 +1825,16 @@ export default function Viewport({
     // RB-B-09: say so when padding pixels were excluded (see finishRoi).
     if (paddingExclusion && paddingExclusion.excludedCount.n > 0) {
       const n = paddingExclusion.excludedCount.n;
-      setRoiNotice(`${n} padding pixel${n === 1 ? '' : 's'} excluded from the ROI statistics.`);
+      setRoiNotice(
+        `${n} padding pixel${n === 1 ? '' : 's'} excluded from the ROI statistics.` +
+          (paddingExclusion.ambiguousFallback
+            ? ' Limitation: ambiguous Modality LUT values without a stored mask could not be disambiguated.'
+            : ''),
+      );
+    } else if (paddingExclusion?.ambiguousFallback) {
+      setRoiNotice(
+        'Limitation: this slice uses Pixel Padding with a many-to-one Modality LUT without a stored mask; ambiguous padding values may remain in ROI statistics.',
+      );
     }
   };
 
@@ -1787,12 +1869,11 @@ export default function Viewport({
       setProbeReadout(null);
       return;
     }
-    const raw = px.values[row * px.cols + col] ?? 0;
-    // One shared transform (D-02 / RB-B-03 / D-01): the probe reads the
-    // SAME transformed values the display shows — modality values, or
-    // real-world values when a linear RWVM is present, or display values
-    // when a VOI LUT is present.
+    const pxIdx = row * px.cols + col;
+    const raw = px.values[pxIdx] ?? 0;
+    const storedValue = currentImage ? getStoredPixelArray(currentImage.imageId)?.[pxIdx] : undefined;
     const { value, unit } = transformMeasuredValue(raw, {
+      storedValue,
       alreadyRescaled: px.alreadyRescaled,
       modalityLutApplied: px.modalityLutApplied,
       modalityLut: currentImage?.modalityLut ?? null,
@@ -1801,6 +1882,7 @@ export default function Viewport({
       rescaleSlope: currentImage?.rescaleSlope,
       rescaleIntercept: currentImage?.rescaleIntercept,
       modality: currentImage?.modality,
+      pixelRepresentation: currentImage?.pixelRepresentation,
       voiRange: voiRange(voi.windowWidth, voi.windowCenter),
     });
     const patient =
@@ -2937,6 +3019,12 @@ export default function Viewport({
           </button>
         )}
       </div>
+      )}
+      {imageIds.length === 0 && (
+        <div
+          className="viewport-framebar measure-readout viewport-bottombar viewport-bottombar-empty"
+          aria-hidden="true"
+        />
       )}
     </div>
   );

@@ -1,4 +1,4 @@
-# VIARA Imaging Workstation — Browser regression (v0.2.0, P5)
+# VIARA Imaging Workstation — Browser regression (v0.2.1)
 #
 # Runs the headless Playwright harnesses against the exact production
 # dist built by build-verify.yml. Each harness exits non-zero on any
@@ -135,6 +135,10 @@ jobs:
           mkdir -p /tmp/viara-harness/cache-eviction
           TMPDIR=/tmp/viara-harness/cache-eviction flock -w 1800 /tmp/viara-harness/headless.lock \
             node tests/headless/cache-eviction-check.mjs
+      - name: v0.2.1 standards browser verification (IMG-01..04, 9 checks)
+        run: node tests/headless/v021-browser-verify.mjs
+      - name: v0.2.1 4K DPR, mobile & RTL visual verification (15 checks)
+        run: node tests/headless/v021-visual-and-dpr-verify.mjs
       - name: Import integrity (16 checks)
         run: |
           mkdir -p /tmp/viara-harness/import-integrity
@@ -156,10 +160,11 @@ jobs:
             echo ""
             echo "Result: ${{ job.status }}"
             echo ""
-            echo "Harnesses (baseline 370/370 on dist index-CdvEGHc6.js):"
+            echo "Harnesses: 370 legacy checks + 24 v0.2.1 browser/visual checks (394 total):"
             echo "- milestone-c 33, milestone-e 34, milestone-f 37, flip-rotate 35"
             echo "- phase2-remediation 34, wave2 64, wave4 59, modes 25"
             echo "- remediation 26, cache-eviction 7, import-integrity 16"
+            echo "- v021-browser-verify 9, v021-visual-and-dpr-verify 15"
             echo ""
             cat dist-hash.txt 2>/dev/null || echo "(dist hash unavailable)"
           } >> "$GITHUB_STEP_SUMMARY"

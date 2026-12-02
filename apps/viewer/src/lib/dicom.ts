@@ -12,7 +12,7 @@
 
 import * as dicomParser from 'dicom-parser';
 import { wadouri } from '@cornerstonejs/dicom-image-loader';
-import { Inflate } from 'fflate';
+import * as pako from 'pako';
 import {
   sortImagesByGeometry,
   type ImageGeometry,
@@ -25,6 +25,7 @@ import {
   type PatientIdentity,
 } from './patientIdentity';
 import {
+  allocateSafeModalityOutputArray,
   applyModalityLut,
   extractPixelPadding,
   isPixelPadding,
@@ -35,6 +36,7 @@ import {
   type RwvmInfo,
 } from './lut';
 import { registerModalityLutImage } from './modalityLutDisplay';
+import { captureStoredPixelData, registerStoredPixelConfig } from './storedPixelRegistry';
 
 export interface PerFrameMetadata {
   temporalPositionIndex?: number;
@@ -669,43 +671,35 @@ export interface LutInspection {
 export function inspectLutSequences(
   dataSet: dicomParser.DataSet,
 ): LutInspection {
+  const topRwvm = sequenceDataSets(dataSet, 'x00409096').length > 0;
+  const sharedRwvm = sequenceDataSets(dataSet, 'x52009229').some(
+    (g) => sequenceDataSets(g, 'x00409096').length > 0,
+  );
+  const perFrameRwvm = sequenceDataSets(dataSet, 'x52009230').some(
+    (g) => sequenceDataSets(g, 'x00409096').length > 0,
+  );
   return {
     modalityLut: readLutSequence(dataSet, 'x00283000'),
     voiLut: readLutSequence(dataSet, 'x00283010'),
-    realWorldValueMappingPresent:
-      sequenceDataSets(dataSet, 'x00409096').length > 0,
+    realWorldValueMappingPresent: topRwvm || sharedRwvm || perFrameRwvm,
   };
 }
 
 /**
  * A2-04 — the explicit warnings for LUT sequences that are present
- * and NOT proven identity. An identity LUT changes no value and
- * earns no warning; anything else names the sequence and states
- * what the viewer does instead (stored rescale / WW-WL), so a
- * non-identity LUT is never silently ignored.
+ * and NOT proven identity.
  */
 export function lutSequenceWarnings(inspection: LutInspection): string[] {
   const warnings: string[] = [];
   const { modalityLut, voiLut, realWorldValueMappingPresent } = inspection;
   if (modalityLut.present && modalityLut.identity !== true) {
-    // RB-B-03 (2026-12-02): a valid non-identity Modality LUT IS applied —
-    // in place to the cached pixels for display (lib/modalityLutDisplay.ts)
-    // and to probe/ROI values — except when a non-identity stored rescale
-    // is present, in which case the loader's rescale is used instead
-    // (applying both would double-transform).
     warnings.push(
       modalityLut.identity === false
-        ? 'Modality LUT Sequence (0028,3000) present and is not the identity mapping — the LUT is applied to displayed and measured values; when a non-identity stored rescale (slope/intercept) is present the rescale is used instead. Images whose decoded pixel array cannot hold the LUT output range keep stored values on display (the probe still reports LUT-mapped values)'
+        ? 'Modality LUT Sequence (0028,3000) present and is not the identity mapping — the LUT is applied uniformly to displayed and measured values (promoting pixel buffer precision when required); when a non-identity stored rescale (slope/intercept) is present the rescale is used instead'
         : 'Modality LUT Sequence (0028,3000) present but its mapping could not be verified as identity — the first item is applied to display and measurements; additional items are not verified',
     );
   }
   if (voiLut.present && voiLut.identity !== true) {
-    // D-02 (2026-12-02): a valid non-identity VOI LUT IS applied — by the
-    // Cornerstone viewport as the display transfer function, and by the
-    // probe/ROI code with the same sampler (lib/lut.ts
-    // sampleVoiLutDisplayValue), so measurements are display values 0-255.
-    // Window width/level sets the LUT sampling range; it does not map
-    // values directly while a VOI LUT is present.
     warnings.push(
       voiLut.identity === false
         ? 'VOI LUT Sequence (0028,3010) present and is not the identity mapping — the LUT is applied to the display and to probe/ROI values (display values 0–255); window width/level sets the LUT sampling range instead of mapping values directly'
@@ -713,12 +707,8 @@ export function lutSequenceWarnings(inspection: LutInspection): string[] {
     );
   }
   if (realWorldValueMappingPresent) {
-    // D-01: a linear RWVM IS applied to probe and ROI values (in
-    // real-world units); only the display keeps the stored rescale.
-    // Non-linear RWVM files never reach this warning — they are
-    // refused at import (see parseDicomInternal).
     warnings.push(
-      'Real World Value Mapping Sequence (0040,9096) present — its linear mapping (slope/intercept) is applied to probe and ROI values in real-world units; the display uses the stored rescale',
+      'Real World Value Mapping Sequence (0040,9096) present — linear RWVM maps stored pixel values independently of Rescale/Modality LUT to real-world units for probe and ROI measurements; display uses the modality/VOI pipeline',
     );
   }
   return warnings;
@@ -988,168 +978,136 @@ export interface ParseDicomOptions {
   signal?: AbortSignal;
 }
 
-/**
- * Input slice size for the streaming Deflated inflate (16 KiB): fflate
- * emits one output chunk per pushed slice, so a zip bomb's expansion is
- * capped chunk by chunk instead of materialising as one huge buffer.
- * A single 16 KiB slice of maximally compressible input expands to at
- * most ~17 MB transiently (deflate's ~1032:1 worst case) and that chunk
- * is discarded, never retained, when the cap trips.
- */
+/** Input slice size for bounded Deflated inflate (16 KiB). */
 export const DEFLATED_INFLATE_SLICE_BYTES = 16 * 1024;
+const DEFLATED_YIELD_EVERY_SLICES = 4;
 
-/**
- * Inflate a raw-deflate dataset with a hard output cap, cooperative
- * cancellation, and a trailing-data check. The fflate `Inflate` stream
- * is fed in DEFLATED_INFLATE_SLICE_BYTES slices; the cumulative output
- * is checked in `ondata` BEFORE the chunk is retained, so a bomb that
- * would inflate past the cap never exists as a whole buffer.
- *
- * Trailing data: after the stream's final block, fflate keeps the
- * unconsumed input in its internal `p` buffer (whole bytes) plus a
- * bit remainder in `s.p` (0..7 bits of the last, partially consumed
- * byte). Trailing bytes = p.length - (s.p > 0 ? 1 : 0); verified
- * empirically (clean stream -> 0 for payloads of 100 B..100 KB, +N
- * trailing bytes -> N). Those fields are fflate internals: if a future
- * fflate changes them, the check fails CLOSED (the file is refused
- * with a message naming the check) rather than silently accepting
- * trailing garbage.
- */
-function inflateBounded(
+interface InflateStepperResult {
+  chunks: Uint8Array[];
+  total: number;
+  ps35PaddingTrimmed: boolean;
+}
+
+function createAbortError(message = 'DICOM import cancelled during Deflated decompression.'): Error {
+  const err = new Error(message);
+  err.name = 'AbortError';
+  return err;
+}
+
+function checkAbort(signal?: AbortSignal): void {
+  if (!signal) return;
+  if (typeof signal.throwIfAborted === 'function') {
+    signal.throwIfAborted();
+  } else if (signal.aborted) {
+    throw createAbortError();
+  }
+}
+
+function createDeflateStepper(
   input: Uint8Array,
   options: ParseDicomOptions,
-): Uint8Array {
+) {
   const maxInflatedBytes = options.maxInflatedBytes ?? MAX_IMPORT_FILE_BYTES;
   if (!Number.isFinite(maxInflatedBytes) || maxInflatedBytes <= 0) {
     throw new Error(
       `Deflated inflate limit must be a positive number of bytes, got ${String(options.maxInflatedBytes)} — the file was refused at import.`,
     );
   }
-  options.signal?.throwIfAborted();
-  const inflater = new Inflate();
+  checkAbort(options.signal);
+  const inflater = new pako.Inflate({ raw: true });
   const chunks: Uint8Array[] = [];
   let total = 0;
-  let sawFinal = false;
-  inflater.ondata = (chunk, final) => {
-    if (final) sawFinal = true;
-    if (chunk.length === 0) return;
+  let limitError: Error | null = null;
+  inflater.onData = (chunk: Uint8Array) => {
+    if (limitError || chunk.length === 0) return;
     total += chunk.length;
     if (total > maxInflatedBytes) {
-      // Do NOT retain the over-cap chunk.
-      throw new Error(
+      // Drop oversized output immediately without retaining the chunk.
+      limitError = new Error(
         `Deflated dataset inflates past the ${maxInflatedBytes.toLocaleString('en-US')}-byte limit (already ${total.toLocaleString('en-US')} bytes inflated) — the file was refused at import.`,
       );
+      return;
     }
     chunks.push(chunk);
   };
   let pushed = 0;
-  try {
-    while (pushed < input.length) {
-      options.signal?.throwIfAborted();
-      const end = Math.min(input.length, pushed + DEFLATED_INFLATE_SLICE_BYTES);
-      const isLast = end === input.length;
+  let slices = 0;
+
+  const stepSlice = (): boolean => {
+    checkAbort(options.signal);
+    if (pushed >= input.length || inflater.ended) return false;
+    const end = Math.min(input.length, pushed + DEFLATED_INFLATE_SLICE_BYTES);
+    const isLast = end === input.length;
+    try {
       inflater.push(input.subarray(pushed, end), isLast);
-      pushed = end;
-      if (sawFinal) break;
+    } catch (err) {
+      if (limitError) throw limitError;
+      if (err instanceof Error && err.name === 'AbortError') throw err;
+      throw new Error(
+        `Deflated dataset could not be inflated (${err instanceof Error ? err.message : String(err)}) — the file was refused at import.`,
+      );
     }
-    if (!sawFinal) {
+    if (limitError) throw limitError;
+    if (inflater.err) {
+      throw new Error(
+        `Deflated dataset could not be inflated (${inflater.msg || `zlib status ${inflater.err}`}) — the file was refused at import.`,
+      );
+    }
+    pushed = end;
+    slices += 1;
+    return pushed < input.length && !inflater.ended;
+  };
+
+  const finish = (): InflateStepperResult => {
+    checkAbort(options.signal);
+    if (!inflater.ended) {
       throw new Error(
         'Deflated dataset could not be inflated (the deflate stream ended without a final block) — the file was refused at import.',
       );
     }
-  } catch (err) {
-    // The cap error and an abort pass through unwrapped (their messages
-    // already name the refusal); fflate's own errors for corrupt /
-    // truncated streams ("unexpected EOF", ...) are wrapped below.
-    if (
-      err instanceof Error &&
-      (err.name === 'AbortError' || /inflates past the .*\-byte limit/.test(err.message))
-    ) {
-      throw err;
+    if (total === 0) {
+      throw new Error(
+        'Deflated dataset could not be inflated (the inflated dataset is empty) — the file was refused at import.',
+      );
     }
-    throw new Error(
-      `Deflated dataset could not be inflated (${err instanceof Error ? err.message : String(err)}) — the file was refused at import.`,
-    );
-  }
-  options.signal?.throwIfAborted();
-  if (total === 0) {
-    throw new Error(
-      'Deflated dataset could not be inflated (the inflated dataset is empty) — the file was refused at import.',
-    );
-  }
-  // Trailing garbage after the final deflate block (see header comment).
-  const internals = inflater as unknown as {
-    p?: Uint8Array;
-    s?: { p?: number };
+    const consumed = inflater.strm.total_in;
+    const trailingBytes = input.length - consumed;
+    let ps35PaddingTrimmed = false;
+    if (trailingBytes === 1) {
+      const padByte = input[consumed]!;
+      // DICOM PS3.5 Annex A.5: odd-length deflated bitstreams MUST be padded with
+      // a single trailing 0x00 byte to achieve even dataset length.
+      if (consumed % 2 === 1 && padByte === 0x00) {
+        ps35PaddingTrimmed = true;
+      } else if (padByte !== 0x00) {
+        throw new Error(
+          `Deflated dataset could not be inflated (1 unexpected trailing nonzero byte 0x${padByte.toString(16).padStart(2, '0')} after the deflate stream) — the file was refused at import.`,
+        );
+      } else {
+        throw new Error(
+          'Deflated dataset could not be inflated (1 trailing byte(s) after an already even-length deflate stream) — the file was refused at import.',
+        );
+      }
+    } else if (trailingBytes > 1) {
+      throw new Error(
+        `Deflated dataset could not be inflated (${trailingBytes} trailing byte(s) after the deflate stream) — the file was refused at import.`,
+      );
+    }
+    return { chunks, total, ps35PaddingTrimmed };
   };
-  if (!internals.p || typeof internals.s?.p !== 'number') {
-    throw new Error(
-      'Deflated dataset could not be verified (the trailing-data check is unavailable: fflate internals changed) — the file was refused at import rather than risking silent trailing data.',
-    );
-  }
-  const trailingBytes =
-    (input.length - pushed) +
-    (internals.p.length - (internals.s.p > 0 ? 1 : 0));
-  if (trailingBytes > 0) {
-    throw new Error(
-      `Deflated dataset could not be inflated (${trailingBytes} trailing byte(s) after the deflate stream) — the file was refused at import.`,
-    );
-  }
-  const out = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) {
-    out.set(chunk, offset);
-    offset += chunk.length;
-  }
-  return out as Uint8Array<ArrayBuffer>;
+
+  return {
+    stepSlice,
+    finish,
+    getSlices: () => slices,
+  };
 }
 
-/**
- * D-03 (Phase 3, 2026-12-02) — inflate a Deflated Explicit VR Little
- * Endian file (1.2.840.10008.1.2.1.99) and rebuild it as Explicit VR
- * Little Endian (1.2.840.10008.1.2.1): the 128-byte preamble + "DICM"
- * + rebuilt group-0002 meta (same elements in the same order, with
- * (0002,0010) replaced by the Explicit VR LE UID and (0002,0000)
- * recomputed) + the inflated dataset bytes. DICOM Deflated is RAW
- * deflate (RFC 1951, no zlib wrapper — verified against pydicom,
- * which inflates it the same way; `unzlibSync` rejects it with
- * "invalid zlib data"). The inflate is lossless, so pixel values are
- * unchanged — verified against pydicom ground truth (pixel md5) in
- * dicom-import.test.ts. Throws a precise Error when the input is not
- * Deflated, has no readable meta, or the dataset cannot be inflated.
- *
- * P1 v0.2.0: the inflate is now bounded (inflateBounded): the old
- * `inflateSync` allocated the whole inflated dataset before the 1 GiB
- * post-check could run, so a zip bomb could OOM the tab first. The
- * cap, cancellation and trailing-data check are options on
- * ParseDicomOptions; the defaults preserve the old behaviour.
- */
-export function inflateDeflatedDicom(
+function rebuildExplicitVrLeFromChunks(
   byteArray: Uint8Array,
-  options: ParseDicomOptions = {},
+  meta: NonNullable<ReturnType<typeof readFileMetaElements>>,
+  inflated: InflateStepperResult,
 ): Uint8Array<ArrayBuffer> {
-  const meta = readFileMetaElements(byteArray);
-  const tsElement = meta?.elements.find((e) => e.element === 0x0010);
-  if (!meta || !tsElement) {
-    throw new Error(
-      'Cannot inflate: the file has no readable File Meta Information (0002,0010) — it is not a Deflated DICOM file.',
-    );
-  }
-  const tsRaw = new TextDecoder('ascii')
-    .decode(byteArray.subarray(tsElement.valueOffset, tsElement.valueOffset + tsElement.valueLength))
-    .replace(/\0+$/, '')
-    .trim();
-  if (tsRaw !== DEFLATED_TRANSFER_SYNTAX_UID) {
-    throw new Error(
-      `Cannot inflate: Transfer Syntax UID is ${tsRaw || '(missing)'}, not Deflated (1.2.840.10008.1.2.1.99).`,
-    );
-  }
-  // DICOM Deflated is raw deflate (RFC 1951), NOT zlib-wrapped:
-  // fflate Inflate, not unzlibSync. inflateBounded throws the precise
-  // refusal (cap / corrupt / truncated / trailing / empty / aborted).
-  const inflated = inflateBounded(byteArray.subarray(meta.datasetOffset), options);
-  // Rebuild group 0002: original elements in original order, with
-  // (0002,0010) replaced by Explicit VR Little Endian.
   const encodeStringElement = (
     group: number,
     element: number,
@@ -1172,7 +1130,7 @@ export function inflateDeflatedDicom(
   const metaBodyParts: Uint8Array[] = [];
   let metaBodyLength = 0;
   for (const el of meta.elements) {
-    if (el.element === 0x0000) continue; // recomputed below
+    if (el.element === 0x0000) continue;
     const bytes =
       el.element === 0x0010
         ? encodeStringElement(0x0002, 0x0010, 'UI', EXPLICIT_VR_LITTLE_ENDIAN_UID)
@@ -1188,7 +1146,7 @@ export function inflateDeflatedDicom(
   groupLength[5] = 'L'.charCodeAt(0);
   groupView.setUint16(6, 4, true);
   groupView.setUint32(8, metaBodyLength, true);
-  const rebuilt = new Uint8Array(132 + groupLength.length + metaBodyLength + inflated.length);
+  const rebuilt = new Uint8Array(132 + groupLength.length + metaBodyLength + inflated.total);
   rebuilt.set(new TextEncoder().encode('DICM'), 128);
   let offset = 132;
   rebuilt.set(groupLength, offset);
@@ -1197,8 +1155,73 @@ export function inflateDeflatedDicom(
     rebuilt.set(part, offset);
     offset += part.length;
   }
-  rebuilt.set(inflated, offset);
+  for (const chunk of inflated.chunks) {
+    rebuilt.set(chunk, offset);
+    offset += chunk.length;
+  }
+  inflated.chunks.length = 0;
   return rebuilt;
+}
+
+function prepareDeflatedMeta(byteArray: Uint8Array) {
+  const meta = readFileMetaElements(byteArray);
+  const tsElement = meta?.elements.find((e) => e.element === 0x0010);
+  if (!meta || !tsElement) {
+    throw new Error(
+      'Cannot inflate: the file has no readable File Meta Information (0002,0010) — it is not a Deflated DICOM file.',
+    );
+  }
+  const tsRaw = new TextDecoder('ascii')
+    .decode(byteArray.subarray(tsElement.valueOffset, tsElement.valueOffset + tsElement.valueLength))
+    .replace(/\0+$/, '')
+    .trim();
+  if (tsRaw !== DEFLATED_TRANSFER_SYNTAX_UID) {
+    throw new Error(
+      `Cannot inflate: Transfer Syntax UID is ${tsRaw || '(missing)'}, not Deflated (1.2.840.10008.1.2.1.99).`,
+    );
+  }
+  return meta;
+}
+
+/**
+ * D-03 / IMG-04 — synchronously inflate a Deflated Explicit VR Little Endian
+ * file (1.2.840.10008.1.2.1.99) via documented `pako.Inflate` streams,
+ * accepting single trailing NULL padding on odd-length compressed streams
+ * per DICOM PS3.5 Annex A.5 while rejecting corrupt/truncated/nonzero/excess
+ * trailing bytes and enforcing the output byte cap cleanly.
+ */
+export function inflateDeflatedDicom(
+  byteArray: Uint8Array,
+  options: ParseDicomOptions = {},
+): Uint8Array<ArrayBuffer> {
+  const meta = prepareDeflatedMeta(byteArray);
+  const stepper = createDeflateStepper(byteArray.subarray(meta.datasetOffset), options);
+  while (stepper.stepSlice()) {
+    /* synchronous bounded consumption */
+  }
+  const inflated = stepper.finish();
+  return rebuildExplicitVrLeFromChunks(byteArray, meta, inflated);
+}
+
+/**
+ * Cooperative asynchronous variant of `inflateDeflatedDicom`: yields to
+ * the event loop every few slices so AbortController cancellation lands
+ * mid-decompression and large files keep UI responsiveness intact.
+ */
+export async function inflateDeflatedDicomAsync(
+  byteArray: Uint8Array,
+  options: ParseDicomOptions = {},
+): Promise<Uint8Array<ArrayBuffer>> {
+  const meta = prepareDeflatedMeta(byteArray);
+  const stepper = createDeflateStepper(byteArray.subarray(meta.datasetOffset), options);
+  while (stepper.stepSlice()) {
+    if (stepper.getSlices() % DEFLATED_YIELD_EVERY_SLICES === 0) {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      checkAbort(options.signal);
+    }
+  }
+  const inflated = stepper.finish();
+  return rebuildExplicitVrLeFromChunks(byteArray, meta, inflated);
 }
 
 /**
@@ -1242,7 +1265,7 @@ async function parseDicomInternal(
   let deflatedNote: string | null = null;
   if (readTransferSyntaxUID(byteArray) === DEFLATED_TRANSFER_SYNTAX_UID) {
     try {
-      byteArray = inflateDeflatedDicom(byteArray, options);
+      byteArray = await inflateDeflatedDicomAsync(byteArray, options);
     } catch (err) {
       if (options.signal?.aborted || (err instanceof Error && err.name === 'AbortError')) {
         throw err;
@@ -1281,15 +1304,24 @@ async function parseDicomInternal(
   const pixelRepresentation = dataSet.uint16('x00280103') ?? 0;
   const isSigned = pixelRepresentation === 1;
   const samplesPerPixel = dataSet.uint16('x00280002') ?? 1;
+  const bitsAllocated = dataSet.uint16('x00280100') ?? 16;
+  const bitsStored = dataSet.uint16('x00280101');
   const pixelPadding = extractPixelPadding(dataSet, pixelRepresentation);
 
-  // Section 7: validate Modality LUT, VOI LUT, and RWVM cleanly.
-  // Corrupt/malformed LUT sequences are refused safely rather than
-  // displaying clinically misleading pixel values.
+  // Section 7 + IMG-02: validate Modality LUT, VOI LUT, and representable output range.
   const modLutSeq = parseLutSequence(dataSet, 'x00283000', isSigned);
   if (modLutSeq.present && modLutSeq.lut && !modLutSeq.lut.valid) {
     throw new Error(
       `Modality LUT Sequence (0028,3000) in ${file.name} is corrupt or unreadable (${modLutSeq.lut.error ?? 'invalid descriptor'}) — refused to prevent misleading display.`,
+    );
+  }
+  if (
+    modLutSeq.lut?.valid &&
+    !modLutSeq.lut.identity &&
+    !allocateSafeModalityOutputArray(modLutSeq.lut, 1, isSigned)
+  ) {
+    throw new Error(
+      `Modality LUT Sequence (0028,3000) in ${file.name} produces values outside exact GPU/WebGL pixel representation limits — refused to prevent misleading display.`,
     );
   }
   const voiLutSeq = parseLutSequence(dataSet, 'x00283010', isSigned);
@@ -1298,10 +1330,12 @@ async function parseDicomInternal(
       `VOI LUT Sequence (0028,3010) in ${file.name} is corrupt or unreadable (${voiLutSeq.lut.error ?? 'invalid descriptor'}) — refused to prevent misleading display.`,
     );
   }
-  const rwvmInfo = parseRwvmSequence(dataSet);
-  if (rwvmInfo.present && !rwvmInfo.valid && rwvmInfo.unsupportedNonLinear) {
+  const topRwvm = parseRwvmSequence(dataSet, pixelRepresentation, 0);
+  if (topRwvm.present && !topRwvm.valid) {
     throw new Error(
-      `Real World Value Mapping Sequence (0040,9096) in ${file.name} uses an unsupported non-linear LUT — refused to prevent misleading measurements.`,
+      topRwvm.error
+        ? `${topRwvm.error.replace(/\.$/, '')} (${file.name}) — refused to prevent misleading measurements.`
+        : `Real World Value Mapping Sequence (0040,9096) in ${file.name} is invalid — refused to prevent misleading measurements.`,
     );
   }
 
@@ -1421,18 +1455,89 @@ async function parseDicomInternal(
     }
 
     const timing = readFrameTiming(dataSet, frameIdx0);
+    const frameRwvm =
+      frameIdx0 === 0
+        ? topRwvm
+        : parseRwvmSequence(dataSet, pixelRepresentation, frameIdx0);
+    if (frameRwvm.present && !frameRwvm.valid) {
+      throw new Error(
+        frameRwvm.error
+          ? `${frameRwvm.error.replace(/\.$/, '')} (${file.name} frame ${frameNumber}) — refused to prevent misleading measurements.`
+          : `Real World Value Mapping Sequence (0040,9096) in ${file.name} frame ${frameNumber} is invalid — refused to prevent misleading measurements.`,
+      );
+    }
+
     const imageId =
       numberOfFrames > 1 && expandFrames
         ? `${baseImageId}?frame=${frameNumber}`
         : baseImageId;
 
-    // RB-B-03: register a valid non-identity Modality LUT so the display
-    // hook (lib/modalityLutDisplay.ts) can apply it in place when the
-    // image loads. Registration holds the SAME ParsedLut object the
-    // ParsedDicom below holds (no copy); App's close handlers unregister
-    // it when the study closes.
+    const effectiveSlope = fgGeometry.rescaleSlope ?? topSlope;
+    const effectiveIntercept = fgGeometry.rescaleIntercept ?? topIntercept;
+
     if (modLutSeq.lut?.valid && !modLutSeq.lut.identity) {
       registerModalityLutImage(imageId, modLutSeq.lut);
+    }
+
+    registerStoredPixelConfig(imageId, {
+      modalityLut: modLutSeq.lut,
+      pixelPadding,
+      pixelRepresentation,
+      bitsStored,
+      rescaleSlope: effectiveSlope,
+      rescaleIntercept: effectiveIntercept,
+      rwvmInfo: frameRwvm,
+    });
+
+    // Capture exact stored values at parse time for uncompressed monochrome frames
+    // when RWVM or Pixel Padding requires stored-domain precision past preScale / LUT overwrite.
+    const needsStoredCapture =
+      (frameRwvm.present && frameRwvm.valid) ||
+      Boolean(pixelPadding);
+    const pxEl = dataSet.elements['x7fe00010'];
+    const tsUid = dataSet.string('x00020010') ?? '';
+    const isUncompressedLe =
+      tsUid === '' ||
+      tsUid === '1.2.840.10008.1.2' ||
+      tsUid === EXPLICIT_VR_LITTLE_ENDIAN_UID;
+    if (
+      needsStoredCapture &&
+      isUncompressedLe &&
+      pxEl &&
+      pxEl.length !== 0xffffffff &&
+      samplesPerPixel === 1 &&
+      rows &&
+      columns &&
+      (bitsAllocated === 8 || bitsAllocated === 16)
+    ) {
+      const framePixels = rows * columns;
+      const bytesPerSample = bitsAllocated / 8;
+      const frameByteOffset = pxEl.dataOffset + frameIdx0 * framePixels * bytesPerSample;
+      if (frameByteOffset + framePixels * bytesPerSample <= byteArray.length) {
+        if (bytesPerSample === 1) {
+          const rawSlice = isSigned
+            ? new Int8Array(framePixels)
+            : new Uint8Array(framePixels);
+          for (let p = 0; p < framePixels; p++) {
+            const b = byteArray[frameByteOffset + p]!;
+            rawSlice[p] = isSigned && b >= 128 ? b - 256 : b;
+          }
+          captureStoredPixelData(imageId, rawSlice, 1);
+        } else {
+          const view = new DataView(
+            byteArray.buffer,
+            byteArray.byteOffset + frameByteOffset,
+            framePixels * 2,
+          );
+          const rawSlice = isSigned
+            ? new Int16Array(framePixels)
+            : new Uint16Array(framePixels);
+          for (let p = 0; p < framePixels; p++) {
+            rawSlice[p] = isSigned ? view.getInt16(p * 2, true) : view.getUint16(p * 2, true);
+          }
+          captureStoredPixelData(imageId, rawSlice, 2);
+        }
+      }
     }
 
     out.push({
@@ -1450,10 +1555,10 @@ async function parseDicomInternal(
       sopClassUID,
       modalityLutPresent: lutInspection.modalityLut.present,
       voiLutPresent: lutInspection.voiLut.present,
-      rwvmPresent: lutInspection.realWorldValueMappingPresent,
+      rwvmPresent: lutInspection.realWorldValueMappingPresent || frameRwvm.present,
       modalityLut: modLutSeq.lut,
       voiLut: voiLutSeq.lut,
-      rwvmInfo,
+      rwvmInfo: frameRwvm,
       geometrySource: geometry
         ? geometryFromFunctionalGroups
           ? 'functional-groups'
@@ -1465,7 +1570,7 @@ async function parseDicomInternal(
       instanceNumber: dataSet.intString('x00200013'),
       rows,
       columns,
-      bitsStored: dataSet.uint16('x00280101'),
+      bitsStored,
       pixelRepresentation,
       samplesPerPixel,
       pixelPadding,
@@ -1473,8 +1578,8 @@ async function parseDicomInternal(
       pixelSpacing,
       imagePositionPatient,
       imageOrientationPatient,
-      rescaleSlope: fgGeometry.rescaleSlope ?? topSlope,
-      rescaleIntercept: fgGeometry.rescaleIntercept ?? topIntercept,
+      rescaleSlope: effectiveSlope,
+      rescaleIntercept: effectiveIntercept,
       sliceThickness: topSliceThickness ?? fgGeometry.sliceThickness,
       windowCenter: fgGeometry.windowCenter ?? topWindowCenter,
       windowWidth: fgGeometry.windowWidth ?? topWindowWidth,

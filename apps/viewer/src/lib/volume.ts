@@ -84,6 +84,8 @@ export interface VolumeImageInput {
   rows: number;
   columns: number;
   pixelData: ArrayLike<number>;
+  /** Optional compact 1-bit-per-pixel padding mask (IMG-03). */
+  paddingMask?: Uint8Array;
   sopInstanceUID?: string;
   rescaleSlope?: number;
   rescaleIntercept?: number;
@@ -95,6 +97,8 @@ export interface VolumeSlice {
   positionMm: number;
   /** Reference to the slice's rescaled pixel data (not copied). */
   pixelData: ArrayLike<number>;
+  /** Optional 1-bit-per-pixel stored padding mask for exclusion in volume/segmentation stats. */
+  paddingMask?: Uint8Array;
   sopInstanceUID?: string;
 }
 
@@ -316,6 +320,7 @@ export function validateSeriesGeometry(
   const sliceData: VolumeSlice[] = positioned.map(({ index, position }) => ({
     positionMm: position - slicePosition(geoms[positioned[0].index]),
     pixelData: images[index].pixelData,
+    paddingMask: images[index].paddingMask,
     sopInstanceUID: images[index].sopInstanceUID,
   }));
 

@@ -1,4 +1,4 @@
-# VIARA Imaging Workstation — Build + mount verification (v0.2.0, P5)
+# VIARA Imaging Workstation — Build + mount verification (v0.2.1)
 #
 # Produces the exact production viewer dist and proves it mounts before
 # anything else may consume it. This is the REQUIRED shipping step
@@ -13,9 +13,6 @@
 # into the desktop shell, or zipped for the GPU-machine test.
 # The dist is uploaded as an artifact with its SHA-256 so downstream
 # jobs (packaging, provenance) can verify they use this exact build.
-#
-# LIVE EXECUTION IS BLOCKED: never run on GitHub. A live run requires
-# pushing this directory to GitHub, which the user has NOT authorized.
 
 name: Build and mount verification
 
@@ -66,6 +63,8 @@ jobs:
       - name: Build + mount gate
         working-directory: apps/viewer
         run: npm run build:verified
+      - name: Mount gate negative-control & clean-checkout regression (CI-01)
+        run: node scripts/test-mount-gate.mjs
       - name: SHA-256 the exact dist
         run: |
           (cd apps/viewer/dist && find . -type f -exec sha256sum {} + | sort -k 2) \
@@ -95,7 +94,7 @@ jobs:
             echo ""
             echo "Result: ${{ job.status }}"
             echo ""
-            echo "Baseline dist: index-CdvEGHc6.js md5 7231b5c063e260d9b8057a8dadb8d4ec"
+            echo "v0.2.1 verified bundle summary in dist-SHA256SUMS.txt"
             echo ""
             cat dist-SHA256SUMS.txt 2>/dev/null || echo "(checksums unavailable — build failed)"
           } >> "$GITHUB_STEP_SUMMARY"

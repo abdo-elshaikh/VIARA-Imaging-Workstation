@@ -1,0 +1,5 @@
+# Reproducible Python validation dependencies for datasets/validate_*.py and fixture generators.
+# Verified compatible with Python 3.12+ (numpy>=2.5 requires >=3.12).
+numpy==2.5.5
+pillow==13.0.0
+pydicom==3.0.2

@@ -59,14 +59,13 @@ const { chromium } = require('../tests/headless/node_modules/playwright-core');
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(here, '..');
-const VIEWER_DIR = path.join(ROOT, 'apps', 'viewer');
-const DEFAULT_DIST = path.join(VIEWER_DIR, 'dist');
-
 const args = process.argv.slice(2);
 function flagValue(name, fallback) {
   const i = args.indexOf(name);
   return i >= 0 && args[i + 1] !== undefined ? args[i + 1] : fallback;
 }
+const VIEWER_DIR = path.resolve(flagValue('--viewer-dir', path.join(ROOT, 'apps', 'viewer')));
+const DEFAULT_DIST = path.join(VIEWER_DIR, 'dist');
 const SKIP_BUILD = args.includes('--skip-build');
 const DIST = path.resolve(flagValue('--dist', DEFAULT_DIST));
 const MODE = flagValue('--mode', 'web');
@@ -88,11 +87,10 @@ function fail(message, extra = {}) {
   process.exit(1);
 }
 
-if (!fs.existsSync(path.join(DIST, 'index.html'))) {
-  fail(`dist not found: ${DIST} (run the viewer build first)`);
-}
-
 if (!SKIP_BUILD) {
+  if (DIST !== DEFAULT_DIST) {
+    fail(`--dist cannot be combined with a live build (use --skip-build to inspect a custom dist path: ${DIST})`);
+  }
   console.log(`[mount-gate] building viewer in ${VIEWER_DIR} ...`);
   const build = spawnSync('npm', ['run', 'build'], {
     cwd: VIEWER_DIR,
@@ -103,6 +101,23 @@ if (!SKIP_BUILD) {
     fail(`viewer build failed (npm run build exit ${build.status})`);
   }
   console.log('[mount-gate] build OK');
+}
+
+const indexHtmlPath = path.join(DIST, 'index.html');
+if (!fs.existsSync(indexHtmlPath)) {
+  fail(`dist not found: ${DIST} (run the viewer build first)`);
+}
+const indexHtml = fs.readFileSync(indexHtmlPath, 'utf-8');
+const scriptMatches = [...indexHtml.matchAll(/<script[^>]+src=["']([^"']+)["']/gi)];
+if (scriptMatches.length === 0) {
+  fail(`corrupt dist: ${indexHtmlPath} references no module/script entry`);
+}
+for (const m of scriptMatches) {
+  const rel = m[1].replace(/^\/+/, '');
+  const assetPath = path.join(DIST, rel);
+  if (!fs.existsSync(assetPath) || fs.statSync(assetPath).size === 0) {
+    fail(`corrupt dist: referenced bundle missing or empty (${rel})`);
+  }
 }
 
 function findChromium() {

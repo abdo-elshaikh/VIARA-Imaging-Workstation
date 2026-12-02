@@ -297,9 +297,14 @@ function buildUrl(base: string, path: string, params?: Record<string, string | n
   return url.toString();
 }
 
+function formatAuthorizationHeader(token: string): string {
+  const trimmed = token.trim();
+  return /^(Bearer|Basic)\s+/i.test(trimmed) ? trimmed : `Bearer ${trimmed}`;
+}
+
 function headersFor(token: string | undefined, accept: string): Record<string, string> {
   const headers: Record<string, string> = { Accept: accept };
-  if (token) headers.Authorization = `Bearer ${token}`;
+  if (token && token.trim() !== '') headers.Authorization = formatAuthorizationHeader(token);
   return headers;
 }
 
@@ -866,11 +871,37 @@ export async function fetchInstance(
 export const DIMSE_ARCHITECTURAL_BOUNDARY =
   'Native DICOM DIMSE (C-ECHO, C-FIND, C-MOVE, C-GET, C-STORE) requires raw TCP/TLS associations unsupported in sandboxed browser/renderer contexts and must terminate at an external PACS DICOMweb (QIDO-RS / WADO-RS / STOW-RS) gateway.' as const;
 
+export const MAX_STOW_INSTANCE_BYTES = 128 * 1024 * 1024;
+export const MAX_STOW_TOTAL_BYTES = 512 * 1024 * 1024;
+export const DEFAULT_STOW_CHUNK_BYTES = 32 * 1024 * 1024;
+export const DEFAULT_STOW_CHUNK_COUNT = 25;
+
+export type StowOutcome = 'stored' | 'partial' | 'failed' | 'unconfirmed';
+
+export interface StowFailedInstance {
+  sopInstanceUid?: string;
+  failureReason?: number;
+}
+
 export interface StowResult {
   status: number;
+  outcome: StowOutcome;
   storedCount: number;
   failedCount: number;
+  unknownCount: number;
+  referencedSopUids: string[];
+  failedInstances: StowFailedInstance[];
+  warning?: string;
   responseJson?: unknown;
+}
+
+export interface StowOptions extends DicomWebOptions {
+  studyInstanceUID?: string;
+  maxInstanceBytes?: number;
+  maxTotalBytes?: number;
+  maxBatchBytes?: number;
+  maxBatchCount?: number;
+  onProgress?: (info: { sentInstances: number; totalInstances: number }) => void;
 }
 
 export function buildStowMultipartBody(
@@ -902,119 +933,317 @@ export function buildStowMultipartBody(
   };
 }
 
+function readDicomJsonSequenceItems(value: unknown): Record<string, unknown>[] | undefined {
+  if (value === null || typeof value !== 'object') return undefined;
+  const seq = (value as { Value?: unknown }).Value;
+  if (!Array.isArray(seq)) return undefined;
+  return seq.filter((it): it is Record<string, unknown> => it !== null && typeof it === 'object');
+}
+
+function readDicomJsonStringAttr(item: Record<string, unknown>, tag: string): string | undefined {
+  const raw = item[tag];
+  if (typeof raw === 'string') return raw.trim() || undefined;
+  const attr = raw as { Value?: unknown } | undefined;
+  const v = attr?.Value;
+  if (Array.isArray(v) && typeof v[0] === 'string') return v[0].trim() || undefined;
+  return undefined;
+}
+
+function readDicomJsonIntAttr(item: Record<string, unknown>, tag: string): number | undefined {
+  const attr = item[tag] as { Value?: unknown } | undefined;
+  const v = attr?.Value;
+  if (Array.isArray(v) && v.length > 0) {
+    const n = Number(v[0]);
+    return Number.isFinite(n) ? n : undefined;
+  }
+  return undefined;
+}
+
+async function stowChunkWithTimeoutAndRetries(
+  url: string,
+  token: string | undefined,
+  chunkBytes: readonly Uint8Array[],
+  options: StowOptions,
+): Promise<{ status: number; statusText: string; responseText: string }> {
+  const maxRetries = options.retries ?? DICOMWEB_MAX_RETRIES;
+  const baseDelayMs = options.retryDelayMs ?? DICOMWEB_RETRY_BASE_DELAY_MS;
+  const timeoutMs = options.timeoutMs ?? DEFAULT_DICOMWEB_TIMEOUT_MS;
+  if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) {
+    throw new DicomWebError('malformed', 'DICOMweb timeout must be a positive number of milliseconds.');
+  }
+  const fetchFn: FetchFn =
+    (options.fetchImpl as unknown as FetchFn | undefined) ?? (fetch as unknown as FetchFn);
+  const { body, contentType } = buildStowMultipartBody(chunkBytes);
+
+  let lastError: unknown = null;
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    assertStoredLaunchTokenNotExpired(token, options);
+    if (options.signal?.aborted) {
+      throw new Error('DICOMweb request cancelled.');
+    }
+    const headers: Record<string, string> = {
+      Accept: 'application/dicom+json, application/json',
+      'Content-Type': contentType,
+    };
+    if (token && token.trim() !== '') {
+      headers.Authorization = formatAuthorizationHeader(token);
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    const onExternalAbort = () => controller.abort();
+    options.signal?.addEventListener('abort', onExternalAbort, { once: true });
+
+    try {
+      const res = await (fetchFn as unknown as (
+        input: string,
+        init: RequestInit,
+      ) => Promise<Awaited<ReturnType<FetchFn>>>)(url, {
+        method: 'POST',
+        headers,
+        body: body.buffer as ArrayBuffer,
+        signal: controller.signal,
+      });
+
+      if (res.status === 401 || res.status === 403) {
+        discardRejectedLaunchToken(token, options);
+        if (res.status === 401) {
+          throw new DicomWebError('token-expired', 'STOW-RS failed: session expired (HTTP 401).', 401);
+        }
+        throw new DicomWebError('http', 'STOW-RS upload failed with HTTP 403 (Forbidden).', 403);
+      }
+      if (res.status < 200 || res.status >= 300) {
+        throw new DicomWebError(
+          'http',
+          `STOW-RS upload failed with HTTP ${res.status} (${res.statusText}).`,
+          res.status,
+        );
+      }
+
+      // Keep the timeout active while reading the response body too.
+      const responseText = await res.text();
+      return { status: res.status, statusText: res.statusText, responseText };
+    } catch (err) {
+      let normalized: unknown = err;
+      if (err instanceof Error && err.name === 'AbortError') {
+        normalized = options.signal?.aborted
+          ? new Error('DICOMweb request cancelled.')
+          : new DicomWebError('timeout', `STOW-RS request timed out after ${timeoutMs} ms.`);
+      } else if (!(err instanceof DicomWebError) && !(err instanceof Error && err.message === 'DICOMweb request cancelled.')) {
+        normalized = new DicomWebError(
+          'network',
+          `STOW-RS request failed: ${err instanceof Error ? err.message : String(err)}`,
+        );
+      }
+      lastError = normalized;
+      if (attempt >= maxRetries || !isRetryableDicomWebError(normalized)) {
+        throw normalized;
+      }
+      const retryNumber = attempt + 1;
+      options.onRetry?.(retryNumber, normalized as DicomWebError);
+      const delayMs = Math.max(0, baseDelayMs) * retryNumber;
+      if (delayMs > 0) {
+        await new Promise<void>((resolve) => {
+          const bt = setTimeout(() => {
+            options.signal?.removeEventListener('abort', onBackoffAbort);
+            resolve();
+          }, delayMs);
+          const onBackoffAbort = () => {
+            clearTimeout(bt);
+            resolve();
+          };
+          options.signal?.addEventListener('abort', onBackoffAbort, { once: true });
+        });
+        if (options.signal?.aborted) {
+          throw new Error('DICOMweb request cancelled.');
+        }
+      }
+    } finally {
+      clearTimeout(timer);
+      options.signal?.removeEventListener('abort', onExternalAbort);
+    }
+  }
+  throw lastError;
+}
+
 /**
- * STOW-RS: POST {base}/studies (or {base}/studies/{studyUID}) with one or more
- * Part-10 `application/dicom` payloads packaged as `multipart/related`.
+ * STOW-RS (IMG-05): POST {base}/studies (or {base}/studies/{studyUID}) with one
+ * or more Part-10 payloads in bounded chunks. Never fabricates success on a 2xx
+ * response lacking parseable Referenced/Failed SOP Sequences; preserves HTTP 202
+ * partial results, unknown counts, cancellation, and response-body timeouts.
  */
 export async function storeInstances(
   baseUrl: string,
   token: string | undefined,
-  instances: readonly Uint8Array[],
-  options: DicomWebOptions & { studyInstanceUID?: string } = {},
+  instances: readonly (Uint8Array | File)[],
+  options: StowOptions = {},
 ): Promise<StowResult> {
   const base = normaliseBaseUrl(baseUrl);
   if (instances.length === 0) {
     throw new DicomWebError('malformed', 'storeInstances requires at least one DICOM payload.');
   }
   assertStoredLaunchTokenNotExpired(token, options);
+  if (options.signal?.aborted) {
+    throw new Error('DICOMweb request cancelled.');
+  }
+
+  const maxInstanceBytes = options.maxInstanceBytes ?? MAX_STOW_INSTANCE_BYTES;
+  const maxTotalBytes = options.maxTotalBytes ?? MAX_STOW_TOTAL_BYTES;
+  const maxBatchBytes = options.maxBatchBytes ?? DEFAULT_STOW_CHUNK_BYTES;
+  const maxBatchCount = options.maxBatchCount ?? DEFAULT_STOW_CHUNK_COUNT;
+
+  let totalBytes = 0;
+  for (let i = 0; i < instances.length; i++) {
+    const item = instances[i]!;
+    const sz = item instanceof Uint8Array ? item.byteLength : item.size;
+    if (sz === 0) {
+      throw new DicomWebError('malformed', `STOW-RS payload #${i + 1} is empty (0 bytes).`);
+    }
+    if (sz > maxInstanceBytes) {
+      throw new DicomWebError(
+        'malformed',
+        `STOW-RS instance #${i + 1} is ${sz} bytes, exceeding the ${maxInstanceBytes}-byte per-instance limit.`,
+      );
+    }
+    totalBytes += sz;
+    if (totalBytes > maxTotalBytes) {
+      throw new DicomWebError(
+        'malformed',
+        `STOW-RS batch exceeds the ${maxTotalBytes}-byte total upload limit.`,
+      );
+    }
+  }
+
+  const chunks: (readonly (Uint8Array | File)[])[] = [];
+  let currentChunk: (Uint8Array | File)[] = [];
+  let currentChunkBytes = 0;
+  for (const item of instances) {
+    const sz = item instanceof Uint8Array ? item.byteLength : item.size;
+    if (
+      currentChunk.length > 0 &&
+      (currentChunk.length >= maxBatchCount || currentChunkBytes + sz > maxBatchBytes)
+    ) {
+      chunks.push(currentChunk);
+      currentChunk = [];
+      currentChunkBytes = 0;
+    }
+    currentChunk.push(item);
+    currentChunkBytes += sz;
+  }
+  if (currentChunk.length > 0) chunks.push(currentChunk);
+
   const pathSuffix = options.studyInstanceUID
     ? `/studies/${encodeURIComponent(options.studyInstanceUID)}`
     : '/studies';
   const url = buildUrl(base, pathSuffix);
-  const { body, contentType } = buildStowMultipartBody(instances);
 
-  const timeoutMs = options.timeoutMs ?? DEFAULT_DICOMWEB_TIMEOUT_MS;
-  const fetchFn: FetchFn =
-    (options.fetchImpl as unknown as FetchFn | undefined) ?? (fetch as unknown as FetchFn);
-  const headers: Record<string, string> = {
-    Accept: 'application/dicom+json, application/json',
-    'Content-Type': contentType,
-  };
-  if (token && token.trim() !== '') {
-    headers.Authorization = `Bearer ${token.trim()}`;
-  }
-
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  let res: Awaited<ReturnType<FetchFn>>;
-  try {
-    res = await (fetchFn as unknown as (
-      input: string,
-      init: RequestInit,
-    ) => Promise<Awaited<ReturnType<FetchFn>>>)(url, {
-      method: 'POST',
-      headers,
-      body: body.buffer as ArrayBuffer,
-      signal: controller.signal,
-    });
-  } catch (err) {
-    if (err instanceof Error && err.name === 'AbortError') {
-      throw new DicomWebError('timeout', `STOW-RS request timed out after ${timeoutMs} ms.`);
-    }
-    throw new DicomWebError(
-      'network',
-      `STOW-RS request failed: ${err instanceof Error ? err.message : String(err)}`,
-    );
-  } finally {
-    clearTimeout(timer);
-  }
-
-  if (res.status === 401 || res.status === 403) {
-    discardRejectedLaunchToken(token, options);
-    if (res.status === 401) {
-      throw new DicomWebError('token-expired', 'STOW-RS failed: session expired (HTTP 401).', 401);
-    }
-  }
-  if (res.status < 200 || res.status >= 300) {
-    throw new DicomWebError(
-      'http',
-      `STOW-RS upload failed with HTTP ${res.status} (${res.statusText}).`,
-      res.status,
-    );
-  }
-  let responseJson: unknown;
-  try {
-    const text = await res.text();
-    if (text.trim()) responseJson = JSON.parse(text);
-  } catch {
-    /* non-JSON 200 OK body still counts as stored unless status failed */
-  }
-  // P4 (v0.2.0) — count what the server actually stored. A STOW-RS
-  // result carries Referenced SOP Sequence (0008,1199) for stored
-  // instances and Failed SOP Sequence (0008,1198) for rejected ones
-  // (202 when any failed). The old behaviour — reporting every part
-  // as stored because the HTTP status was 2xx — hid partial
-  // failures (e.g. a duplicate SOP inside an otherwise-good batch).
-  // A server that answers 2xx with no sequences at all keeps the
-  // old assumption (all parts stored).
-  let storedCount = instances.length;
+  let finalStatus = 200;
+  let storedCount = 0;
   let failedCount = 0;
-  if (responseJson !== null && typeof responseJson === 'object') {
-    const rec = responseJson as Record<string, unknown>;
-    const referenced = sequenceItemCount(rec['00081199']);
-    const failed = sequenceItemCount(rec['00081198']);
-    if (referenced !== undefined || failed !== undefined) {
-      storedCount = referenced ?? 0;
-      failedCount = failed ?? 0;
+  let unknownCount = 0;
+  const referencedSopUids: string[] = [];
+  const failedInstances: StowFailedInstance[] = [];
+  const warnings: string[] = [];
+  let lastJson: unknown;
+  let sentInstances = 0;
+
+  for (const chunk of chunks) {
+    if (options.signal?.aborted) {
+      throw new Error('DICOMweb request cancelled.');
     }
+    const chunkBytes: Uint8Array[] = [];
+    for (const item of chunk) {
+      if (item instanceof Uint8Array) {
+        chunkBytes.push(item);
+      } else {
+        const ab = await item.arrayBuffer();
+        if (options.signal?.aborted) {
+          throw new Error('DICOMweb request cancelled.');
+        }
+        chunkBytes.push(new Uint8Array(ab));
+      }
+    }
+
+    const res = await stowChunkWithTimeoutAndRetries(url, token, chunkBytes, options);
+    finalStatus = res.status;
+
+    let parsedJson: unknown;
+    const trimmed = res.responseText.trim();
+    if (trimmed.length > 0) {
+      try {
+        parsedJson = JSON.parse(trimmed);
+        lastJson = parsedJson;
+      } catch {
+        throw new DicomWebError(
+          'malformed',
+          `STOW-RS returned malformed JSON with HTTP ${res.status}.`,
+        );
+      }
+    }
+
+    if (parsedJson !== null && typeof parsedJson === 'object' && !Array.isArray(parsedJson)) {
+      const rec = parsedJson as Record<string, unknown>;
+      const refItems = readDicomJsonSequenceItems(rec['00081199']);
+      const failItems = readDicomJsonSequenceItems(rec['00081198']);
+      if (refItems !== undefined || failItems !== undefined) {
+        const chunkStored = refItems?.length ?? 0;
+        const chunkFailed = failItems?.length ?? 0;
+        storedCount += chunkStored;
+        failedCount += chunkFailed;
+        const unaccounted = Math.max(0, chunk.length - chunkStored - chunkFailed);
+        unknownCount += unaccounted;
+        if (unaccounted > 0) {
+          warnings.push(
+            `HTTP ${res.status} reported ${chunkStored} stored and ${chunkFailed} failed out of ${chunk.length} uploaded instances (${unaccounted} unconfirmed).`,
+          );
+        }
+        for (const it of refItems ?? []) {
+          const uid = readDicomJsonStringAttr(it, '00081155');
+          if (uid) referencedSopUids.push(uid);
+        }
+        for (const it of failItems ?? []) {
+          failedInstances.push({
+            sopInstanceUid: readDicomJsonStringAttr(it, '00081155'),
+            failureReason: readDicomJsonIntAttr(it, '00081197'),
+          });
+        }
+      } else {
+        unknownCount += chunk.length;
+        warnings.push(
+          `HTTP ${res.status} JSON lacked ReferencedSOPSequence (0008,1199) and FailedSOPSequence (0008,1198); ${chunk.length} instance(s) unconfirmed.`,
+        );
+      }
+    } else {
+      unknownCount += chunk.length;
+      warnings.push(
+        `HTTP ${res.status} response lacked parseable DICOM+JSON instance details; ${chunk.length} instance(s) unconfirmed.`,
+      );
+    }
+
+    sentInstances += chunk.length;
+    options.onProgress?.({ sentInstances, totalInstances: instances.length });
   }
+
+  let outcome: StowOutcome;
+  if (storedCount === instances.length && failedCount === 0 && unknownCount === 0) {
+    outcome = 'stored';
+  } else if (storedCount === 0 && failedCount > 0 && unknownCount === 0) {
+    outcome = 'failed';
+  } else if (storedCount === 0 && failedCount === 0) {
+    outcome = 'unconfirmed';
+  } else {
+    outcome = 'partial';
+  }
+
   return {
-    status: res.status,
+    status: finalStatus,
+    outcome,
     storedCount,
     failedCount,
-    responseJson,
+    unknownCount,
+    referencedSopUids,
+    failedInstances,
+    warning: warnings.length > 0 ? warnings.join(' ') : undefined,
+    responseJson: lastJson,
   };
-}
-
-/**
- * Count the items of a DICOM-JSON sequence attribute
- * (`{ vr: 'SQ', Value: [...] }`). Returns undefined when the value
- * is not a sequence object at all, so the caller can tell "no such
- * sequence" apart from "an empty sequence".
- */
-function sequenceItemCount(value: unknown): number | undefined {
-  if (value === null || typeof value !== 'object') return undefined;
-  const seq = (value as { Value?: unknown }).Value;
-  if (!Array.isArray(seq)) return undefined;
-  return seq.length;
 }

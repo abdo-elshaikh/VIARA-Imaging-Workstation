@@ -66,6 +66,7 @@ import {
   type VolumeViewport,
 } from '@cornerstonejs/core';
 import {
+  annotation as csAnnotation,
   Enums as ToolsEnums,
   ToolGroupManager,
   CrosshairsTool,
@@ -74,10 +75,11 @@ import {
   ZoomTool,
 } from '@cornerstonejs/tools';
 import {
-  RENDERING_ENGINE_ID,
+  MPR_RENDERING_ENGINE_ID,
   attachWebglContextLossHandler,
+  createMprRenderingEngine,
+  destroyMprRenderingEngine,
   ensureCornerstoneInitialized,
-  getSharedRenderingEngine,
 } from '../lib/cornerstone';
 import {
   computeProjection,
@@ -122,6 +124,7 @@ import {
 } from '../lib/audit';
 import type { Vec3 } from '../lib/geometry';
 import type { ParsedDicom } from '../lib/dicom';
+import { getPaddingMask } from '../lib/storedPixelRegistry';
 import { t, type UiLanguage } from '../lib/i18n';
 import type { Voi } from './Viewport';
 import Icon from './Icon';
@@ -257,6 +260,7 @@ export default function MprView({
     sagittal: null,
   });
   const threeDViewportRef = useRef<VolumeViewport | null>(null);
+  const mprEngineRef = useRef<ReturnType<typeof createMprRenderingEngine> | null>(null);
   const imagesRef = useRef(images);
   imagesRef.current = images;
   const onRefusedRef = useRef(onRefused);
@@ -475,7 +479,7 @@ export default function MprView({
    */
   const refitViewports = useCallback(() => {
     try {
-      getSharedRenderingEngine().resize();
+      mprEngineRef.current?.resize();
     } catch {
       /* engine gone */
     }
@@ -576,6 +580,7 @@ export default function MprView({
             rows: img.rows ?? loaded.rows,
             columns: img.columns ?? loaded.columns,
             pixelData: loaded.getPixelData(),
+            paddingMask: getPaddingMask(img.imageId),
             sopInstanceUID: img.sopInstanceUID,
             rescaleSlope: img.rescaleSlope,
             rescaleIntercept: img.rescaleIntercept,
@@ -635,11 +640,16 @@ export default function MprView({
             imageIds: orderedIds,
           });
           volumeObj = created as unknown as { load?: () => unknown };
+          if (cancelled) {
+            if (cache.getVolume(vid)) cache.removeVolumeLoadObject(vid);
+            return;
+          }
           volumeObj.load?.();
         }
         if (cancelled) return;
 
-        const engine = getSharedRenderingEngine();
+        const engine = createMprRenderingEngine();
+        mprEngineRef.current = engine;
         for (const plane of MPR_PLANES) {
           const el = elementRefs.current[plane];
           if (!el) throw new Error(`MPR element for ${plane} is not mounted`);
@@ -675,7 +685,7 @@ export default function MprView({
         }
         for (const plane of MPR_PLANES) {
           const vpId = mprViewportId(plane);
-          tg.addViewport(vpId, RENDERING_ENGINE_ID);
+          tg.addViewport(vpId, MPR_RENDERING_ENGINE_ID);
           const vp = engine.getViewport(vpId) as VolumeViewport;
           viewportsRef.current[plane] = vp;
           await vp.setVolumes([{ volumeId: vid }]);
@@ -731,6 +741,49 @@ export default function MprView({
         if (el && wheel) el.removeEventListener('wheel', wheel);
       }
       try {
+        for (const a of csAnnotation.state.getAllAnnotations()) {
+          if (a.metadata?.toolName === CrosshairsTool.toolName && a.annotationUID) {
+            csAnnotation.state.removeAnnotation(a.annotationUID);
+          }
+        }
+      } catch {
+        /* annotation state cleanup best-effort */
+      }
+      for (const tgId of [MPR_TOOL_GROUP_ID, MPR_3D_TOOL_GROUP_ID]) {
+        try {
+          ToolGroupManager.getToolGroup(tgId)?.removeViewports(MPR_RENDERING_ENGINE_ID);
+        } catch {
+          /* ignore */
+        }
+      }
+      const engine = mprEngineRef.current;
+      if (engine) {
+        for (const plane of MPR_PLANES) {
+          try {
+            viewportsRef.current[plane]?.removeAllActors?.();
+          } catch {
+            /* ignore */
+          }
+          try {
+            engine.disableElement(mprViewportId(plane));
+          } catch {
+            /* not enabled */
+          }
+        }
+        try {
+          threeDViewportRef.current?.removeAllActors?.();
+        } catch {
+          /* ignore */
+        }
+        try {
+          engine.disableElement(MPR_3D_VIEWPORT_ID);
+        } catch {
+          /* not enabled */
+        }
+        destroyMprRenderingEngine(engine);
+        mprEngineRef.current = null;
+      }
+      try {
         ToolGroupManager.destroyToolGroup(MPR_TOOL_GROUP_ID);
       } catch {
         /* already destroyed */
@@ -739,23 +792,6 @@ export default function MprView({
         ToolGroupManager.destroyToolGroup(MPR_3D_TOOL_GROUP_ID);
       } catch {
         /* already destroyed */
-      }
-      try {
-        const engine = getSharedRenderingEngine();
-        for (const plane of MPR_PLANES) {
-          try {
-            engine.disableElement(mprViewportId(plane));
-          } catch {
-            /* not enabled */
-          }
-        }
-        try {
-          engine.disableElement(MPR_3D_VIEWPORT_ID);
-        } catch {
-          /* not enabled */
-        }
-      } catch {
-        /* engine gone */
       }
       if (volumeIdRef.current) {
         try {
@@ -827,7 +863,8 @@ export default function MprView({
       try {
         await ensureCornerstoneInitialized();
         if (!mounted) return;
-        const engine = getSharedRenderingEngine();
+        const engine = mprEngineRef.current;
+        if (!engine) return;
         engine.enableElement({
           viewportId: MPR_3D_VIEWPORT_ID,
           type: Enums.ViewportType.VOLUME_3D,
@@ -844,7 +881,7 @@ export default function MprView({
             });
           }
         }
-        tg?.addViewport(MPR_3D_VIEWPORT_ID, RENDERING_ENGINE_ID);
+        tg?.addViewport(MPR_3D_VIEWPORT_ID, MPR_RENDERING_ENGINE_ID);
         const vp = engine.getViewport(MPR_3D_VIEWPORT_ID) as VolumeViewport;
         threeDViewportRef.current = vp;
         await vp.setVolumes([{ volumeId: vid }]);
@@ -861,14 +898,19 @@ export default function MprView({
     return () => {
       mounted = false;
       try {
+        ToolGroupManager.getToolGroup(MPR_3D_TOOL_GROUP_ID)?.removeViewports(MPR_RENDERING_ENGINE_ID);
+      } catch {
+        /* ignore */
+      }
+      try {
+        mprEngineRef.current?.disableElement(MPR_3D_VIEWPORT_ID);
+      } catch {
+        /* not enabled */
+      }
+      try {
         ToolGroupManager.destroyToolGroup(MPR_3D_TOOL_GROUP_ID);
       } catch {
         /* already destroyed */
-      }
-      try {
-        getSharedRenderingEngine().disableElement(MPR_3D_VIEWPORT_ID);
-      } catch {
-        /* not enabled */
       }
       threeDViewportRef.current = null;
     };
@@ -912,10 +954,10 @@ export default function MprView({
             getLaunchUserId(),
           );
         },
-        onRestored: () => {
+          onRestored: () => {
           setContextLost(false);
           try {
-            getSharedRenderingEngine().render();
+            mprEngineRef.current?.render();
           } catch {
             /* re-render is best-effort; the banner stays if it fails */
           }
@@ -942,7 +984,8 @@ export default function MprView({
    */
   const reinitialiseMprRendering = (): void => {
     try {
-      const engine = getSharedRenderingEngine();
+      const engine = mprEngineRef.current;
+      if (!engine) return;
       engine.render();
       for (const plane of MPR_PLANES) {
         viewportsRef.current[plane]?.render();

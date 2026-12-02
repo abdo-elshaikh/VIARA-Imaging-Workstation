@@ -123,18 +123,39 @@ export function attachWebglContextLossHandler(
 export function getSharedRenderingEngine(): RenderingEngine {
   if (!sharedEngine) {
     sharedEngine = new RenderingEngine(RENDERING_ENGINE_ID);
-    // Debug handle for headless verification (Milestone E): the
-    // Playwright harnesses read viewport/camera state through it
-    // (canvas size, sWidth/sHeight, VTK viewport rect, camera) so a
-    // click-mapping defect can be measured instead of guessed. It
-    // exposes no patient data and no credentials — only the rendering
-    // engine object. Never used by the app itself. AUD-18: exposed
-    // only in dev builds or with ?debug= — never in a plain
-    // production load (harnesses launch with ?debug=1).
     if (debugHandlesEnabled()) {
       (window as unknown as Record<string, unknown>).__viaraRenderingEngine =
         sharedEngine;
     }
   }
   return sharedEngine;
+}
+
+export const MPR_RENDERING_ENGINE_ID = 'viaraMprRenderingEngine';
+
+/**
+ * Isolated RenderingEngine for MPR / 3D mounts so destroying MPR disposes
+ * its own WebGL2 context pool & VTK OpenGL shader/texture caches cleanly
+ * instead of retaining per-mount objects on the long-lived Stack engine.
+ */
+export function createMprRenderingEngine(): RenderingEngine {
+  const mprEngine = new RenderingEngine(MPR_RENDERING_ENGINE_ID);
+  if (debugHandlesEnabled()) {
+    (window as unknown as Record<string, unknown>).__viaraRenderingEngine =
+      mprEngine;
+  }
+  return mprEngine;
+}
+
+export function destroyMprRenderingEngine(engine: RenderingEngine | null): void {
+  if (!engine) return;
+  try {
+    engine.destroy();
+  } catch {
+    /* already destroyed */
+  }
+  if (debugHandlesEnabled() && sharedEngine) {
+    (window as unknown as Record<string, unknown>).__viaraRenderingEngine =
+      sharedEngine;
+  }
 }

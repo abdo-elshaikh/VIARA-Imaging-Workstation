@@ -8,10 +8,10 @@
 
 ## Overview
 
-VIARA Imaging Workstation (`v0.1.0`) is a multi-mode medical imaging engineering prototype built with **React 18.3**, **TypeScript 5.9**, **Cornerstone3D 5.24**, and **Electron 45** across three execution modes:
+VIARA Imaging Workstation (`v0.2.1` local release candidate; not published) is a multi-mode medical imaging engineering prototype built with **React 18.3**, **TypeScript 5.9**, **Cornerstone3D 5.24**, and **Electron 45** across three execution modes:
 
 - **Web Viewer (`?mode=web`)**: Multi-viewport DICOM workstation with single-row `44 px` clinical toolbar, collapsible Series Browser & Inspector, custom `R×C` grids (`1×1`..`4×4`) + fullscreen (`F`/`Esc`), dark clinical themes, and English/Arabic i18n (chrome RTL while keeping medical image canvases strictly `ltr`).
-- **Desktop Workstation (`apps/desktop`)**: Hardened Electron 45 shell (`contextIsolation`, `sandbox`, strict IPC file allow-listing, navigation policy) with native file/folder dialogs and Windows NSIS installer packaging (`VIARA Desktop Workstation-0.1.0-setup.exe` built on a Windows host; recorded by hash only in `VIARA/release-manifest.json` — the artifact is not in this repo and was not verified here, so B-16 is not closed).
+- **Desktop Workstation (`apps/desktop`)**: Hardened Electron 45 shell (`contextIsolation`, `sandbox`, strict IPC file allow-listing, navigation policy) with native file/folder dialogs and a locally staged v0.2.1 Windows NSIS installer. Clean-install, upgrade, rollback, and uninstall qualification remain open.
 - **Patient Viewer (`?mode=patient`)**: Responsive, read-only bilingual (`en`/`ar`) single-study viewer enforcing launch-scoped authorization (`launch.ts` / `modes.ts`).
 
 ---
@@ -33,7 +33,7 @@ VIARA Imaging Workstation (`v0.1.0`) is a multi-mode medical imaging engineering
 ### Explicitly Gated Capabilities & Architectural Boundaries
 - **High-Risk Unqualified Features (`apps/viewer/src/lib/clinicalGates.ts`)**: `pet-suv`, `deformable-registration`, and `mammography-diagnostic` remain **disabled (`DISABLED_UNQUALIFIED`)** until dedicated physics/phantom and clinical validation is completed.
 - **DIMSE (`DIMSE_ARCHITECTURAL_BOUNDARY`)**: Native DIMSE (`C-ECHO`/`C-FIND`/`C-MOVE`/`C-STORE`) requires a DICOMweb PACS gateway; browsers cannot open raw DICOM UL TCP sockets.
-- **Linux AppImage (`VIARA/builds/linux/README.md`)**: Native Linux packaging built in this VM in Phase 5 (`npm run dist:linux` from the final dist `index-CdvEGHc6.js`) — AppImage 128,761,832 bytes, md5 `3cf57e84ba897685eb6928f80374a480`, smoke exit 0, upgrade/rollback verified. The AppImage is a gitignored build output (see `VIARA/builds/linux/README.md`).
+- **Linux AppImage (`VIARA/builds/linux/README.md`)**: The staged v0.1.0 and v0.2.0 AppImages are historical artifacts; neither qualifies the v0.2.1 candidate. Linux packaging and runtime qualification for v0.2.1 remain open. The AppImages are gitignored build outputs (see `VIARA/builds/linux/README.md`).
 
 ---
 
@@ -41,11 +41,11 @@ VIARA Imaging Workstation (`v0.1.0`) is a multi-mode medical imaging engineering
 
 | Path | Contents |
 |---|---|
-| `apps/viewer` | React/TypeScript Cornerstone3D imaging workstation (`v0.1.0`) |
+| `apps/viewer` | React/TypeScript Cornerstone3D imaging workstation (`v0.2.1` candidate) |
 | `apps/desktop` | Electron 45 desktop wrapper, IPC/navigation security modules, NSIS build config |
 | `datasets` | Synthetic CT/MR/US/tilted/compressed/vessel phantoms + Python ground-truth validators |
 | `audit` | Reconciled QA registers (`MASTER_FINDINGS`, `REMEDIATION`, `FEATURE_PARITY`, `RTM`, `DESIGN_ACCEPTANCE`, `EVIDENCE`), acceptance & blockers reports |
-| `docs/validation` | [DICOM Conformance Statement (`v0.1.0`)](docs/validation/DICOM_CONFORMANCE_STATEMENT.md) & validation documentation |
+| `docs/validation` | [DICOM Conformance Statement (`v0.2.1`)](docs/validation/DICOM_CONFORMANCE_STATEMENT.md) & validation documentation |
 | `artifacts` | Multi-resolution UI screenshots (`after-new/`), layout/functional metrics, 50–5000 image scale benchmarks |
 | `deployment` | Nginx + CSP configuration & Docker Compose setup for static hosting + mock DICOMweb gateway |
 | `scripts`, `tests`, `packages`, `services` | Verification gates, `NOTICE` generators, shared configs |
@@ -58,44 +58,50 @@ VIARA Imaging Workstation (`v0.1.0`) is a multi-mode medical imaging engineering
 ### Viewer (Web)
 ```powershell
 cd apps/viewer
-npm install --legacy-peer-deps
+npm ci
 npx tsc -b
-npm test                    # 52 test files, 835 tests
+npm test                    # 56 test files, 885 tests
 npm run build:verified      # Vite production build + Chromium mount-gate check
 ```
 
 ### Desktop (Windows)
 ```powershell
 cd apps/desktop
-npm install
+npm ci
 npm run typecheck
 npm run test:ipc-validation       # 15/15 PASS
 npm run test:navigation-policy    # 7/7 PASS
-npm run dist:win-installer        # Outputs apps/desktop/release/VIARA Desktop Workstation-0.1.0-setup.exe
+npm run dist:win-installer        # Outputs the v0.2.1 Windows installer
 ```
 
 ### Independent Python Ground-Truth & Vulnerability Checks
 ```powershell
+python -m pip install -r datasets/requirements.txt
 python datasets/validate_geometry.py      # 47/47 PASS
 python datasets/validate_volume.py        # 36/36 PASS
 python datasets/validate_comparison.py    # 10/10 PASS
 python datasets/validate_large_series.py  # 15/15 PASS
-node audit/remediation/osv-scan.mjs       # viewer: 0/261 vulnerabilities
+python datasets/validate_v021_standards.py # 12/12 PASS
+node audit/remediation/osv-scan.mjs       # viewer: 0/269, desktop: 0/266
 ```
 
 ---
 
-## Verified Baseline Summary
+## v0.2.1 Local Verification Status
 
 | Check | Result |
 |---|---|
-| Viewer TypeScript (`npx tsc -b`) | **0 errors** |
-| Viewer Unit & Component Suite (`npm test`) | **52 / 52 files, 835 / 835 tests PASS** |
-| Final viewer dist | `index-CdvEGHc6.js`, md5 `7231b5c063e260d9b8057a8dadb8d4ec` (rebuilt byte-identical, mount gate PASS) |
-| Desktop IPC & Navigation Policy | **15 / 15 PASS**, **7 / 7 PASS**, Linux AppImage smoke exit **0** (mounted, 0 page errors); upgrade 0.1.0 → 0.1.1 → 0.1.0 **PASS** |
-| Headless harnesses | **370 / 370 PASS** (Phase 4 final sweep, same dist) |
-| Windows installer | v0.1.0 built on a Windows host; recorded by hash only (`985a4ad8…`, 124,139,168 B) — artifact NOT IN REPO; smoke/IPC/nav-tested on the host, uploaded as GitHub Release v0.1.0 asset (v0.1.0 B-16 closed by the user's own evidence; 0.2.0 installer still pending) |
-| Python Independent Validators | **108 / 108 PASS** |
-| Chromium Multi-Resolution UI (`1280×720`..`3840×2160` + `390×844`) | **0 px overflow**, **0 clipped buttons**, `44 px` primary toolbar |
-| OSV Dependency Scan | **0 / 261** viewer, **0 / 266** desktop (0 hits total after npm overrides `minimatch@11.0.8` + `tar@8.0.2`; pre-override desktop had 19 advisories) |
-| Clinical / Regulatory Status | **`ENGINEERING_PROTOTYPE_ONLY` (Gate H FAIL)** |
+| Viewer TypeScript (`tsc -b --force`) | **0 errors** |
+| Viewer unit and component suite | **56 / 56 files, 885 / 885 tests PASS** |
+| Build and mount gate | **PASS**; all **7 / 7** CI-01 positive/negative controls pass |
+| Standards browser checks | **9 / 9 PASS** (RWVM, promoted LUT, padding mask, deflated DICOM) |
+| Visual/DPR/browser checks | **15 / 15 PASS** across desktop sizes, 4K 2×2, mobile, Arabic RTL, and DPR 1.25/1.5/2 |
+| Python validators | **120 / 120 PASS** (108 historical + 12 v0.2.1 checks) with pinned dependencies |
+| Orthanc persistence probe | **8 / 8 PASS** (STOW → QIDO → WADO, SOP identity and pixel bytes) |
+| OSV dependency scan | **0 hits** across 269 viewer and 266 desktop package versions |
+| v0.2.1 Windows installer | Built and staged locally; installer execution, upgrade, rollback, and uninstall are **not yet qualified** |
+| GitHub Actions on v0.2.1 changes | **Not run**: changes are uncommitted and no push was authorized. The latest public run is for the v0.2.0 baseline and failed at CI-01/CI-02. |
+| 30-minute memory soak | **PASS**; 1,804.2 s, 515 loops, 0.00752 MB/loop steady-state slope (0.05 MB/loop limit), 0 browser/console errors, all closes clean |
+| Clinical / regulatory status | **`ENGINEERING_PROTOTYPE_ONLY`**; not approved for diagnostic or production use |
+
+These are local results for an uncommitted candidate, not a release approval. See the v0.2.1 validation evidence under `artifacts/validation/` and `VIARA/validation/`; `VIARA/validation/V021_SHA256SUMS` covers the candidate artifacts while the historical `VIARA/SHA256SUMS` remains scoped to v0.2.0. Review the current release blockers before using or distributing any build.

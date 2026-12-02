@@ -1,4 +1,4 @@
-# VIARA Imaging Workstation — Packaging: Linux AppImage (v0.2.0, P5)
+# VIARA Imaging Workstation — Packaging: Linux AppImage (v0.2.1)
 #
 # Builds the Linux desktop AppImage from the EXACT viewer dist produced
 # by build-verify.yml (verified by SHA-256 before packaging — a dist

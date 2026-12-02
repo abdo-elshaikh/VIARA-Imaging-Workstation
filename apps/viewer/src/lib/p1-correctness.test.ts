@@ -400,10 +400,10 @@ describe('P1 item 1 — DICOMweb path takes the identical LUT path as local impo
     unregisterModalityLutImages([img.imageId, img0.imageId]);
   });
 
-  it('the 8-bit range-overflow case behaves identically over DICOMweb and local import', async () => {
+  it('the 8-bit range-overflow case promotes pixel representation identically over DICOMweb and local import (IMG-02)', async () => {
     // p1-lut-overflow-u8.dcm: stored 8-bit, LUT[i] = 2*i UNCAPPED (max 510).
-    // (The phase3 lut-modality-nonidentity fixture does NOT exercise this:
-    // its LUT is min(2*i, 255), max 255, so it fits Uint8 and applies.)
+    // IMG-02 remediation: display promotes Uint8Array -> Uint16Array cleanly so
+    // display pixels and quantitative measurements always agree (no silent split).
     const local = await parseDicomFile(readFile(`${P1}/p1-lut-overflow-u8.dcm`));
     expect(local.modalityLut?.valid).toBe(true);
     expect(local.modalityLut ? Math.max(...local.modalityLut.data) : 0).toBe(510);
@@ -419,27 +419,27 @@ describe('P1 item 1 — DICOMweb path takes the identical LUT path as local impo
     });
     const img = await parseDicomFile(files[0]!);
     expect(img.modalityLut?.valid).toBe(true);
-    // The decoded array for this 8-bit file is Uint8Array: LUT max 510
-    // cannot be held, so the hook refuses on BOTH paths alike — display
-    // keeps stored values while the probe reports LUT-mapped values
-    // (the known, warned split — see the parse warning text).
     const u8 = new Uint8Array([0, 32, 255]);
     const fake: LoadedImageLike = {
       imageId: img.imageId,
       color: false,
       numberOfComponents: 1,
+      rows: 1,
+      columns: 3,
       getPixelData: () => u8,
     };
-    expect(applyModalityLutToLoadedImage(fake)).toBe('array-cannot-hold-lut');
-    expect([...u8]).toEqual([0, 32, 255]);
-    const probe = transformMeasuredValue(32, {
+    expect(applyModalityLutToLoadedImage(fake)).toBe('applied-upgraded');
+    const displayPixels = fake.getPixelData();
+    expect(displayPixels).toBeInstanceOf(Uint16Array);
+    expect([...(displayPixels as Uint16Array)]).toEqual([0, 64, 510]);
+    const probe = transformMeasuredValue(displayPixels[1]!, {
       alreadyRescaled: false,
-      modalityLutApplied: false,
+      modalityLutApplied: true,
       modalityLut: img.modalityLut ?? null,
       modality: 'CT',
     });
     expect(probe.value).toBe(64);
-    expect(img.parseWarnings.join(' ')).toMatch(/cannot hold the LUT output range/);
+    expect(img.parseWarnings.join(' ')).toMatch(/promoting pixel buffer precision/i);
     unregisterModalityLutImages([img.imageId, local.imageId]);
   });
 });

@@ -525,8 +525,9 @@ export default function App() {
     total: number;
     currentFile: string;
   } | null>(null);
-  /** A5-04 — set by the Cancel button; the import loop stops between files. */
+  /** A5-04 + IMG-04 — cooperative cancellation ref + AbortController for in-flight import & decompression. */
   const importCancelRef = useRef(false);
+  const importAbortRef = useRef<AbortController | null>(null);
   /**
    * A5-04/A3-14 — a cancelled (partial) import is a visible neutral
    * note, not an error: the imported files were kept and earlier
@@ -2967,7 +2968,7 @@ export default function App() {
     preferences.keyBindings,
   ]);
 
-  const importFiles = useCallback(async (files: File[], opts?: { internalPatientFetch?: boolean }) => {
+  const importFiles = useCallback(async (files: File[], opts?: { internalPatientFetch?: boolean; signal?: AbortSignal }) => {
     if (files.length === 0) return;
     // V3-01: a new import clears the previous warnings with the errors.
     setImportWarnings([]);
@@ -3027,6 +3028,13 @@ export default function App() {
     setImportErrors([]);
     setImportNotice(null);
     importCancelRef.current = false;
+    importAbortRef.current?.abort();
+    const controller = new AbortController();
+    if (opts?.signal) {
+      if (opts.signal.aborted) controller.abort();
+      else opts.signal.addEventListener('abort', () => controller.abort(), { once: true });
+    }
+    importAbortRef.current = controller;
 
     // DICOMDIR auto-detection & referenced file resolution
     let effectiveFiles = files;
@@ -3067,9 +3075,11 @@ export default function App() {
     setImportProgress({ done: 0, total: effectiveFiles.length, currentFile: effectiveFiles[0]?.name ?? 'DICOM' });
     const { parsed, errors, cancelled } = await parseFramesWithProgress<ParsedDicom>(effectiveFiles, {
       parse: parseDicomFrames,
-      isCancelled: () => importCancelRef.current,
+      isCancelled: () => importCancelRef.current || controller.signal.aborted,
+      signal: controller.signal,
       onProgress: (p) => setImportProgress(p),
     });
+    if (importAbortRef.current === controller) importAbortRef.current = null;
     void parseDicomFile; // legacy single-frame export remains imported cleanly
     setImportProgress(null);
     setImporting(false);
@@ -3341,9 +3351,10 @@ export default function App() {
     }
   }, [updateSlotState, measurements, keyImages, recordAudit, recordShownImage]);
 
-  /** A5-04 — Cancel the running import: the loop stops between files. */
+  /** A5-04 + IMG-04 — Cancel the running import immediately (between files and mid-decompression). */
   const cancelImport = useCallback(() => {
     importCancelRef.current = true;
+    importAbortRef.current?.abort();
   }, []);
 
   /**
@@ -3395,9 +3406,11 @@ export default function App() {
     [importFiles, recordAudit],
   );
 
-  /** A3-14 — cancel the in-flight patient launch fetch (PatientView Cancel button). */
+  /** A3-14 — cancel the in-flight patient launch fetch or parsing (PatientView Cancel button). */
   const cancelPatientLoad = useCallback(() => {
     launchFetchAbortRef.current?.abort();
+    importCancelRef.current = true;
+    importAbortRef.current?.abort();
   }, []);
 
   /** A3-14 — retry a cancelled/failed patient launch fetch (PatientView Try again button). */
@@ -3484,7 +3497,7 @@ export default function App() {
       // B-17: the patient fetch is the one trusted internal caller of
       // importFiles — the launched study arriving over DICOMweb, not
       // a local file import (local import stays refused in patient mode).
-      .then((files) => importFiles(files, { internalPatientFetch: true }))
+      .then((files) => importFiles(files, { internalPatientFetch: true, signal: controller.signal }))
       .catch((err: unknown) => {
         if (controller.signal.aborted) {
           setPatientLoadError(

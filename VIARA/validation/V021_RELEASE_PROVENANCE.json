@@ -1,0 +1,62 @@
+{
+  "generatedAt": "2026-12-02T20:54:13Z",
+  "product": "VIARA Imaging Workstation",
+  "version": "0.2.1",
+  "releaseReady": false,
+  "releaseDecision": "ENGINEERING_PROTOTYPE_ONLY",
+  "source": {
+    "repository": "abdo-elshaikh/VIARA-Imaging-Workstation",
+    "branch": "main",
+    "headCommit": "0eec1e167a6b0215775650125392a28cb7235df2",
+    "workingTree": "dirty",
+    "artifactSourceCommit": null,
+    "artifactSourceCommitNote": "The candidate source tree contains uncommitted changes; the HEAD commit is a baseline reference, not the exact source revision for these artifacts."
+  },
+  "environment": {
+    "platform": "Windows x64",
+    "node": "22.17.0",
+    "npm": "10.9.2",
+    "playwrightCore": "1.49.1",
+    "browser": "Chrome for Testing 159.0.8154.6"
+  },
+  "artifacts": {
+    "viewerBundle": {
+      "path": "apps/viewer/dist/assets/index-BHvNXt72.js",
+      "sha256": "A72D1B978395CC548779307D7C23EC9EE321CA2583A5A278ACBC1E1FDA89F501",
+      "desktopViewerCopyMatches": true
+    },
+    "windowsInstaller": {
+      "path": "VIARA/builds/windows/VIARA Desktop Workstation-0.2.1-setup.exe",
+      "bytes": 124168106,
+      "sha256": "D58F1D61710B0FA2CAB294FF8FFF8190C0C88B3556AD7BA479EB60B923944B33",
+      "status": "built_and_staged_not_install_qualified"
+    },
+    "windowsBlockmap": {
+      "path": "VIARA/builds/windows/VIARA Desktop Workstation-0.2.1-setup.exe.blockmap",
+      "bytes": 131468,
+      "sha256": "A82B566975A2B99ABDCEB95D10977EB5007BBDEAC9CFFECCCB2EBA92C956E46E"
+    },
+    "memorySoakResults": {
+      "path": "artifacts/validation/v021-soak-results.json",
+      "configuredSeconds": 1800,
+      "elapsedSeconds": 1804.2,
+      "loops": 515,
+      "steadyStateSlopeMbPerLoop": 0.00752,
+      "limitMbPerLoop": 0.05,
+      "passed": true
+    }
+  },
+  "openGates": [
+    "Candidate GitHub Actions not run; changes are uncommitted and push was not authorized.",
+    "Windows installer install, upgrade, rollback, and uninstall qualification not performed.",
+    "Linux v0.2.1 packaging and packaged-runtime qualification not performed.",
+    "Exact source commit-to-artifact provenance unavailable while the worktree is dirty.",
+    "CI-configured Python 3.12 environment not exercised locally.",
+    "No clinical or regulatory qualification is claimed."
+  ],
+  "historicalManifest": {
+    "path": "VIARA/release-manifest.json",
+    "version": "0.2.0",
+    "modified": false
+  }
+}

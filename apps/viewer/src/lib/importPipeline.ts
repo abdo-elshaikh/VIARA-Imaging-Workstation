@@ -32,9 +32,11 @@ export interface ImportProgress {
 
 export interface ParseLoopOptions<T> {
   /** Parse one file (parseDicomFile in App; a fake in tests). */
-  parse: (file: File) => Promise<T>;
+  parse: (file: File, options?: { signal?: AbortSignal }) => Promise<T>;
   /** True when the user cancelled (importCancelRef in App). */
   isCancelled: () => boolean;
+  /** Optional AbortSignal aborted on user cancel (passed into parse/inflate). */
+  signal?: AbortSignal;
   /** Progress callback (setImportProgress in App). */
   onProgress: (progress: ImportProgress) => void;
 }
@@ -65,8 +67,12 @@ export async function parseFilesWithProgress<T>(
       opts.onProgress({ done: i, total: files.length, currentFile: file.name });
     }
     try {
-      parsed.push(await opts.parse(file));
+      parsed.push(await opts.parse(file, opts.signal ? { signal: opts.signal } : undefined));
     } catch (err) {
+      if (opts.signal?.aborted || (err instanceof Error && err.name === 'AbortError')) {
+        cancelled = true;
+        break;
+      }
       errors.push(`${file.name}: ${err instanceof Error ? err.message : String(err)}`);
     }
     if (i % IMPORT_PROGRESS_EVERY === IMPORT_PROGRESS_EVERY - 1) {
@@ -97,9 +103,13 @@ export async function parseFramesWithProgress<T>(
       opts.onProgress({ done: i, total: files.length, currentFile: file.name });
     }
     try {
-      const items = await opts.parse(file);
+      const items = await opts.parse(file, opts.signal ? { signal: opts.signal } : undefined);
       for (const item of items) parsed.push(item);
     } catch (err) {
+      if (opts.signal?.aborted || (err instanceof Error && err.name === 'AbortError')) {
+        cancelled = true;
+        break;
+      }
       errors.push(`${file.name}: ${err instanceof Error ? err.message : String(err)}`);
     }
     if (i % IMPORT_PROGRESS_EVERY === IMPORT_PROGRESS_EVERY - 1) {

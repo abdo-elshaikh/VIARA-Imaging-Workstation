@@ -1,11 +1,11 @@
 {
-  "generated": "2026-12-02T14:21:35.952Z",
+  "generated": "2026-12-02T19:44:02.934Z",
   "method": "OSV API v1 querybatch (https://api.osv.dev/v1/querybatch), one batch per lockfile; exact locked name@version from package-lock.json",
   "npmAuditBlocked": "npm audit blocked in this VM: 403 policy_denied on registry.npmjs.org (viewer --omit=dev, full, desktop); npm audit --offline prints \"found 0 vulnerabilities\" with no advisory data — NOT used as evidence",
   "scopes": [
     {
       "name": "viewer",
-      "lockfile": "/home/hatch/workspace/VIARA-Imaging-Workstation-github/apps/viewer/package-lock.json",
+      "lockfile": "D:\\VIARA-Imaging-Workstation\\apps\\viewer\\package-lock.json",
       "packagesQueried": 269,
       "packagesWithVulns": 0,
       "totalVulnHits": 0,
@@ -14,7 +14,7 @@
     },
     {
       "name": "desktop",
-      "lockfile": "/home/hatch/workspace/VIARA-Imaging-Workstation-github/apps/desktop/package-lock.json",
+      "lockfile": "D:\\VIARA-Imaging-Workstation\\apps\\desktop\\package-lock.json",
       "packagesQueried": 266,
       "packagesWithVulns": 0,
       "totalVulnHits": 0,

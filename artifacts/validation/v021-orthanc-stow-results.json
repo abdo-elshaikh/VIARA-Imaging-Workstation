@@ -1,0 +1,80 @@
+{
+  "timestamp": "2026-12-02T18:11:53.467Z",
+  "pacs": "Orthanc 1.13.1 + OrthancDicomWeb.dll (isolated temporary storage)",
+  "passed": 8,
+  "total": 8,
+  "results": [
+    {
+      "name": "Isolated Orthanc started cleanly",
+      "ok": true,
+      "details": "Orthanc 1.13.1 on 127.0.0.1:3066"
+    },
+    {
+      "name": "IMG-05 HTTP 401 unauthorized STOW throws DicomWebError(token-expired, 401)",
+      "ok": true,
+      "details": {
+        "kind": "token-expired",
+        "status": 401,
+        "message": "STOW-RS failed: session expired (HTTP 401)."
+      }
+    },
+    {
+      "name": "IMG-05 real Orthanc STOW 5-slice phantom stored + ReferencedSOPSequence verified",
+      "ok": true,
+      "details": {
+        "outcome": "stored",
+        "status": 200,
+        "storedCount": 5,
+        "failedCount": 0,
+        "firstSop": "1.2.826.0.1.3680043.8.498.87495108298058283158138821750687714153"
+      }
+    },
+    {
+      "name": "IMG-05 QIDO-RS discovers STOWed Study/Series and all 5 SOPInstanceUIDs",
+      "ok": true,
+      "details": {
+        "studyFound": true,
+        "studyInstances": 1,
+        "seriesFound": true,
+        "qidoInstanceCount": 5
+      }
+    },
+    {
+      "name": "IMG-05 WADO-RS retrieves middle slice with identical SOPInstanceUID and lossless PixelData",
+      "ok": true,
+      "details": {
+        "fetchedSop": "1.2.826.0.1.3680043.8.498.61797406349889313917037814697143495460",
+        "expectedSop": "1.2.826.0.1.3680043.8.498.61797406349889313917037814697143495460",
+        "pixelBytes": 131072,
+        "pxIdentical": true
+      }
+    },
+    {
+      "name": "IMG-05 duplicate SOP STOW preserves 5 instances without duplication",
+      "ok": true,
+      "details": {
+        "dupOutcome": "stored",
+        "dupStatus": 200,
+        "storedCount": 5,
+        "failedCount": 0,
+        "qidoInstancesAfterDup": 5
+      }
+    },
+    {
+      "name": "IMG-05 mixed valid+corrupt batch NEVER claims 2/2 stored",
+      "ok": true,
+      "details": {
+        "threwError": "STOW-RS upload failed with HTTP 400 (Bad Request).",
+        "status": 400
+      }
+    },
+    {
+      "name": "IMG-05 AbortController cancels STOW upload cleanly",
+      "ok": true,
+      "details": {
+        "cancelledCleanly": true,
+        "cancelMsg": "DICOMweb request cancelled."
+      }
+    }
+  ]
+}

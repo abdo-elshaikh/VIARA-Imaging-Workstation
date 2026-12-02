@@ -1,0 +1,426 @@
+{
+  "timestamp": "2026-12-02T19:42:16.843Z",
+  "metrics": {
+    "1280x720": {
+      "dpr": 1,
+      "headerH": 38,
+      "toolbarH": 45,
+      "toolbarW": 824,
+      "visibleToolbarButtons": 41,
+      "canvases": [
+        {
+          "idx": 0,
+          "cssW": 816,
+          "cssH": 556,
+          "backingW": 816,
+          "backingH": 556,
+          "canvasCssW": 816,
+          "canvasCssH": 556
+        }
+      ]
+    },
+    "1366x768": {
+      "dpr": 1,
+      "headerH": 38,
+      "toolbarH": 45,
+      "toolbarW": 910,
+      "visibleToolbarButtons": 41,
+      "canvases": [
+        {
+          "idx": 0,
+          "cssW": 902,
+          "cssH": 604,
+          "backingW": 902,
+          "backingH": 604,
+          "canvasCssW": 902,
+          "canvasCssH": 604
+        }
+      ]
+    },
+    "1440x900": {
+      "dpr": 1,
+      "headerH": 38,
+      "toolbarH": 45,
+      "toolbarW": 908,
+      "visibleToolbarButtons": 41,
+      "canvases": [
+        {
+          "idx": 0,
+          "cssW": 900,
+          "cssH": 736,
+          "backingW": 900,
+          "backingH": 736,
+          "canvasCssW": 900,
+          "canvasCssH": 736
+        }
+      ]
+    },
+    "1920x1080": {
+      "dpr": 1,
+      "headerH": 38,
+      "toolbarH": 47,
+      "toolbarW": 1388,
+      "visibleToolbarButtons": 41,
+      "canvases": [
+        {
+          "idx": 0,
+          "cssW": 1380,
+          "cssH": 914,
+          "backingW": 1380,
+          "backingH": 914,
+          "canvasCssW": 1380,
+          "canvasCssH": 914
+        }
+      ]
+    },
+    "2560x1440": {
+      "dpr": 1,
+      "headerH": 38,
+      "toolbarH": 47,
+      "toolbarW": 2028,
+      "visibleToolbarButtons": 41,
+      "canvases": [
+        {
+          "idx": 0,
+          "cssW": 2020,
+          "cssH": 1274,
+          "backingW": 2020,
+          "backingH": 1274,
+          "canvasCssW": 2020,
+          "canvasCssH": 1274
+        }
+      ]
+    },
+    "3840x2160-2x2": {
+      "dpr": 1,
+      "headerH": 38,
+      "toolbarH": 47,
+      "toolbarW": 3308,
+      "visibleToolbarButtons": 41,
+      "canvases": [
+        {
+          "idx": 0,
+          "cssW": 1647.5,
+          "cssH": 970,
+          "backingW": 1648,
+          "backingH": 970,
+          "canvasCssW": 1647.5,
+          "canvasCssH": 970
+        },
+        {
+          "idx": 1,
+          "cssW": 1647.5,
+          "cssH": 970,
+          "backingW": 1648,
+          "backingH": 970,
+          "canvasCssW": 1647.5,
+          "canvasCssH": 970
+        },
+        {
+          "idx": 2,
+          "cssW": 1647.5,
+          "cssH": 970,
+          "backingW": 1648,
+          "backingH": 970,
+          "canvasCssW": 1647.5,
+          "canvasCssH": 970
+        },
+        {
+          "idx": 3,
+          "cssW": 1647.5,
+          "cssH": 970,
+          "backingW": 1648,
+          "backingH": 970,
+          "canvasCssW": 1647.5,
+          "canvasCssH": 970
+        }
+      ]
+    },
+    "390x844-mobile-portrait": {
+      "dpr": 2,
+      "headerH": 123.5,
+      "toolbarH": 45,
+      "toolbarW": 390,
+      "visibleToolbarButtons": 41,
+      "canvases": [
+        {
+          "idx": 0,
+          "cssW": 382,
+          "cssH": 338,
+          "backingW": 764,
+          "backingH": 676,
+          "canvasCssW": 382,
+          "canvasCssH": 338
+        }
+      ]
+    },
+    "844x390-mobile-landscape": {
+      "dpr": 2,
+      "headerH": 33,
+      "toolbarH": 45,
+      "toolbarW": 479,
+      "visibleToolbarButtons": 41,
+      "canvases": [
+        {
+          "idx": 0,
+          "cssW": 471,
+          "cssH": 231,
+          "backingW": 942,
+          "backingH": 462,
+          "canvasCssW": 471,
+          "canvasCssH": 231
+        }
+      ]
+    },
+    "dpr-1.25": {
+      "measuredMm": 50,
+      "dpr": 1.25,
+      "cw": 1125,
+      "ch": 920,
+      "expW": 1125,
+      "expH": 920
+    },
+    "dpr-1.5": {
+      "measuredMm": 50,
+      "dpr": 1.5,
+      "cw": 1350,
+      "ch": 1104,
+      "expW": 1350,
+      "expH": 1104
+    },
+    "dpr-2": {
+      "measuredMm": 50,
+      "dpr": 2,
+      "cw": 1800,
+      "ch": 1472,
+      "expW": 1800,
+      "expH": 1472
+    }
+  },
+  "results": [
+    {
+      "name": "Desktop 1280x720 header<=40px, backing-store DPR exact, viewport visible",
+      "ok": true,
+      "details": {
+        "headerH": 38,
+        "toolbarH": 45,
+        "canvas": {
+          "idx": 0,
+          "cssW": 816,
+          "cssH": 556,
+          "backingW": 816,
+          "backingH": 556,
+          "canvasCssW": 816,
+          "canvasCssH": 556
+        }
+      }
+    },
+    {
+      "name": "Desktop 1366x768 header<=40px, backing-store DPR exact, viewport visible",
+      "ok": true,
+      "details": {
+        "headerH": 38,
+        "toolbarH": 45,
+        "canvas": {
+          "idx": 0,
+          "cssW": 902,
+          "cssH": 604,
+          "backingW": 902,
+          "backingH": 604,
+          "canvasCssW": 902,
+          "canvasCssH": 604
+        }
+      }
+    },
+    {
+      "name": "Desktop 1440x900 header<=40px, backing-store DPR exact, viewport visible",
+      "ok": true,
+      "details": {
+        "headerH": 38,
+        "toolbarH": 45,
+        "canvas": {
+          "idx": 0,
+          "cssW": 900,
+          "cssH": 736,
+          "backingW": 900,
+          "backingH": 736,
+          "canvasCssW": 900,
+          "canvasCssH": 736
+        }
+      }
+    },
+    {
+      "name": "Desktop 1920x1080 header<=40px, backing-store DPR exact, viewport visible",
+      "ok": true,
+      "details": {
+        "headerH": 38,
+        "toolbarH": 47,
+        "canvas": {
+          "idx": 0,
+          "cssW": 1380,
+          "cssH": 914,
+          "backingW": 1380,
+          "backingH": 914,
+          "canvasCssW": 1380,
+          "canvasCssH": 914
+        }
+      }
+    },
+    {
+      "name": "Desktop 2560x1440 header<=40px, backing-store DPR exact, viewport visible",
+      "ok": true,
+      "details": {
+        "headerH": 38,
+        "toolbarH": 47,
+        "canvas": {
+          "idx": 0,
+          "cssW": 2020,
+          "cssH": 1274,
+          "backingW": 2020,
+          "backingH": 1274,
+          "canvasCssW": 2020,
+          "canvasCssH": 1274
+        }
+      }
+    },
+    {
+      "name": "4K 3840x2160 2x2 all 4 canvases have identical backing-store size",
+      "ok": true,
+      "details": [
+        {
+          "idx": 0,
+          "cssW": 1647.5,
+          "cssH": 970,
+          "backingW": 1648,
+          "backingH": 970,
+          "canvasCssW": 1647.5,
+          "canvasCssH": 970
+        },
+        {
+          "idx": 1,
+          "cssW": 1647.5,
+          "cssH": 970,
+          "backingW": 1648,
+          "backingH": 970,
+          "canvasCssW": 1647.5,
+          "canvasCssH": 970
+        },
+        {
+          "idx": 2,
+          "cssW": 1647.5,
+          "cssH": 970,
+          "backingW": 1648,
+          "backingH": 970,
+          "canvasCssW": 1647.5,
+          "canvasCssH": 970
+        },
+        {
+          "idx": 3,
+          "cssW": 1647.5,
+          "cssH": 970,
+          "backingW": 1648,
+          "backingH": 970,
+          "canvasCssW": 1647.5,
+          "canvasCssH": 970
+        }
+      ]
+    },
+    {
+      "name": "Mobile 390x844-mobile-portrait viewport uncrushed & toolbar controls visible",
+      "ok": true,
+      "details": {
+        "vp": {
+          "idx": 0,
+          "cssW": 382,
+          "cssH": 338,
+          "backingW": 764,
+          "backingH": 676,
+          "canvasCssW": 382,
+          "canvasCssH": 338
+        },
+        "toolbarW": 390,
+        "buttons": 41
+      }
+    },
+    {
+      "name": "Mobile 844x390-mobile-landscape viewport uncrushed & toolbar controls visible",
+      "ok": true,
+      "details": {
+        "vp": {
+          "idx": 0,
+          "cssW": 471,
+          "cssH": 231,
+          "backingW": 942,
+          "backingH": 462,
+          "canvasCssW": 471,
+          "canvasCssH": 231
+        },
+        "toolbarW": 479,
+        "buttons": 41
+      }
+    },
+    {
+      "name": "DPR=1.25 clinical coordinate accuracy (50.0mm +/-1.0mm) & backing store exact",
+      "ok": true,
+      "details": {
+        "measuredMm": 50,
+        "dpr": 1.25,
+        "cw": 1125,
+        "ch": 920,
+        "expW": 1125,
+        "expH": 920
+      }
+    },
+    {
+      "name": "DPR=1.5 clinical coordinate accuracy (50.0mm +/-1.0mm) & backing store exact",
+      "ok": true,
+      "details": {
+        "measuredMm": 50,
+        "dpr": 1.5,
+        "cw": 1350,
+        "ch": 1104,
+        "expW": 1350,
+        "expH": 1104
+      }
+    },
+    {
+      "name": "DPR=2 clinical coordinate accuracy (50.0mm +/-1.0mm) & backing store exact",
+      "ok": true,
+      "details": {
+        "measuredMm": 50,
+        "dpr": 2,
+        "cw": 1800,
+        "ch": 1472,
+        "expW": 1800,
+        "expH": 1472
+      }
+    },
+    {
+      "name": "Arabic RTL switches layout to dir=rtl and localizes STOW-RS DICOMweb section",
+      "ok": true,
+      "details": {
+        "rtlDir": "rtl",
+        "hasStowArabic": true
+      }
+    },
+    {
+      "name": "Patient Viewer patient-390x844 renders cleanly without horizontal overflow",
+      "ok": true,
+      "details": {
+        "overflowX": false
+      }
+    },
+    {
+      "name": "Patient Viewer patient-844x390 renders cleanly without horizontal overflow",
+      "ok": true,
+      "details": {
+        "overflowX": false
+      }
+    },
+    {
+      "name": "Zero uncaught page errors across all visual checks",
+      "ok": true,
+      "details": "none"
+    }
+  ]
+}

@@ -1,0 +1,4674 @@
+{
+  "timestamp": "2026-12-02T20:47:31.106Z",
+  "soakSecondsConfigured": 1800,
+  "mprEnabled": true,
+  "mprWaitsForReady": true,
+  "heapSnapshotPaths": null,
+  "elapsedSec": 1804.2,
+  "totalLoops": 515,
+  "baseline": {
+    "loop": 0,
+    "usedMB": 16.695,
+    "totalMB": 19.051,
+    "domNodes": 713,
+    "cacheText": "Cache 0.0 MB / 512 MB · 0 images (tracked this session)",
+    "studiesRemaining": 0
+  },
+  "finalSample": {
+    "loop": 515,
+    "usedMB": 31.166,
+    "totalMB": 34.048,
+    "domNodes": 1118,
+    "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 58.5 MB",
+    "studiesRemaining": 0,
+    "elapsedSec": 1804.2
+  },
+  "minUsedMB": 21.838,
+  "maxUsedMB": 31.167,
+  "wholeRunSlopeMbPerLoop": 0.00899,
+  "steadyStateSlopeMbPerLoop": 0.00752,
+  "allCleanCloses": true,
+  "avgMprSwitchMs": 1831.2,
+  "avgLargeSeries200LoadMs": 1339.3,
+  "mprSamples": 515,
+  "largeSeriesSamples": 52,
+  "pageErrors": [],
+  "consoleErrors": [],
+  "samples": [
+    {
+      "loop": 1,
+      "usedMB": 21.838,
+      "totalMB": 22.976,
+      "domNodes": 729,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 40.5 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 5.7
+    },
+    {
+      "loop": 2,
+      "usedMB": 23.05,
+      "totalMB": 24.328,
+      "domNodes": 737,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 33.4 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 9.3
+    },
+    {
+      "loop": 3,
+      "usedMB": 23.415,
+      "totalMB": 24.578,
+      "domNodes": 745,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 34.8 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 12.7
+    },
+    {
+      "loop": 4,
+      "usedMB": 23.684,
+      "totalMB": 25.078,
+      "domNodes": 753,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 37.2 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 16
+    },
+    {
+      "loop": 5,
+      "usedMB": 23.835,
+      "totalMB": 25.328,
+      "domNodes": 761,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 38.5 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 19.5
+    },
+    {
+      "loop": 6,
+      "usedMB": 23.931,
+      "totalMB": 25.078,
+      "domNodes": 769,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 39.0 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 22.8
+    },
+    {
+      "loop": 7,
+      "usedMB": 23.98,
+      "totalMB": 25.828,
+      "domNodes": 777,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 38.6 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 25.9
+    },
+    {
+      "loop": 8,
+      "usedMB": 24.1,
+      "totalMB": 25.328,
+      "domNodes": 785,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 40.4 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 29.3
+    },
+    {
+      "loop": 9,
+      "usedMB": 24.382,
+      "totalMB": 25.828,
+      "domNodes": 793,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 29.8 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 32.8
+    },
+    {
+      "loop": 10,
+      "usedMB": 24.206,
+      "totalMB": 25.476,
+      "domNodes": 805,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 28.4 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 38.4
+    },
+    {
+      "loop": 11,
+      "usedMB": 24.652,
+      "totalMB": 25.828,
+      "domNodes": 813,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 33.9 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 41.4
+    },
+    {
+      "loop": 12,
+      "usedMB": 24.706,
+      "totalMB": 26.337,
+      "domNodes": 821,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 42.4 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 44.1
+    },
+    {
+      "loop": 13,
+      "usedMB": 24.766,
+      "totalMB": 27.087,
+      "domNodes": 829,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 39.8 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 47.4
+    },
+    {
+      "loop": 14,
+      "usedMB": 24.829,
+      "totalMB": 26.837,
+      "domNodes": 837,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 38.9 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 50.1
+    },
+    {
+      "loop": 15,
+      "usedMB": 24.877,
+      "totalMB": 26.828,
+      "domNodes": 845,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 38.0 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 54.2
+    },
+    {
+      "loop": 16,
+      "usedMB": 24.959,
+      "totalMB": 26.078,
+      "domNodes": 853,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 33.5 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 57.7
+    },
+    {
+      "loop": 17,
+      "usedMB": 24.986,
+      "totalMB": 26.828,
+      "domNodes": 861,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 41.5 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 61.1
+    },
+    {
+      "loop": 18,
+      "usedMB": 25.021,
+      "totalMB": 27.328,
+      "domNodes": 869,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 37.7 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 63.9
+    },
+    {
+      "loop": 19,
+      "usedMB": 25.1,
+      "totalMB": 27.087,
+      "domNodes": 877,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 40.1 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 66.7
+    },
+    {
+      "loop": 20,
+      "usedMB": 24.963,
+      "totalMB": 26.726,
+      "domNodes": 889,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 31.1 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 71.4
+    },
+    {
+      "loop": 21,
+      "usedMB": 25.19,
+      "totalMB": 27.337,
+      "domNodes": 897,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 41.9 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 74.2
+    },
+    {
+      "loop": 22,
+      "usedMB": 25.19,
+      "totalMB": 26.328,
+      "domNodes": 905,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 43.2 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 77.5
+    },
+    {
+      "loop": 23,
+      "usedMB": 25.234,
+      "totalMB": 26.828,
+      "domNodes": 913,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 27.8 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 80.1
+    },
+    {
+      "loop": 24,
+      "usedMB": 25.354,
+      "totalMB": 27.337,
+      "domNodes": 921,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 39.0 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 82.9
+    },
+    {
+      "loop": 25,
+      "usedMB": 25.374,
+      "totalMB": 27.087,
+      "domNodes": 929,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 40.6 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 85.1
+    },
+    {
+      "loop": 26,
+      "usedMB": 25.402,
+      "totalMB": 27.337,
+      "domNodes": 937,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 39.7 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 87.4
+    },
+    {
+      "loop": 27,
+      "usedMB": 25.555,
+      "totalMB": 27.087,
+      "domNodes": 945,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 41.2 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 89.9
+    },
+    {
+      "loop": 28,
+      "usedMB": 25.544,
+      "totalMB": 26.828,
+      "domNodes": 953,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 40.8 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 92.6
+    },
+    {
+      "loop": 29,
+      "usedMB": 25.621,
+      "totalMB": 27.587,
+      "domNodes": 961,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 43.5 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 94.8
+    },
+    {
+      "loop": 30,
+      "usedMB": 25.651,
+      "totalMB": 26.937,
+      "domNodes": 973,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 50.3 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 98.9
+    },
+    {
+      "loop": 31,
+      "usedMB": 26.062,
+      "totalMB": 27.539,
+      "domNodes": 981,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 28.9 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 101.1
+    },
+    {
+      "loop": 32,
+      "usedMB": 26.128,
+      "totalMB": 27.289,
+      "domNodes": 989,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 41.4 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 103.5
+    },
+    {
+      "loop": 33,
+      "usedMB": 26.154,
+      "totalMB": 27.289,
+      "domNodes": 997,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 39.7 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 105.9
+    },
+    {
+      "loop": 34,
+      "usedMB": 26.18,
+      "totalMB": 27.798,
+      "domNodes": 1005,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 46.7 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 108.3
+    },
+    {
+      "loop": 35,
+      "usedMB": 26.232,
+      "totalMB": 28.048,
+      "domNodes": 1013,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 44.7 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 110.9
+    },
+    {
+      "loop": 36,
+      "usedMB": 26.267,
+      "totalMB": 27.539,
+      "domNodes": 1021,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 40.8 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 114.1
+    },
+    {
+      "loop": 37,
+      "usedMB": 26.314,
+      "totalMB": 28.798,
+      "domNodes": 1029,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 41.1 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 116.4
+    },
+    {
+      "loop": 38,
+      "usedMB": 26.696,
+      "totalMB": 28.798,
+      "domNodes": 1037,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 44.5 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 118.9
+    },
+    {
+      "loop": 39,
+      "usedMB": 27.057,
+      "totalMB": 29.048,
+      "domNodes": 1045,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 45.6 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 121.6
+    },
+    {
+      "loop": 40,
+      "usedMB": 26.911,
+      "totalMB": 28.937,
+      "domNodes": 1057,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 55.7 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 125.8
+    },
+    {
+      "loop": 41,
+      "usedMB": 27.146,
+      "totalMB": 29.048,
+      "domNodes": 1065,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 44.6 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 128.2
+    },
+    {
+      "loop": 42,
+      "usedMB": 27.164,
+      "totalMB": 29.048,
+      "domNodes": 1073,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 46.6 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 130.8
+    },
+    {
+      "loop": 43,
+      "usedMB": 27.191,
+      "totalMB": 29.048,
+      "domNodes": 1081,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 43.3 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 133
+    },
+    {
+      "loop": 44,
+      "usedMB": 27.229,
+      "totalMB": 29.048,
+      "domNodes": 1089,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 48.7 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 135.2
+    },
+    {
+      "loop": 45,
+      "usedMB": 27.261,
+      "totalMB": 29.298,
+      "domNodes": 1097,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 47.4 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 137.6
+    },
+    {
+      "loop": 46,
+      "usedMB": 27.278,
+      "totalMB": 29.298,
+      "domNodes": 1105,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 43.8 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 140
+    },
+    {
+      "loop": 47,
+      "usedMB": 27.336,
+      "totalMB": 29.548,
+      "domNodes": 1113,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 49.0 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 142.7
+    },
+    {
+      "loop": 48,
+      "usedMB": 27.326,
+      "totalMB": 29.298,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 46.4 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 145.1
+    },
+    {
+      "loop": 49,
+      "usedMB": 27.356,
+      "totalMB": 29.798,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 46.6 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 147.7
+    },
+    {
+      "loop": 50,
+      "usedMB": 27.18,
+      "totalMB": 28.938,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 58.7 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 151.3
+    },
+    {
+      "loop": 51,
+      "usedMB": 27.421,
+      "totalMB": 29.298,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 48.0 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 153.9
+    },
+    {
+      "loop": 52,
+      "usedMB": 27.463,
+      "totalMB": 29.298,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 47.2 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 156
+    },
+    {
+      "loop": 53,
+      "usedMB": 27.441,
+      "totalMB": 29.298,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 46.4 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 158.4
+    },
+    {
+      "loop": 54,
+      "usedMB": 27.447,
+      "totalMB": 29.548,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 43.3 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 161
+    },
+    {
+      "loop": 55,
+      "usedMB": 27.498,
+      "totalMB": 28.789,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 43.2 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 164
+    },
+    {
+      "loop": 56,
+      "usedMB": 27.554,
+      "totalMB": 29.548,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 47.1 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 166.6
+    },
+    {
+      "loop": 57,
+      "usedMB": 27.523,
+      "totalMB": 28.789,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 43.0 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 169.4
+    },
+    {
+      "loop": 58,
+      "usedMB": 27.549,
+      "totalMB": 30.298,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 47.6 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 172
+    },
+    {
+      "loop": 59,
+      "usedMB": 27.588,
+      "totalMB": 29.548,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 46.3 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 174.5
+    },
+    {
+      "loop": 60,
+      "usedMB": 27.233,
+      "totalMB": 28.437,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 54.8 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 178.6
+    },
+    {
+      "loop": 61,
+      "usedMB": 27.663,
+      "totalMB": 29.548,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 42.6 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 181
+    },
+    {
+      "loop": 62,
+      "usedMB": 27.642,
+      "totalMB": 29.789,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 44.6 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 183.8
+    },
+    {
+      "loop": 63,
+      "usedMB": 27.664,
+      "totalMB": 28.789,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 42.7 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 186.9
+    },
+    {
+      "loop": 64,
+      "usedMB": 27.695,
+      "totalMB": 28.789,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 43.4 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 189.6
+    },
+    {
+      "loop": 65,
+      "usedMB": 27.729,
+      "totalMB": 29.539,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 47.8 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 192.2
+    },
+    {
+      "loop": 66,
+      "usedMB": 27.769,
+      "totalMB": 29.798,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 48.4 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 195.1
+    },
+    {
+      "loop": 67,
+      "usedMB": 27.788,
+      "totalMB": 29.289,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 45.0 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 198.1
+    },
+    {
+      "loop": 68,
+      "usedMB": 27.804,
+      "totalMB": 30.298,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 48.2 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 201.5
+    },
+    {
+      "loop": 69,
+      "usedMB": 27.814,
+      "totalMB": 29.289,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 30.0 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 204.8
+    },
+    {
+      "loop": 70,
+      "usedMB": 27.673,
+      "totalMB": 29.438,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 38.0 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 209.9
+    },
+    {
+      "loop": 71,
+      "usedMB": 27.932,
+      "totalMB": 29.798,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 44.3 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 212.8
+    },
+    {
+      "loop": 72,
+      "usedMB": 28.145,
+      "totalMB": 30.798,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 47.7 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 215.7
+    },
+    {
+      "loop": 73,
+      "usedMB": 28.168,
+      "totalMB": 30.048,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 46.9 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 218.7
+    },
+    {
+      "loop": 74,
+      "usedMB": 28.176,
+      "totalMB": 29.539,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 44.6 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 221.5
+    },
+    {
+      "loop": 75,
+      "usedMB": 28.185,
+      "totalMB": 29.798,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 47.1 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 224.5
+    },
+    {
+      "loop": 76,
+      "usedMB": 28.198,
+      "totalMB": 29.798,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 48.0 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 227.2
+    },
+    {
+      "loop": 77,
+      "usedMB": 28.214,
+      "totalMB": 30.048,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 48.6 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 230.2
+    },
+    {
+      "loop": 78,
+      "usedMB": 28.223,
+      "totalMB": 30.298,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 49.5 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 233.1
+    },
+    {
+      "loop": 79,
+      "usedMB": 28.228,
+      "totalMB": 29.798,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 48.3 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 236
+    },
+    {
+      "loop": 80,
+      "usedMB": 28.043,
+      "totalMB": 29.938,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 59.7 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 240.4
+    },
+    {
+      "loop": 81,
+      "usedMB": 28.253,
+      "totalMB": 29.798,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 45.5 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 243
+    },
+    {
+      "loop": 82,
+      "usedMB": 28.261,
+      "totalMB": 30.798,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 53.9 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 245.5
+    },
+    {
+      "loop": 83,
+      "usedMB": 28.267,
+      "totalMB": 29.798,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 44.4 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 248
+    },
+    {
+      "loop": 84,
+      "usedMB": 28.283,
+      "totalMB": 30.548,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 43.5 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 250.4
+    },
+    {
+      "loop": 85,
+      "usedMB": 28.295,
+      "totalMB": 30.548,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 46.9 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 253.1
+    },
+    {
+      "loop": 86,
+      "usedMB": 28.311,
+      "totalMB": 30.548,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 54.6 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 255.8
+    },
+    {
+      "loop": 87,
+      "usedMB": 28.336,
+      "totalMB": 30.298,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 47.1 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 258.5
+    },
+    {
+      "loop": 88,
+      "usedMB": 28.355,
+      "totalMB": 30.298,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 47.2 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 261.3
+    },
+    {
+      "loop": 89,
+      "usedMB": 28.362,
+      "totalMB": 30.298,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 46.4 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 264.4
+    },
+    {
+      "loop": 90,
+      "usedMB": 28.158,
+      "totalMB": 29.937,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 33.5 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 269
+    },
+    {
+      "loop": 91,
+      "usedMB": 28.362,
+      "totalMB": 29.539,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 49.4 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 271.9
+    },
+    {
+      "loop": 92,
+      "usedMB": 28.4,
+      "totalMB": 30.298,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 53.7 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 274.8
+    },
+    {
+      "loop": 93,
+      "usedMB": 28.437,
+      "totalMB": 30.548,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 44.7 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 277.5
+    },
+    {
+      "loop": 94,
+      "usedMB": 28.462,
+      "totalMB": 30.548,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 54.1 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 280.3
+    },
+    {
+      "loop": 95,
+      "usedMB": 28.474,
+      "totalMB": 30.548,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 45.0 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 283.1
+    },
+    {
+      "loop": 96,
+      "usedMB": 28.471,
+      "totalMB": 30.039,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 46.2 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 286
+    },
+    {
+      "loop": 97,
+      "usedMB": 28.483,
+      "totalMB": 30.548,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 47.2 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 289.1
+    },
+    {
+      "loop": 98,
+      "usedMB": 28.492,
+      "totalMB": 30.548,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 50.5 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 291.7
+    },
+    {
+      "loop": 99,
+      "usedMB": 28.538,
+      "totalMB": 30.548,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 48.6 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 294.5
+    },
+    {
+      "loop": 100,
+      "usedMB": 28.242,
+      "totalMB": 29.937,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 61.9 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 299
+    },
+    {
+      "loop": 101,
+      "usedMB": 28.607,
+      "totalMB": 30.798,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 45.0 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 301.8
+    },
+    {
+      "loop": 102,
+      "usedMB": 28.63,
+      "totalMB": 30.039,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 48.7 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 304.6
+    },
+    {
+      "loop": 103,
+      "usedMB": 28.668,
+      "totalMB": 31.048,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 46.3 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 307.2
+    },
+    {
+      "loop": 104,
+      "usedMB": 28.677,
+      "totalMB": 30.548,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 49.2 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 309.9
+    },
+    {
+      "loop": 105,
+      "usedMB": 28.682,
+      "totalMB": 30.548,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 47.6 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 312.7
+    },
+    {
+      "loop": 106,
+      "usedMB": 28.683,
+      "totalMB": 30.548,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 50.0 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 315.4
+    },
+    {
+      "loop": 107,
+      "usedMB": 28.718,
+      "totalMB": 30.548,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 49.8 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 318
+    },
+    {
+      "loop": 108,
+      "usedMB": 28.73,
+      "totalMB": 30.548,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 46.2 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 320.7
+    },
+    {
+      "loop": 109,
+      "usedMB": 28.727,
+      "totalMB": 30.548,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 45.4 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 323.2
+    },
+    {
+      "loop": 110,
+      "usedMB": 28.544,
+      "totalMB": 30.438,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 31.3 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 327.6
+    },
+    {
+      "loop": 111,
+      "usedMB": 28.778,
+      "totalMB": 31.548,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 50.7 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 330.2
+    },
+    {
+      "loop": 112,
+      "usedMB": 28.783,
+      "totalMB": 31.048,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 48.9 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 332.7
+    },
+    {
+      "loop": 113,
+      "usedMB": 28.798,
+      "totalMB": 30.548,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 55.4 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 335.3
+    },
+    {
+      "loop": 114,
+      "usedMB": 28.805,
+      "totalMB": 31.298,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 48.7 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 337.8
+    },
+    {
+      "loop": 115,
+      "usedMB": 28.809,
+      "totalMB": 30.548,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 48.3 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 340.5
+    },
+    {
+      "loop": 116,
+      "usedMB": 28.811,
+      "totalMB": 30.798,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 47.9 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 343.1
+    },
+    {
+      "loop": 117,
+      "usedMB": 28.822,
+      "totalMB": 30.798,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 46.9 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 345.9
+    },
+    {
+      "loop": 118,
+      "usedMB": 28.824,
+      "totalMB": 31.548,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 45.6 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 348.5
+    },
+    {
+      "loop": 119,
+      "usedMB": 28.827,
+      "totalMB": 31.298,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 46.1 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 350.9
+    },
+    {
+      "loop": 120,
+      "usedMB": 28.439,
+      "totalMB": 29.937,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 34.0 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 355.3
+    },
+    {
+      "loop": 121,
+      "usedMB": 28.84,
+      "totalMB": 30.548,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 45.9 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 358.5
+    },
+    {
+      "loop": 122,
+      "usedMB": 28.892,
+      "totalMB": 30.548,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 47.2 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 361.7
+    },
+    {
+      "loop": 123,
+      "usedMB": 28.855,
+      "totalMB": 31.298,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 45.2 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 365.3
+    },
+    {
+      "loop": 124,
+      "usedMB": 28.854,
+      "totalMB": 30.289,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 49.9 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 369
+    },
+    {
+      "loop": 125,
+      "usedMB": 28.882,
+      "totalMB": 30.548,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 47.9 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 371.6
+    },
+    {
+      "loop": 126,
+      "usedMB": 28.943,
+      "totalMB": 31.798,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 50.2 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 374.8
+    },
+    {
+      "loop": 127,
+      "usedMB": 28.943,
+      "totalMB": 30.289,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 50.4 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 378.1
+    },
+    {
+      "loop": 128,
+      "usedMB": 29.087,
+      "totalMB": 31.048,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 46.7 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 380.7
+    },
+    {
+      "loop": 129,
+      "usedMB": 29.119,
+      "totalMB": 31.048,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 50.1 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 383.6
+    },
+    {
+      "loop": 130,
+      "usedMB": 28.734,
+      "totalMB": 29.937,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 30.7 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 388.1
+    },
+    {
+      "loop": 131,
+      "usedMB": 29.148,
+      "totalMB": 31.548,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 46.3 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 391.2
+    },
+    {
+      "loop": 132,
+      "usedMB": 29.157,
+      "totalMB": 31.548,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 47.1 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 394.2
+    },
+    {
+      "loop": 133,
+      "usedMB": 29.167,
+      "totalMB": 31.048,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 46.7 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 397.2
+    },
+    {
+      "loop": 134,
+      "usedMB": 29.18,
+      "totalMB": 31.548,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 51.2 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 400
+    },
+    {
+      "loop": 135,
+      "usedMB": 29.185,
+      "totalMB": 31.048,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 50.4 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 402.9
+    },
+    {
+      "loop": 136,
+      "usedMB": 29.193,
+      "totalMB": 31.298,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 51.6 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 405.7
+    },
+    {
+      "loop": 137,
+      "usedMB": 29.186,
+      "totalMB": 31.039,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 47.1 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 408.8
+    },
+    {
+      "loop": 138,
+      "usedMB": 29.197,
+      "totalMB": 30.539,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 49.5 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 411.9
+    },
+    {
+      "loop": 139,
+      "usedMB": 29.205,
+      "totalMB": 31.048,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 46.6 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 414.5
+    },
+    {
+      "loop": 140,
+      "usedMB": 28.841,
+      "totalMB": 30.187,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 34.9 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 418.6
+    },
+    {
+      "loop": 141,
+      "usedMB": 29.23,
+      "totalMB": 30.789,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 50.4 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 421.5
+    },
+    {
+      "loop": 142,
+      "usedMB": 29.252,
+      "totalMB": 31.298,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 47.6 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 424.2
+    },
+    {
+      "loop": 143,
+      "usedMB": 29.257,
+      "totalMB": 31.048,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 58.5 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 426.8
+    },
+    {
+      "loop": 144,
+      "usedMB": 29.273,
+      "totalMB": 31.548,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 46.2 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 429.6
+    },
+    {
+      "loop": 145,
+      "usedMB": 29.29,
+      "totalMB": 31.798,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 46.1 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 432.7
+    },
+    {
+      "loop": 146,
+      "usedMB": 29.244,
+      "totalMB": 30.789,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 31.6 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 435.6
+    },
+    {
+      "loop": 147,
+      "usedMB": 29.34,
+      "totalMB": 31.298,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 46.8 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 439
+    },
+    {
+      "loop": 148,
+      "usedMB": 29.288,
+      "totalMB": 31.798,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 46.4 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 442
+    },
+    {
+      "loop": 149,
+      "usedMB": 29.299,
+      "totalMB": 31.548,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 47.7 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 444.7
+    },
+    {
+      "loop": 150,
+      "usedMB": 28.939,
+      "totalMB": 30.437,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 32.2 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 449.4
+    },
+    {
+      "loop": 151,
+      "usedMB": 29.35,
+      "totalMB": 31.048,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 50.2 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 452.5
+    },
+    {
+      "loop": 152,
+      "usedMB": 29.343,
+      "totalMB": 31.298,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 49.8 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 455.2
+    },
+    {
+      "loop": 153,
+      "usedMB": 29.349,
+      "totalMB": 31.798,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 51.5 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 458.3
+    },
+    {
+      "loop": 154,
+      "usedMB": 29.359,
+      "totalMB": 31.298,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 47.3 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 461.7
+    },
+    {
+      "loop": 155,
+      "usedMB": 29.361,
+      "totalMB": 31.798,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 47.6 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 465
+    },
+    {
+      "loop": 156,
+      "usedMB": 29.371,
+      "totalMB": 31.039,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 54.8 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 468.5
+    },
+    {
+      "loop": 157,
+      "usedMB": 29.378,
+      "totalMB": 31.298,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 50.1 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 471.5
+    },
+    {
+      "loop": 158,
+      "usedMB": 29.38,
+      "totalMB": 31.039,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 46.8 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 475.1
+    },
+    {
+      "loop": 159,
+      "usedMB": 29.388,
+      "totalMB": 31.289,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 45.9 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 478.5
+    },
+    {
+      "loop": 160,
+      "usedMB": 29.839,
+      "totalMB": 31.939,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 44.1 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 483
+    },
+    {
+      "loop": 161,
+      "usedMB": 29.442,
+      "totalMB": 32.048,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 48.9 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 485.7
+    },
+    {
+      "loop": 162,
+      "usedMB": 29.448,
+      "totalMB": 31.298,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 48.4 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 488.4
+    },
+    {
+      "loop": 163,
+      "usedMB": 29.453,
+      "totalMB": 31.298,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 53.0 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 491.2
+    },
+    {
+      "loop": 164,
+      "usedMB": 29.454,
+      "totalMB": 31.039,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 59.0 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 494.2
+    },
+    {
+      "loop": 165,
+      "usedMB": 29.491,
+      "totalMB": 31.798,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 48.9 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 497
+    },
+    {
+      "loop": 166,
+      "usedMB": 29.496,
+      "totalMB": 31.298,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 48.8 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 499.7
+    },
+    {
+      "loop": 167,
+      "usedMB": 29.508,
+      "totalMB": 32.048,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 47.9 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 502.6
+    },
+    {
+      "loop": 168,
+      "usedMB": 29.518,
+      "totalMB": 31.298,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 51.0 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 505.7
+    },
+    {
+      "loop": 169,
+      "usedMB": 29.514,
+      "totalMB": 31.039,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 51.5 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 509
+    },
+    {
+      "loop": 170,
+      "usedMB": 29.866,
+      "totalMB": 31.439,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 41.3 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 513.7
+    },
+    {
+      "loop": 171,
+      "usedMB": 29.582,
+      "totalMB": 31.548,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 53.6 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 516.4
+    },
+    {
+      "loop": 172,
+      "usedMB": 29.593,
+      "totalMB": 31.039,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 47.7 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 519.5
+    },
+    {
+      "loop": 173,
+      "usedMB": 29.601,
+      "totalMB": 31.039,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 51.8 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 522.8
+    },
+    {
+      "loop": 174,
+      "usedMB": 29.606,
+      "totalMB": 31.298,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 49.0 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 525.8
+    },
+    {
+      "loop": 175,
+      "usedMB": 29.619,
+      "totalMB": 31.548,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 49.3 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 528.9
+    },
+    {
+      "loop": 176,
+      "usedMB": 29.665,
+      "totalMB": 32.048,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 48.4 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 531.9
+    },
+    {
+      "loop": 177,
+      "usedMB": 29.617,
+      "totalMB": 31.039,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 46.7 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 535.4
+    },
+    {
+      "loop": 178,
+      "usedMB": 29.671,
+      "totalMB": 31.798,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 50.9 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 538.4
+    },
+    {
+      "loop": 179,
+      "usedMB": 29.679,
+      "totalMB": 31.798,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 51.8 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 541.9
+    },
+    {
+      "loop": 180,
+      "usedMB": 29.248,
+      "totalMB": 30.437,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 37.1 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 546.5
+    },
+    {
+      "loop": 181,
+      "usedMB": 29.646,
+      "totalMB": 31.798,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 49.7 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 549.2
+    },
+    {
+      "loop": 182,
+      "usedMB": 29.605,
+      "totalMB": 30.789,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 55.5 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 552.6
+    },
+    {
+      "loop": 183,
+      "usedMB": 29.657,
+      "totalMB": 31.798,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 48.3 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 555.6
+    },
+    {
+      "loop": 184,
+      "usedMB": 29.674,
+      "totalMB": 31.798,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 49.0 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 558.5
+    },
+    {
+      "loop": 185,
+      "usedMB": 29.679,
+      "totalMB": 32.298,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 54.4 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 561.4
+    },
+    {
+      "loop": 186,
+      "usedMB": 29.683,
+      "totalMB": 31.798,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 47.2 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 564.3
+    },
+    {
+      "loop": 187,
+      "usedMB": 29.69,
+      "totalMB": 32.548,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 52.3 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 567
+    },
+    {
+      "loop": 188,
+      "usedMB": 29.696,
+      "totalMB": 32.048,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 48.5 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 570.2
+    },
+    {
+      "loop": 189,
+      "usedMB": 29.7,
+      "totalMB": 31.798,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 47.3 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 573.5
+    },
+    {
+      "loop": 190,
+      "usedMB": 29.509,
+      "totalMB": 31.688,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 45.6 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 578.4
+    },
+    {
+      "loop": 191,
+      "usedMB": 29.716,
+      "totalMB": 32.548,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 49.7 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 581.1
+    },
+    {
+      "loop": 192,
+      "usedMB": 29.714,
+      "totalMB": 31.798,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 47.9 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 583.9
+    },
+    {
+      "loop": 193,
+      "usedMB": 29.719,
+      "totalMB": 31.798,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 50.5 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 586.8
+    },
+    {
+      "loop": 194,
+      "usedMB": 29.723,
+      "totalMB": 32.298,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 52.1 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 589.6
+    },
+    {
+      "loop": 195,
+      "usedMB": 29.735,
+      "totalMB": 32.298,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 52.6 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 592.8
+    },
+    {
+      "loop": 196,
+      "usedMB": 29.753,
+      "totalMB": 31.798,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 49.0 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 595.5
+    },
+    {
+      "loop": 197,
+      "usedMB": 29.77,
+      "totalMB": 32.298,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 50.2 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 598.5
+    },
+    {
+      "loop": 198,
+      "usedMB": 29.772,
+      "totalMB": 32.798,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 48.8 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 601.3
+    },
+    {
+      "loop": 199,
+      "usedMB": 29.791,
+      "totalMB": 31.048,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 55.2 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 604.4
+    },
+    {
+      "loop": 200,
+      "usedMB": 29.591,
+      "totalMB": 31.688,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 45.1 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 608.9
+    },
+    {
+      "loop": 201,
+      "usedMB": 30.129,
+      "totalMB": 31.798,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 49.6 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 612
+    },
+    {
+      "loop": 202,
+      "usedMB": 29.797,
+      "totalMB": 31.798,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 49.6 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 614.8
+    },
+    {
+      "loop": 203,
+      "usedMB": 29.8,
+      "totalMB": 31.798,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 56.8 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 617.7
+    },
+    {
+      "loop": 204,
+      "usedMB": 29.802,
+      "totalMB": 32.048,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 50.5 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 620.4
+    },
+    {
+      "loop": 205,
+      "usedMB": 29.812,
+      "totalMB": 31.798,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 52.5 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 623.4
+    },
+    {
+      "loop": 206,
+      "usedMB": 29.817,
+      "totalMB": 32.798,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 49.9 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 626.1
+    },
+    {
+      "loop": 207,
+      "usedMB": 29.823,
+      "totalMB": 31.798,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 51.5 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 628.8
+    },
+    {
+      "loop": 208,
+      "usedMB": 29.868,
+      "totalMB": 31.798,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 48.4 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 632
+    },
+    {
+      "loop": 209,
+      "usedMB": 29.829,
+      "totalMB": 32.048,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 51.1 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 635
+    },
+    {
+      "loop": 210,
+      "usedMB": 29.629,
+      "totalMB": 31.688,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 36.8 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 640.3
+    },
+    {
+      "loop": 211,
+      "usedMB": 29.795,
+      "totalMB": 31.289,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 33.0 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 643.4
+    },
+    {
+      "loop": 212,
+      "usedMB": 29.888,
+      "totalMB": 31.798,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 52.6 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 646.8
+    },
+    {
+      "loop": 213,
+      "usedMB": 29.849,
+      "totalMB": 33.048,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 46.0 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 649.9
+    },
+    {
+      "loop": 214,
+      "usedMB": 29.86,
+      "totalMB": 32.298,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 51.5 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 653.2
+    },
+    {
+      "loop": 215,
+      "usedMB": 29.858,
+      "totalMB": 31.798,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 49.5 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 656.5
+    },
+    {
+      "loop": 216,
+      "usedMB": 29.863,
+      "totalMB": 31.798,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 49.8 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 659.6
+    },
+    {
+      "loop": 217,
+      "usedMB": 29.91,
+      "totalMB": 31.548,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 52.0 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 663.3
+    },
+    {
+      "loop": 218,
+      "usedMB": 29.897,
+      "totalMB": 32.298,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 36.2 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 667.1
+    },
+    {
+      "loop": 219,
+      "usedMB": 29.907,
+      "totalMB": 32.048,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 35.3 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 671
+    },
+    {
+      "loop": 220,
+      "usedMB": 29.719,
+      "totalMB": 31.938,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 42.0 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 676.9
+    },
+    {
+      "loop": 221,
+      "usedMB": 29.927,
+      "totalMB": 32.048,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 45.9 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 680.1
+    },
+    {
+      "loop": 222,
+      "usedMB": 29.936,
+      "totalMB": 32.798,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 53.0 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 683.3
+    },
+    {
+      "loop": 223,
+      "usedMB": 29.933,
+      "totalMB": 32.298,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 48.7 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 686.2
+    },
+    {
+      "loop": 224,
+      "usedMB": 29.943,
+      "totalMB": 31.798,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 49.7 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 689.5
+    },
+    {
+      "loop": 225,
+      "usedMB": 29.949,
+      "totalMB": 32.048,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 48.3 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 692.5
+    },
+    {
+      "loop": 226,
+      "usedMB": 29.947,
+      "totalMB": 31.539,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 49.8 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 696.1
+    },
+    {
+      "loop": 227,
+      "usedMB": 29.904,
+      "totalMB": 31.789,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 34.6 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 699
+    },
+    {
+      "loop": 228,
+      "usedMB": 30.01,
+      "totalMB": 32.048,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 59.6 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 702.6
+    },
+    {
+      "loop": 229,
+      "usedMB": 29.968,
+      "totalMB": 31.789,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 35.3 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 706.2
+    },
+    {
+      "loop": 230,
+      "usedMB": 29.791,
+      "totalMB": 32.938,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 52.7 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 710.5
+    },
+    {
+      "loop": 231,
+      "usedMB": 30.001,
+      "totalMB": 32.548,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 50.6 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 714
+    },
+    {
+      "loop": 232,
+      "usedMB": 30.014,
+      "totalMB": 32.548,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 35.8 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 717.3
+    },
+    {
+      "loop": 233,
+      "usedMB": 30.022,
+      "totalMB": 32.048,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 49.0 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 720.3
+    },
+    {
+      "loop": 234,
+      "usedMB": 30.029,
+      "totalMB": 32.048,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 49.4 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 723.3
+    },
+    {
+      "loop": 235,
+      "usedMB": 30.033,
+      "totalMB": 32.048,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 60.3 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 726.3
+    },
+    {
+      "loop": 236,
+      "usedMB": 30.03,
+      "totalMB": 32.798,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 51.3 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 729.3
+    },
+    {
+      "loop": 237,
+      "usedMB": 30.037,
+      "totalMB": 32.298,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 52.3 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 733
+    },
+    {
+      "loop": 238,
+      "usedMB": 30.043,
+      "totalMB": 32.048,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 48.8 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 736.4
+    },
+    {
+      "loop": 239,
+      "usedMB": 30.002,
+      "totalMB": 32.039,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 32.9 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 739.6
+    },
+    {
+      "loop": 240,
+      "usedMB": 29.852,
+      "totalMB": 31.938,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 39.0 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 744.4
+    },
+    {
+      "loop": 241,
+      "usedMB": 30.059,
+      "totalMB": 32.048,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 54.3 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 747.8
+    },
+    {
+      "loop": 242,
+      "usedMB": 30.065,
+      "totalMB": 32.548,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 48.1 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 750.6
+    },
+    {
+      "loop": 243,
+      "usedMB": 30.089,
+      "totalMB": 31.539,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 55.3 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 754.3
+    },
+    {
+      "loop": 244,
+      "usedMB": 30.059,
+      "totalMB": 32.039,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 34.1 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 757.4
+    },
+    {
+      "loop": 245,
+      "usedMB": 30.107,
+      "totalMB": 32.048,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 60.7 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 760.8
+    },
+    {
+      "loop": 246,
+      "usedMB": 30.121,
+      "totalMB": 31.539,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 52.5 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 764.4
+    },
+    {
+      "loop": 247,
+      "usedMB": 30.131,
+      "totalMB": 32.298,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 34.3 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 767.4
+    },
+    {
+      "loop": 248,
+      "usedMB": 30.136,
+      "totalMB": 32.048,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 55.7 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 771
+    },
+    {
+      "loop": 249,
+      "usedMB": 30.183,
+      "totalMB": 32.798,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 47.5 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 774.3
+    },
+    {
+      "loop": 250,
+      "usedMB": 29.953,
+      "totalMB": 31.938,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 43.9 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 779.1
+    },
+    {
+      "loop": 251,
+      "usedMB": 30.156,
+      "totalMB": 32.048,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 49.7 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 782.2
+    },
+    {
+      "loop": 252,
+      "usedMB": 30.162,
+      "totalMB": 32.298,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 55.5 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 785.5
+    },
+    {
+      "loop": 253,
+      "usedMB": 30.176,
+      "totalMB": 32.298,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 50.6 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 788.7
+    },
+    {
+      "loop": 254,
+      "usedMB": 30.184,
+      "totalMB": 32.798,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 59.2 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 791.7
+    },
+    {
+      "loop": 255,
+      "usedMB": 30.209,
+      "totalMB": 32.048,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 56.8 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 795
+    },
+    {
+      "loop": 256,
+      "usedMB": 30.215,
+      "totalMB": 32.048,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 55.0 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 798.1
+    },
+    {
+      "loop": 257,
+      "usedMB": 30.222,
+      "totalMB": 33.298,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 55.1 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 800.9
+    },
+    {
+      "loop": 258,
+      "usedMB": 30.225,
+      "totalMB": 32.048,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 49.0 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 804
+    },
+    {
+      "loop": 259,
+      "usedMB": 30.235,
+      "totalMB": 32.048,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 54.7 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 807.2
+    },
+    {
+      "loop": 260,
+      "usedMB": 30.043,
+      "totalMB": 31.938,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 45.7 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 811.8
+    },
+    {
+      "loop": 261,
+      "usedMB": 30.24,
+      "totalMB": 32.548,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 53.6 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 814.9
+    },
+    {
+      "loop": 262,
+      "usedMB": 30.251,
+      "totalMB": 32.048,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 57.4 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 817.8
+    },
+    {
+      "loop": 263,
+      "usedMB": 30.598,
+      "totalMB": 32.298,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 54.2 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 820.9
+    },
+    {
+      "loop": 264,
+      "usedMB": 30.255,
+      "totalMB": 32.048,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 54.3 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 823.7
+    },
+    {
+      "loop": 265,
+      "usedMB": 30.263,
+      "totalMB": 33.048,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 59.6 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 826.9
+    },
+    {
+      "loop": 266,
+      "usedMB": 30.267,
+      "totalMB": 32.048,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 51.7 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 829.9
+    },
+    {
+      "loop": 267,
+      "usedMB": 30.271,
+      "totalMB": 32.048,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 47.5 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 832.9
+    },
+    {
+      "loop": 268,
+      "usedMB": 30.272,
+      "totalMB": 32.048,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 53.5 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 836.3
+    },
+    {
+      "loop": 269,
+      "usedMB": 30.273,
+      "totalMB": 33.548,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 50.6 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 839.3
+    },
+    {
+      "loop": 270,
+      "usedMB": 30.092,
+      "totalMB": 31.938,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 43.6 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 843.6
+    },
+    {
+      "loop": 271,
+      "usedMB": 30.293,
+      "totalMB": 32.048,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 56.6 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 846.8
+    },
+    {
+      "loop": 272,
+      "usedMB": 30.297,
+      "totalMB": 32.048,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 50.5 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 850.1
+    },
+    {
+      "loop": 273,
+      "usedMB": 30.302,
+      "totalMB": 32.298,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 56.8 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 853.7
+    },
+    {
+      "loop": 274,
+      "usedMB": 30.313,
+      "totalMB": 32.798,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 36.6 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 857.2
+    },
+    {
+      "loop": 275,
+      "usedMB": 30.313,
+      "totalMB": 32.048,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 50.4 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 861
+    },
+    {
+      "loop": 276,
+      "usedMB": 30.319,
+      "totalMB": 32.798,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 36.4 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 864.4
+    },
+    {
+      "loop": 277,
+      "usedMB": 30.318,
+      "totalMB": 33.048,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 49.3 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 867.5
+    },
+    {
+      "loop": 278,
+      "usedMB": 30.329,
+      "totalMB": 32.298,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 56.3 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 870.9
+    },
+    {
+      "loop": 279,
+      "usedMB": 30.332,
+      "totalMB": 32.798,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 54.2 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 874.2
+    },
+    {
+      "loop": 280,
+      "usedMB": 29.94,
+      "totalMB": 31.437,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 45.2 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 879.4
+    },
+    {
+      "loop": 281,
+      "usedMB": 30.337,
+      "totalMB": 32.548,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 47.4 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 882.9
+    },
+    {
+      "loop": 282,
+      "usedMB": 30.295,
+      "totalMB": 32.039,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 33.4 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 886.1
+    },
+    {
+      "loop": 283,
+      "usedMB": 30.346,
+      "totalMB": 32.298,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 50.6 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 889.4
+    },
+    {
+      "loop": 284,
+      "usedMB": 30.304,
+      "totalMB": 32.039,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 32.9 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 892.9
+    },
+    {
+      "loop": 285,
+      "usedMB": 30.308,
+      "totalMB": 31.789,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 51.3 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 896.8
+    },
+    {
+      "loop": 286,
+      "usedMB": 30.319,
+      "totalMB": 32.548,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 42.5 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 900.2
+    },
+    {
+      "loop": 287,
+      "usedMB": 30.327,
+      "totalMB": 32.298,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 56.8 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 903.6
+    },
+    {
+      "loop": 288,
+      "usedMB": 30.332,
+      "totalMB": 32.798,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 36.6 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 906.8
+    },
+    {
+      "loop": 289,
+      "usedMB": 30.367,
+      "totalMB": 32.298,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 49.1 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 910.4
+    },
+    {
+      "loop": 290,
+      "usedMB": 29.961,
+      "totalMB": 31.437,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 51.5 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 916.2
+    },
+    {
+      "loop": 291,
+      "usedMB": 30.321,
+      "totalMB": 32.289,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 34.7 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 920.1
+    },
+    {
+      "loop": 292,
+      "usedMB": 30.367,
+      "totalMB": 32.548,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 55.9 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 923.5
+    },
+    {
+      "loop": 293,
+      "usedMB": 30.39,
+      "totalMB": 32.298,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 51.5 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 926.9
+    },
+    {
+      "loop": 294,
+      "usedMB": 30.394,
+      "totalMB": 32.798,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 55.6 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 930.1
+    },
+    {
+      "loop": 295,
+      "usedMB": 30.397,
+      "totalMB": 32.298,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 54.6 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 933.2
+    },
+    {
+      "loop": 296,
+      "usedMB": 30.41,
+      "totalMB": 32.298,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 50.6 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 936.8
+    },
+    {
+      "loop": 297,
+      "usedMB": 30.414,
+      "totalMB": 33.048,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 58.2 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 940.4
+    },
+    {
+      "loop": 298,
+      "usedMB": 30.421,
+      "totalMB": 32.298,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 54.0 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 943.7
+    },
+    {
+      "loop": 299,
+      "usedMB": 30.424,
+      "totalMB": 32.048,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 60.7 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 947.1
+    },
+    {
+      "loop": 300,
+      "usedMB": 30.237,
+      "totalMB": 32.188,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 38.2 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 952
+    },
+    {
+      "loop": 301,
+      "usedMB": 30.437,
+      "totalMB": 32.298,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 54.9 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 955.5
+    },
+    {
+      "loop": 302,
+      "usedMB": 30.442,
+      "totalMB": 32.548,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 56.1 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 958.9
+    },
+    {
+      "loop": 303,
+      "usedMB": 30.419,
+      "totalMB": 32.039,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 33.1 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 962.7
+    },
+    {
+      "loop": 304,
+      "usedMB": 30.511,
+      "totalMB": 33.548,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 53.6 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 966.2
+    },
+    {
+      "loop": 305,
+      "usedMB": 30.469,
+      "totalMB": 32.039,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 37.3 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 970.4
+    },
+    {
+      "loop": 306,
+      "usedMB": 30.464,
+      "totalMB": 32.798,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 42.9 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 974.5
+    },
+    {
+      "loop": 307,
+      "usedMB": 30.483,
+      "totalMB": 32.548,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 59.5 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 978.5
+    },
+    {
+      "loop": 308,
+      "usedMB": 30.476,
+      "totalMB": 33.048,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 44.0 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 982.9
+    },
+    {
+      "loop": 309,
+      "usedMB": 30.479,
+      "totalMB": 32.798,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 53.3 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 986.6
+    },
+    {
+      "loop": 310,
+      "usedMB": 30.09,
+      "totalMB": 31.437,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 53.8 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 991.4
+    },
+    {
+      "loop": 311,
+      "usedMB": 30.443,
+      "totalMB": 32.289,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 35.1 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 994.8
+    },
+    {
+      "loop": 312,
+      "usedMB": 30.49,
+      "totalMB": 33.298,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 59.6 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 998.1
+    },
+    {
+      "loop": 313,
+      "usedMB": 30.494,
+      "totalMB": 32.298,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 58.8 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1001.4
+    },
+    {
+      "loop": 314,
+      "usedMB": 30.503,
+      "totalMB": 32.298,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 51.6 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1004.7
+    },
+    {
+      "loop": 315,
+      "usedMB": 30.508,
+      "totalMB": 32.298,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 60.2 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1008.3
+    },
+    {
+      "loop": 316,
+      "usedMB": 30.515,
+      "totalMB": 32.298,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 61.4 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1012.1
+    },
+    {
+      "loop": 317,
+      "usedMB": 30.525,
+      "totalMB": 32.548,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 36.7 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1015.5
+    },
+    {
+      "loop": 318,
+      "usedMB": 30.535,
+      "totalMB": 32.298,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 56.7 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1019.2
+    },
+    {
+      "loop": 319,
+      "usedMB": 30.548,
+      "totalMB": 32.798,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 37.0 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1022.6
+    },
+    {
+      "loop": 320,
+      "usedMB": 30.145,
+      "totalMB": 31.687,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 48.6 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1027.9
+    },
+    {
+      "loop": 321,
+      "usedMB": 30.548,
+      "totalMB": 32.548,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 55.0 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1031.3
+    },
+    {
+      "loop": 322,
+      "usedMB": 30.553,
+      "totalMB": 33.298,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 48.3 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1034.9
+    },
+    {
+      "loop": 323,
+      "usedMB": 30.562,
+      "totalMB": 33.798,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 57.0 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1038.1
+    },
+    {
+      "loop": 324,
+      "usedMB": 30.574,
+      "totalMB": 32.798,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 60.5 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1041.3
+    },
+    {
+      "loop": 325,
+      "usedMB": 30.578,
+      "totalMB": 32.298,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 54.8 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1044.5
+    },
+    {
+      "loop": 326,
+      "usedMB": 30.585,
+      "totalMB": 33.048,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 62.1 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1047.9
+    },
+    {
+      "loop": 327,
+      "usedMB": 30.583,
+      "totalMB": 32.289,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 37.2 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1051.7
+    },
+    {
+      "loop": 328,
+      "usedMB": 30.587,
+      "totalMB": 32.039,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 51.6 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1055.2
+    },
+    {
+      "loop": 329,
+      "usedMB": 30.549,
+      "totalMB": 32.539,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 35.0 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1058.7
+    },
+    {
+      "loop": 330,
+      "usedMB": 29.822,
+      "totalMB": 31.937,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 42.9 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1064.3
+    },
+    {
+      "loop": 331,
+      "usedMB": 30.196,
+      "totalMB": 32.298,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 55.8 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1067.6
+    },
+    {
+      "loop": 332,
+      "usedMB": 30.183,
+      "totalMB": 31.789,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 56.8 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1071.3
+    },
+    {
+      "loop": 333,
+      "usedMB": 30.184,
+      "totalMB": 32.798,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 43.1 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1074.9
+    },
+    {
+      "loop": 334,
+      "usedMB": 30.194,
+      "totalMB": 31.789,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 58.6 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1078.4
+    },
+    {
+      "loop": 335,
+      "usedMB": 30.16,
+      "totalMB": 32.289,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 34.9 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1081.8
+    },
+    {
+      "loop": 336,
+      "usedMB": 30.203,
+      "totalMB": 31.789,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 53.7 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1085.7
+    },
+    {
+      "loop": 337,
+      "usedMB": 30.211,
+      "totalMB": 32.798,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 47.8 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1089.4
+    },
+    {
+      "loop": 338,
+      "usedMB": 30.169,
+      "totalMB": 32.039,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 33.2 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1093.2
+    },
+    {
+      "loop": 339,
+      "usedMB": 30.219,
+      "totalMB": 33.298,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 61.8 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1096.4
+    },
+    {
+      "loop": 340,
+      "usedMB": 29.843,
+      "totalMB": 31.687,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 40.3 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1101.5
+    },
+    {
+      "loop": 341,
+      "usedMB": 30.203,
+      "totalMB": 32.048,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 35.1 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1105.1
+    },
+    {
+      "loop": 342,
+      "usedMB": 30.248,
+      "totalMB": 32.298,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 51.7 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1108.2
+    },
+    {
+      "loop": 343,
+      "usedMB": 30.258,
+      "totalMB": 32.298,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 49.4 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1111.3
+    },
+    {
+      "loop": 344,
+      "usedMB": 30.259,
+      "totalMB": 32.039,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 54.6 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1115.1
+    },
+    {
+      "loop": 345,
+      "usedMB": 30.22,
+      "totalMB": 31.789,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 35.1 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1118.7
+    },
+    {
+      "loop": 346,
+      "usedMB": 30.28,
+      "totalMB": 32.039,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 55.3 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1122.5
+    },
+    {
+      "loop": 347,
+      "usedMB": 30.284,
+      "totalMB": 32.798,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 48.0 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1125.7
+    },
+    {
+      "loop": 348,
+      "usedMB": 30.289,
+      "totalMB": 32.298,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 50.9 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1129.4
+    },
+    {
+      "loop": 349,
+      "usedMB": 30.326,
+      "totalMB": 32.539,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 57.1 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1133.2
+    },
+    {
+      "loop": 350,
+      "usedMB": 29.902,
+      "totalMB": 31.687,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 57.1 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1138.5
+    },
+    {
+      "loop": 351,
+      "usedMB": 30.3,
+      "totalMB": 32.798,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 45.4 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1141.9
+    },
+    {
+      "loop": 352,
+      "usedMB": 30.296,
+      "totalMB": 32.298,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 62.3 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1145.4
+    },
+    {
+      "loop": 353,
+      "usedMB": 30.333,
+      "totalMB": 32.298,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 61.5 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1149.1
+    },
+    {
+      "loop": 354,
+      "usedMB": 30.339,
+      "totalMB": 32.798,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 37.0 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1152.8
+    },
+    {
+      "loop": 355,
+      "usedMB": 30.34,
+      "totalMB": 32.298,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 58.8 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1156.7
+    },
+    {
+      "loop": 356,
+      "usedMB": 30.343,
+      "totalMB": 32.798,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 37.9 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1160.7
+    },
+    {
+      "loop": 357,
+      "usedMB": 30.352,
+      "totalMB": 32.548,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 57.8 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1164.7
+    },
+    {
+      "loop": 358,
+      "usedMB": 30.347,
+      "totalMB": 33.048,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 37.2 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1168.3
+    },
+    {
+      "loop": 359,
+      "usedMB": 30.367,
+      "totalMB": 32.298,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 56.7 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1171.6
+    },
+    {
+      "loop": 360,
+      "usedMB": 30.702,
+      "totalMB": 32.189,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 37.9 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1176.5
+    },
+    {
+      "loop": 361,
+      "usedMB": 30.365,
+      "totalMB": 32.039,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 62.6 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1180.4
+    },
+    {
+      "loop": 362,
+      "usedMB": 30.373,
+      "totalMB": 32.548,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 53.4 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1184.3
+    },
+    {
+      "loop": 363,
+      "usedMB": 30.385,
+      "totalMB": 33.048,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 35.3 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1187.6
+    },
+    {
+      "loop": 364,
+      "usedMB": 30.383,
+      "totalMB": 32.548,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 57.4 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1191.3
+    },
+    {
+      "loop": 365,
+      "usedMB": 30.386,
+      "totalMB": 33.039,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 50.4 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1195.3
+    },
+    {
+      "loop": 366,
+      "usedMB": 30.346,
+      "totalMB": 32.289,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 34.9 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1198.8
+    },
+    {
+      "loop": 367,
+      "usedMB": 30.373,
+      "totalMB": 32.298,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 35.0 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1202.5
+    },
+    {
+      "loop": 368,
+      "usedMB": 30.408,
+      "totalMB": 32.798,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 56.0 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1206.4
+    },
+    {
+      "loop": 369,
+      "usedMB": 30.418,
+      "totalMB": 33.048,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 54.4 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1209.8
+    },
+    {
+      "loop": 370,
+      "usedMB": 30.015,
+      "totalMB": 31.687,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 43.2 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1214.7
+    },
+    {
+      "loop": 371,
+      "usedMB": 30.42,
+      "totalMB": 33.298,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 51.8 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1218.4
+    },
+    {
+      "loop": 372,
+      "usedMB": 30.378,
+      "totalMB": 32.289,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 34.4 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1222.2
+    },
+    {
+      "loop": 373,
+      "usedMB": 30.422,
+      "totalMB": 32.039,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 62.2 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1226.1
+    },
+    {
+      "loop": 374,
+      "usedMB": 30.388,
+      "totalMB": 32.539,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 33.0 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1229.7
+    },
+    {
+      "loop": 375,
+      "usedMB": 30.435,
+      "totalMB": 32.798,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 59.0 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1233.4
+    },
+    {
+      "loop": 376,
+      "usedMB": 30.442,
+      "totalMB": 33.048,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 52.3 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1236.8
+    },
+    {
+      "loop": 377,
+      "usedMB": 30.399,
+      "totalMB": 32.289,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 33.5 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1240.1
+    },
+    {
+      "loop": 378,
+      "usedMB": 30.443,
+      "totalMB": 33.048,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 58.6 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1243.6
+    },
+    {
+      "loop": 379,
+      "usedMB": 30.446,
+      "totalMB": 32.289,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 37.8 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1248
+    },
+    {
+      "loop": 380,
+      "usedMB": 30.071,
+      "totalMB": 31.687,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 58.8 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1253.7
+    },
+    {
+      "loop": 381,
+      "usedMB": 30.409,
+      "totalMB": 33.048,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 44.6 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1257.3
+    },
+    {
+      "loop": 382,
+      "usedMB": 30.419,
+      "totalMB": 33.548,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 51.5 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1261.3
+    },
+    {
+      "loop": 383,
+      "usedMB": 30.43,
+      "totalMB": 32.798,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 52.4 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1264.8
+    },
+    {
+      "loop": 384,
+      "usedMB": 30.437,
+      "totalMB": 33.048,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 37.5 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1268.3
+    },
+    {
+      "loop": 385,
+      "usedMB": 30.442,
+      "totalMB": 33.548,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 55.4 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1271.6
+    },
+    {
+      "loop": 386,
+      "usedMB": 30.46,
+      "totalMB": 32.039,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 56.2 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1275.6
+    },
+    {
+      "loop": 387,
+      "usedMB": 30.426,
+      "totalMB": 32.539,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 35.2 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1279.1
+    },
+    {
+      "loop": 388,
+      "usedMB": 30.45,
+      "totalMB": 32.798,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 52.6 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1283.4
+    },
+    {
+      "loop": 389,
+      "usedMB": 30.479,
+      "totalMB": 32.039,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 51.7 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1287.9
+    },
+    {
+      "loop": 390,
+      "usedMB": 30.24,
+      "totalMB": 32.687,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 56.3 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1294.1
+    },
+    {
+      "loop": 391,
+      "usedMB": 30.442,
+      "totalMB": 32.798,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 37.6 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1298.2
+    },
+    {
+      "loop": 392,
+      "usedMB": 30.458,
+      "totalMB": 32.798,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 60.5 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1301.9
+    },
+    {
+      "loop": 393,
+      "usedMB": 30.458,
+      "totalMB": 32.798,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 37.5 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1305.5
+    },
+    {
+      "loop": 394,
+      "usedMB": 30.487,
+      "totalMB": 33.798,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 55.7 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1309.1
+    },
+    {
+      "loop": 395,
+      "usedMB": 30.507,
+      "totalMB": 33.048,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 55.6 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1312.7
+    },
+    {
+      "loop": 396,
+      "usedMB": 30.5,
+      "totalMB": 32.798,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 59.4 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1316.5
+    },
+    {
+      "loop": 397,
+      "usedMB": 30.51,
+      "totalMB": 33.048,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 37.3 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1320.1
+    },
+    {
+      "loop": 398,
+      "usedMB": 30.516,
+      "totalMB": 33.548,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 57.2 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1323.9
+    },
+    {
+      "loop": 399,
+      "usedMB": 30.487,
+      "totalMB": 32.798,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 49.5 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1327.7
+    },
+    {
+      "loop": 400,
+      "usedMB": 30.303,
+      "totalMB": 32.687,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 41.1 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1332.8
+    },
+    {
+      "loop": 401,
+      "usedMB": 30.505,
+      "totalMB": 32.798,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 49.6 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1336.9
+    },
+    {
+      "loop": 402,
+      "usedMB": 30.516,
+      "totalMB": 32.548,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 54.5 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1340.6
+    },
+    {
+      "loop": 403,
+      "usedMB": 30.543,
+      "totalMB": 33.298,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 37.5 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1344.3
+    },
+    {
+      "loop": 404,
+      "usedMB": 30.556,
+      "totalMB": 32.789,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 53.2 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1348.2
+    },
+    {
+      "loop": 405,
+      "usedMB": 30.588,
+      "totalMB": 33.548,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 40.0 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1351.9
+    },
+    {
+      "loop": 406,
+      "usedMB": 30.556,
+      "totalMB": 33.048,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 37.5 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1355.3
+    },
+    {
+      "loop": 407,
+      "usedMB": 30.558,
+      "totalMB": 32.798,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 51.9 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1359.2
+    },
+    {
+      "loop": 408,
+      "usedMB": 30.54,
+      "totalMB": 32.789,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 33.0 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1363.5
+    },
+    {
+      "loop": 409,
+      "usedMB": 30.544,
+      "totalMB": 32.789,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 34.7 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1367.7
+    },
+    {
+      "loop": 410,
+      "usedMB": 30.202,
+      "totalMB": 32.187,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 56.0 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1373.5
+    },
+    {
+      "loop": 411,
+      "usedMB": 30.609,
+      "totalMB": 32.289,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 42.6 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1377.4
+    },
+    {
+      "loop": 412,
+      "usedMB": 30.569,
+      "totalMB": 32.539,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 34.5 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1381.1
+    },
+    {
+      "loop": 413,
+      "usedMB": 30.633,
+      "totalMB": 32.298,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 60.6 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1385.2
+    },
+    {
+      "loop": 414,
+      "usedMB": 30.561,
+      "totalMB": 33.298,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 44.1 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1389.1
+    },
+    {
+      "loop": 415,
+      "usedMB": 30.563,
+      "totalMB": 32.798,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 61.9 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1392.9
+    },
+    {
+      "loop": 416,
+      "usedMB": 30.584,
+      "totalMB": 33.298,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 37.9 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1396.4
+    },
+    {
+      "loop": 417,
+      "usedMB": 30.589,
+      "totalMB": 33.548,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 58.4 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1400.1
+    },
+    {
+      "loop": 418,
+      "usedMB": 30.594,
+      "totalMB": 33.048,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 37.6 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1403.5
+    },
+    {
+      "loop": 419,
+      "usedMB": 30.596,
+      "totalMB": 33.548,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 56.4 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1406.9
+    },
+    {
+      "loop": 420,
+      "usedMB": 30.279,
+      "totalMB": 31.937,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 57.8 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1412.9
+    },
+    {
+      "loop": 421,
+      "usedMB": 30.615,
+      "totalMB": 32.548,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 44.9 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1416.6
+    },
+    {
+      "loop": 422,
+      "usedMB": 30.623,
+      "totalMB": 34.298,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 61.5 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1420
+    },
+    {
+      "loop": 423,
+      "usedMB": 30.628,
+      "totalMB": 32.798,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 61.0 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1423.3
+    },
+    {
+      "loop": 424,
+      "usedMB": 30.64,
+      "totalMB": 33.048,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 58.3 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1427.1
+    },
+    {
+      "loop": 425,
+      "usedMB": 30.653,
+      "totalMB": 32.289,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 52.4 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1431.4
+    },
+    {
+      "loop": 426,
+      "usedMB": 30.643,
+      "totalMB": 32.798,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 50.1 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1435.1
+    },
+    {
+      "loop": 427,
+      "usedMB": 30.647,
+      "totalMB": 34.048,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 53.4 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1438.9
+    },
+    {
+      "loop": 428,
+      "usedMB": 30.658,
+      "totalMB": 33.048,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 38.0 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1442.6
+    },
+    {
+      "loop": 429,
+      "usedMB": 30.66,
+      "totalMB": 33.298,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 53.6 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1446.3
+    },
+    {
+      "loop": 430,
+      "usedMB": 30.464,
+      "totalMB": 33.187,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 51.6 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1451.4
+    },
+    {
+      "loop": 431,
+      "usedMB": 30.638,
+      "totalMB": 32.539,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 33.2 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1455.4
+    },
+    {
+      "loop": 432,
+      "usedMB": 30.644,
+      "totalMB": 32.539,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 59.9 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1459.4
+    },
+    {
+      "loop": 433,
+      "usedMB": 30.647,
+      "totalMB": 32.289,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 35.2 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1463.3
+    },
+    {
+      "loop": 434,
+      "usedMB": 30.649,
+      "totalMB": 32.539,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 33.1 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1467.3
+    },
+    {
+      "loop": 435,
+      "usedMB": 30.693,
+      "totalMB": 32.289,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 55.6 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1471.4
+    },
+    {
+      "loop": 436,
+      "usedMB": 30.699,
+      "totalMB": 33.048,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 49.3 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1474.9
+    },
+    {
+      "loop": 437,
+      "usedMB": 30.672,
+      "totalMB": 32.539,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 33.2 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1478.5
+    },
+    {
+      "loop": 438,
+      "usedMB": 30.677,
+      "totalMB": 33.039,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 53.2 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1482.6
+    },
+    {
+      "loop": 439,
+      "usedMB": 30.698,
+      "totalMB": 33.548,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 49.4 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1486.5
+    },
+    {
+      "loop": 440,
+      "usedMB": 30.326,
+      "totalMB": 31.937,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 42.3 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1492.3
+    },
+    {
+      "loop": 441,
+      "usedMB": 30.706,
+      "totalMB": 33.048,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 40.1 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1496.2
+    },
+    {
+      "loop": 442,
+      "usedMB": 30.712,
+      "totalMB": 33.048,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 52.7 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1499.8
+    },
+    {
+      "loop": 443,
+      "usedMB": 30.719,
+      "totalMB": 33.048,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 52.0 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1503.6
+    },
+    {
+      "loop": 444,
+      "usedMB": 30.742,
+      "totalMB": 32.289,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 59.4 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1507.4
+    },
+    {
+      "loop": 445,
+      "usedMB": 30.694,
+      "totalMB": 33.548,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 43.6 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1511.2
+    },
+    {
+      "loop": 446,
+      "usedMB": 30.707,
+      "totalMB": 33.048,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 56.7 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1514.8
+    },
+    {
+      "loop": 447,
+      "usedMB": 30.724,
+      "totalMB": 33.048,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 57.0 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1518.4
+    },
+    {
+      "loop": 448,
+      "usedMB": 30.733,
+      "totalMB": 33.048,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 52.7 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1522
+    },
+    {
+      "loop": 449,
+      "usedMB": 30.708,
+      "totalMB": 32.789,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 52.5 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1525.8
+    },
+    {
+      "loop": 450,
+      "usedMB": 30.369,
+      "totalMB": 31.937,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 55.7 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1531.1
+    },
+    {
+      "loop": 451,
+      "usedMB": 30.73,
+      "totalMB": 33.048,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 44.6 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1534.7
+    },
+    {
+      "loop": 452,
+      "usedMB": 30.746,
+      "totalMB": 33.048,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 60.5 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1538.4
+    },
+    {
+      "loop": 453,
+      "usedMB": 30.757,
+      "totalMB": 33.048,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 58.4 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1542
+    },
+    {
+      "loop": 454,
+      "usedMB": 30.764,
+      "totalMB": 33.298,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 60.7 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1545.7
+    },
+    {
+      "loop": 455,
+      "usedMB": 30.766,
+      "totalMB": 33.048,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 54.2 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1549.4
+    },
+    {
+      "loop": 456,
+      "usedMB": 30.777,
+      "totalMB": 33.798,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 59.7 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1553.1
+    },
+    {
+      "loop": 457,
+      "usedMB": 30.755,
+      "totalMB": 32.539,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 33.5 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1557
+    },
+    {
+      "loop": 458,
+      "usedMB": 30.784,
+      "totalMB": 33.298,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 57.2 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1560.7
+    },
+    {
+      "loop": 459,
+      "usedMB": 30.785,
+      "totalMB": 33.298,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 35.9 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1564.7
+    },
+    {
+      "loop": 460,
+      "usedMB": 30.594,
+      "totalMB": 32.937,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 38.5 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1570.2
+    },
+    {
+      "loop": 461,
+      "usedMB": 30.818,
+      "totalMB": 34.298,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 61.2 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1573.7
+    },
+    {
+      "loop": 462,
+      "usedMB": 30.824,
+      "totalMB": 34.048,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 60.2 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1577.4
+    },
+    {
+      "loop": 463,
+      "usedMB": 30.863,
+      "totalMB": 33.048,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 38.5 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1581.4
+    },
+    {
+      "loop": 464,
+      "usedMB": 30.841,
+      "totalMB": 33.798,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 55.6 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1585.5
+    },
+    {
+      "loop": 465,
+      "usedMB": 30.846,
+      "totalMB": 33.548,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 38.5 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1589.4
+    },
+    {
+      "loop": 466,
+      "usedMB": 30.854,
+      "totalMB": 33.048,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 59.2 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1594.4
+    },
+    {
+      "loop": 467,
+      "usedMB": 30.808,
+      "totalMB": 33.298,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 50.8 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1599.9
+    },
+    {
+      "loop": 468,
+      "usedMB": 30.811,
+      "totalMB": 33.548,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 49.6 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1604.3
+    },
+    {
+      "loop": 469,
+      "usedMB": 30.828,
+      "totalMB": 33.798,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 51.0 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1608.9
+    },
+    {
+      "loop": 470,
+      "usedMB": 30.641,
+      "totalMB": 32.937,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 61.2 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1615
+    },
+    {
+      "loop": 471,
+      "usedMB": 30.829,
+      "totalMB": 33.298,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 50.0 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1619.1
+    },
+    {
+      "loop": 472,
+      "usedMB": 30.841,
+      "totalMB": 33.798,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 38.3 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1623
+    },
+    {
+      "loop": 473,
+      "usedMB": 30.825,
+      "totalMB": 32.539,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 64.3 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1627.7
+    },
+    {
+      "loop": 474,
+      "usedMB": 30.836,
+      "totalMB": 33.039,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 35.2 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1632.3
+    },
+    {
+      "loop": 475,
+      "usedMB": 30.833,
+      "totalMB": 32.789,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 36.1 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1636.5
+    },
+    {
+      "loop": 476,
+      "usedMB": 30.848,
+      "totalMB": 33.039,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 36.2 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1640.7
+    },
+    {
+      "loop": 477,
+      "usedMB": 30.847,
+      "totalMB": 32.789,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 35.9 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1645.1
+    },
+    {
+      "loop": 478,
+      "usedMB": 30.906,
+      "totalMB": 32.548,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 52.5 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1650
+    },
+    {
+      "loop": 479,
+      "usedMB": 30.85,
+      "totalMB": 33.298,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 49.9 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1654.1
+    },
+    {
+      "loop": 480,
+      "usedMB": 30.478,
+      "totalMB": 32.437,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 54.0 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1659.5
+    },
+    {
+      "loop": 481,
+      "usedMB": 30.85,
+      "totalMB": 33.048,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 45.2 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1663.4
+    },
+    {
+      "loop": 482,
+      "usedMB": 30.855,
+      "totalMB": 33.048,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 58.2 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1667.1
+    },
+    {
+      "loop": 483,
+      "usedMB": 30.876,
+      "totalMB": 33.798,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 38.7 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1671
+    },
+    {
+      "loop": 484,
+      "usedMB": 30.854,
+      "totalMB": 32.789,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 57.9 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1674.8
+    },
+    {
+      "loop": 485,
+      "usedMB": 30.868,
+      "totalMB": 33.298,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 46.1 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1678.6
+    },
+    {
+      "loop": 486,
+      "usedMB": 30.882,
+      "totalMB": 33.298,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 56.6 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1682.1
+    },
+    {
+      "loop": 487,
+      "usedMB": 30.9,
+      "totalMB": 33.298,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 64.7 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1685.8
+    },
+    {
+      "loop": 488,
+      "usedMB": 30.91,
+      "totalMB": 33.298,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 60.5 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1689.6
+    },
+    {
+      "loop": 489,
+      "usedMB": 30.937,
+      "totalMB": 33.548,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 54.6 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1693.5
+    },
+    {
+      "loop": 490,
+      "usedMB": 30.757,
+      "totalMB": 33.187,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 60.8 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1698.8
+    },
+    {
+      "loop": 491,
+      "usedMB": 30.924,
+      "totalMB": 33.289,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 37.1 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1702.5
+    },
+    {
+      "loop": 492,
+      "usedMB": 30.954,
+      "totalMB": 33.548,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 63.1 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1706.3
+    },
+    {
+      "loop": 493,
+      "usedMB": 30.96,
+      "totalMB": 33.548,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 53.1 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1710.2
+    },
+    {
+      "loop": 494,
+      "usedMB": 30.965,
+      "totalMB": 33.548,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 63.6 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1713.9
+    },
+    {
+      "loop": 495,
+      "usedMB": 30.937,
+      "totalMB": 32.789,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 33.4 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1717.8
+    },
+    {
+      "loop": 496,
+      "usedMB": 30.947,
+      "totalMB": 33.039,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 36.5 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1721.7
+    },
+    {
+      "loop": 497,
+      "usedMB": 30.95,
+      "totalMB": 33.039,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 33.9 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1725.5
+    },
+    {
+      "loop": 498,
+      "usedMB": 30.982,
+      "totalMB": 33.548,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 55.7 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1729.4
+    },
+    {
+      "loop": 499,
+      "usedMB": 31.002,
+      "totalMB": 33.039,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 37.9 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1733.2
+    },
+    {
+      "loop": 500,
+      "usedMB": 30.795,
+      "totalMB": 33.187,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 47.3 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1738.5
+    },
+    {
+      "loop": 501,
+      "usedMB": 30.997,
+      "totalMB": 34.548,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 64.6 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1742.1
+    },
+    {
+      "loop": 502,
+      "usedMB": 30.999,
+      "totalMB": 33.798,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 38.8 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1745.9
+    },
+    {
+      "loop": 503,
+      "usedMB": 31.001,
+      "totalMB": 34.048,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 59.3 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1749.9
+    },
+    {
+      "loop": 504,
+      "usedMB": 31.005,
+      "totalMB": 33.548,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 39.3 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1753.9
+    },
+    {
+      "loop": 505,
+      "usedMB": 31.005,
+      "totalMB": 33.548,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 56.0 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1758.1
+    },
+    {
+      "loop": 506,
+      "usedMB": 30.984,
+      "totalMB": 33.289,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 33.9 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1762.5
+    },
+    {
+      "loop": 507,
+      "usedMB": 30.988,
+      "totalMB": 33.798,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 50.1 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1767.1
+    },
+    {
+      "loop": 508,
+      "usedMB": 30.993,
+      "totalMB": 33.548,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 51.3 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1771.1
+    },
+    {
+      "loop": 509,
+      "usedMB": 30.981,
+      "totalMB": 33.039,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 57.7 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1775.9
+    },
+    {
+      "loop": 510,
+      "usedMB": 30.678,
+      "totalMB": 32.687,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 62.4 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1782
+    },
+    {
+      "loop": 511,
+      "usedMB": 31.13,
+      "totalMB": 34.048,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 45.4 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1786.5
+    },
+    {
+      "loop": 512,
+      "usedMB": 31.15,
+      "totalMB": 33.548,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 59.7 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1790.9
+    },
+    {
+      "loop": 513,
+      "usedMB": 31.153,
+      "totalMB": 34.048,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 42.5 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1795.3
+    },
+    {
+      "loop": 514,
+      "usedMB": 31.167,
+      "totalMB": 33.798,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 39.5 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1799.8
+    },
+    {
+      "loop": 515,
+      "usedMB": 31.166,
+      "totalMB": 34.048,
+      "domNodes": 1118,
+      "cacheText": "Cache 0.0 MB / 512 MB · 0 images · heap 58.5 MB",
+      "studiesRemaining": 0,
+      "elapsedSec": 1804.2
+    }
+  ]
+}

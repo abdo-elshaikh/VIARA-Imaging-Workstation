@@ -562,3 +562,38 @@
     display: none;
   }
 }
+
+/* Mobile landscape (e.g. 844x390): guarantee the patient viewport and
+   primary controls stay cleanly usable inside short landscape screens
+   without horizontal overflow or clipped buttons. */
+@media (max-width: 900px) and (max-height: 500px) {
+  .patient-view {
+    gap: 6px;
+    padding: 6px 12px;
+  }
+  .patient-header {
+    padding: 6px 10px;
+    gap: 6px;
+  }
+  .patient-header h1 {
+    font-size: 15px;
+  }
+  .patient-viewport {
+    height: clamp(200px, 52vh, 300px);
+    min-height: 200px;
+  }
+  .patient-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 6px 8px;
+  }
+  .patient-toolbar .patient-btn-large {
+    min-height: 36px;
+    padding: 4px 10px;
+    font-size: 12px;
+  }
+  .patient-slice-slider {
+    padding: 4px 8px;
+  }
+}
