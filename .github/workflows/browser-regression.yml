@@ -108,10 +108,19 @@ jobs:
           TMPDIR=/tmp/viara-harness/milestone-f flock -w 1800 /tmp/viara-harness/headless.lock \
             node tests/headless/milestone-f-check.mjs
       - name: Flip/rotate pixel diff (35 checks)
+        id: flip_rotate
         run: |
           mkdir -p /tmp/viara-harness/flip-rotate
           TMPDIR=/tmp/viara-harness/flip-rotate flock -w 1800 /tmp/viara-harness/headless.lock \
             node tests/headless/flip-rotate-pixel-diff.mjs
+      - name: Upload flip/rotate screenshots on failure
+        if: failure() && steps.flip_rotate.outcome == 'failure'
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: flip-rotate-debug
+          path: /tmp/viara-harness/flip-rotate/viara-flip-*/*.png
+          if-no-files-found: warn
+          retention-days: 7
       - name: Phase 2 remediation (34 checks)
         run: |
           mkdir -p /tmp/viara-harness/phase2-remediation
