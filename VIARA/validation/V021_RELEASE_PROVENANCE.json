@@ -10,11 +10,12 @@
   "source": {
     "repository": "abdo-elshaikh/VIARA-Imaging-Workstation",
     "branch": "release-hardening/v0.2.1",
-    "remoteMainCommitAtInspection": "82e0bc42b79cf49760c991fff4a6c27766accee3",
+    "remoteMainCommitAtInspection": "4bdf96225a79bb270a78558b10f135727fa9f737",
+    "remoteMainObservation": "GitHub main is a merge commit whose tree exactly matches superseded candidate cd11407f8f047b123b8154508394e792da5a31e1; follow-up packaging/provenance corrections are not in that tree.",
     "baseCommit": "82e0bc42b79cf49760c991fff4a6c27766accee3",
     "candidateCommit": null,
-    "candidateCommitNote": "This source-tracked evidence does not establish a qualified candidate SHA. Bind the exact immutable commit from the provenance workflow and require every producer to match it.",
-    "localWorktree": "contains hardening changes plus preserved unrelated .gitignore and .refact modifications; those unrelated changes are excluded from the intended candidate commit",
+    "candidateCommitNote": "This source-tracked evidence does not establish a qualified final candidate SHA. The current follow-up packaging/provenance corrections require an immutable commit and exact-SHA reruns. Bind that commit from the provenance workflow and require every producer to match it.",
+    "localWorktree": "contains follow-up packaging/provenance corrections plus preserved unrelated .gitignore, .refact, and README screenshot modifications; unrelated changes are excluded from the intended candidate commit",
     "historicalQualifiedBaseline": "4715c132ff7ae83e323e74d8f9efcf45176adb34",
     "historicalDocumentationCommit": "82e0bc42b79cf49760c991fff4a6c27766accee3"
   },
@@ -36,10 +37,16 @@
       "scope": "synthetic browser fixtures; not clinical validation"
     },
     "flipRotatePixelRestoration": {
-      "status": "not-run-on-current-worktree",
+      "status": "not-run-locally",
       "reason": "The harness requires Linux shell commands unavailable on the Windows host.",
       "assertionsModified": false,
-      "requiredWorkflow": "browser-regression.yml on Ubuntu"
+      "supersededCandidateWorkflow": {
+        "status": "passed",
+        "sourceCommit": "cd11407f8f047b123b8154508394e792da5a31e1",
+        "runId": "46990025493",
+        "checks": 35
+      },
+      "followUpRevisionRequiresExactShaRerun": true
     },
     "releaseProvenanceTests": {
       "status": "passed",
@@ -49,26 +56,26 @@
     },
     "workflowDefinitionChecks": {
       "status": "yaml-and-embedded-bash-parse-passed",
-      "githubHostedExecution": "not-run"
+      "githubHostedExecution": "superseded-candidate-only; follow-up revision requires exact-SHA rerun"
     },
     "pythonValidators": {
       "status": "passed-locally",
       "checks": 120,
       "pythonVersion": "3.13.5",
-      "githubPython312Job": "not-run"
+      "githubPython312Job": "120/120 passed on superseded candidate cd11407f8f047b123b8154508394e792da5a31e1; follow-up revision pending"
     },
     "osvDependencyScan": {
       "status": "completed-locally",
       "viewerPackages": 269,
       "desktopPackages": 266,
       "vulnerabilityHits": 0,
-      "githubDependencyAndLicenseJob": "not-run"
+      "githubDependencyAndLicenseJob": "passed on superseded candidate cd11407f8f047b123b8154508394e792da5a31e1; follow-up revision pending"
     },
     "licenseScan": {
       "status": "passed-locally",
       "viewerProductionPackages": 101,
       "desktopProductionPackages": 0,
-      "githubWorkflow": "not-run-for-hardening-candidate"
+      "githubWorkflow": "passed on superseded candidate cd11407f8f047b123b8154508394e792da5a31e1; follow-up revision pending"
     },
     "orthancIntegration": {
       "status": "passed-locally",
@@ -77,8 +84,45 @@
       "dataset": "synthetic",
       "enterprisePacsQualification": "not-established"
     },
-    "visualDprAndClinicalWorkflowReview": "historical-only-not-rerun",
+    "visualDprAndClinicalWorkflowReview": {
+      "responsiveDprRtlChecks": {
+        "status": "passed-on-superseded-candidate",
+        "sourceCommit": "cd11407f8f047b123b8154508394e792da5a31e1",
+        "runId": "46990025493",
+        "checks": 15
+      },
+      "representativeClinicalStudies": "not-reviewed",
+      "humanFactorsValidation": "not-performed"
+    },
     "memorySoak": "historical-only-not-rerun"
+  },
+  "supersededHardeningCandidateAttempt": {
+    "sourceCommit": "cd11407f8f047b123b8154508394e792da5a31e1",
+    "ci": {
+      "runId": "46990025689",
+      "conclusion": "success",
+      "url": "https://github.com/abdo-elshaikh/VIARA-Imaging-Workstation/actions/runs/46990025689"
+    },
+    "buildAndMount": {
+      "runId": "46990025481",
+      "conclusion": "success",
+      "url": "https://github.com/abdo-elshaikh/VIARA-Imaging-Workstation/actions/runs/46990025481"
+    },
+    "browserRegression": {
+      "runId": "46990025493",
+      "conclusion": "success",
+      "checks": 405,
+      "jobSteps": "all successful",
+      "url": "https://github.com/abdo-elshaikh/VIARA-Imaging-Workstation/actions/runs/46990025493"
+    },
+    "windowsPackaging": {
+      "runId": "46990554541",
+      "conclusion": "failure-before-installer-generation",
+      "reason": "Pre-build Electron license-file check incorrectly required LICENSES.chromium.html in node_modules/electron/dist.",
+      "url": "https://github.com/abdo-elshaikh/VIARA-Imaging-Workstation/actions/runs/46990554541"
+    },
+    "linuxPackaging": "not-run",
+    "qualificationNote": "These results belong to a superseded source SHA. The follow-up package and provenance corrections are not qualified by these runs."
   },
   "historicalEvidence": {
     "sourceCommit": "4715c132ff7ae83e323e74d8f9efcf45176adb34",

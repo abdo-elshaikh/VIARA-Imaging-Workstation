@@ -323,6 +323,7 @@ test('assembles a blocked candidate only from successful same-commit producer ru
           generated: true,
           cleanHostedRunnerInstall: 'passed',
           installedEmbeddedViewerMatchesQualifiedDistribution: 'passed',
+          electronRuntimeLicenses: 'present',
           firstLaunchViewerMount: 'passed',
           ipcAbuseProbes: 'passed',
           navigationPolicyProbes: 'passed',
@@ -343,6 +344,7 @@ test('assembles a blocked candidate only from successful same-commit producer ru
         appImage: {
           generated: true,
           embeddedViewerMatchesQualifiedDistribution: 'success',
+          electronRuntimeLicenses: 'present',
           extractAndRunSmoke: 'success',
         },
         nativeQualification: { status: 'partial-not-qualified' },

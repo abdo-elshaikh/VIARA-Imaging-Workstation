@@ -89,7 +89,7 @@ node audit/remediation/osv-scan.mjs       # viewer: 0/269, desktop: 0/266
 
 ## v0.2.1 Candidate Verification Status
 
-**Current state:** `release-hardening/v0.2.1`, based on `82e0bc42b79cf49760c991fff4a6c27766accee3`. No successful GitHub Actions run for the final immutable hardening revision is evidenced here. Remote `main` remains at the base revision. The previously reported runs at `4715c132ff7ae83e323e74d8f9efcf45176adb34` are historical evidence only and do not qualify this candidate.
+**Release state:** **BLOCKED / `ENGINEERING_PROTOTYPE_ONLY`**, unpublished. The superseded candidate `cd11407f8f047b123b8154508394e792da5a31e1` passed CI, build/mount, and all 405 browser checks, but its Windows packaging workflow failed before producing an installer. Workflow evidence is revision-specific; consult the validation reports and exact-SHA Actions runs before relying on any result. GitHub `main` is now merge commit `4bdf96225a79bb270a78558b10f135727fa9f737`, whose tree matches `cd11407`; the follow-up packaging corrections are not in that candidate. The v0.2.1 draft and v0.2.0 assets are unchanged.
 
 | Check | Current evidence |
 |---|---|
@@ -98,15 +98,15 @@ node audit/remediation/osv-scan.mjs       # viewer: 0/269, desktop: 0/266
 | Mixed-unit ROI numerical regressions | **PASS locally** — incompatible RWVM units and RWVM/VOI semantics reject; valid homogeneous measurements persist and export |
 | ROI browser regression | **20 / 20 PASS locally** — synthetic DICOM fixtures; not clinical or human-factors validation |
 | Release provenance tests | **7 / 7 PASS locally**, including wrong-commit rejection, unsafe ZIP rejection, and mocked end-to-end assembly from same-commit producers |
-| Flip/rotate pixel restoration | Not run on this Windows host because the harness uses Linux-only shell commands; the Ubuntu workflow is required and its pixel assertions are unchanged |
-| Full browser regression workflow | **NOT RUN on the current candidate**; previously recorded 394 checks are historical. The updated workflow is configured for 405 checks |
-| Python validators | **120 / 120 PASS locally on Python 3.13.5** across the five validator scripts; GitHub Python 3.12 qualification is not evidenced here |
-| OSV dependency scan | **0 hits** in 269 viewer and 266 desktop locked packages locally; GitHub dependency/license workflow has not run on the committed candidate |
-| Production license scan | **PASS locally** — 101 viewer production packages use allowed licenses; desktop has no production dependencies |
+| Flip/rotate pixel restoration | The unchanged pixel-comparison checks passed in Ubuntu run 46990025493 on superseded candidate `cd11407`; the Windows-local harness is unavailable and later source revisions require exact-SHA evidence |
+| Full browser regression workflow | All **405 checks passed** on superseded candidate `cd11407`; use the Actions run and acceptance report to confirm the exact revision under review |
+| Python validators | **120 / 120 PASS locally on Python 3.13.5**; GitHub Python 3.12 validators passed on superseded candidate `cd11407` |
+| OSV dependency scan | **0 hits** locally; GitHub dependency scan passed on superseded candidate `cd11407` |
+| Production license scan | **PASS locally**; GitHub license scan passed on superseded candidate `cd11407` |
 | Orthanc DICOMweb integration | **8 / 8 PASS locally** against isolated Orthanc 1.13.1 with synthetic DICOM; this does not establish enterprise PACS interoperability |
-| Windows NSIS installer | Previously staged installer is **not qualified and not tied to this candidate**. Updated workflow is unexecuted; native dialogs, ordinary-user operation, DICOM import, MPR, upgrades, rollback, and preservation remain unverified |
-| Linux AppImage | Updated workflow is unexecuted. No v0.2.1 AppImage or runtime qualification is claimed |
+| Windows NSIS installer | Superseded candidate workflow failed before installer generation due to a pre-build Electron license-file check. Native dialogs, ordinary-user operation, DICOM import, MPR, upgrades, rollback, and preservation remain unverified |
+| Linux AppImage | No full Linux runtime qualification is claimed here; verify any package against the exact-source workflow evidence |
 | Visual/DPR review and 30-minute soak | Previously reported local results are historical; they have not been repeated against the final committed candidate. The checked-in screenshot uses a synthetic phantom, not representative CT/MRI/X-ray clinical studies |
 | Clinical / regulatory status | **`ENGINEERING_PROTOTYPE_ONLY`**; clinical, diagnostic, and production use remain unauthorized |
 
-Release decision is **BLOCKED**. The build, package, and provenance workflows must run successfully against one immutable committed revision; Windows and Linux platform qualification must be completed to the scope in the acceptance report; checksums and evidence must then be regenerated and independently verified. `VIARA/validation/V021_SHA256SUMS` records byte integrity only for its listed files, including historical unqualified artifacts; it does not establish provenance or release qualification. The unpublished v0.2.1 draft has not been changed, and v0.2.0 assets remain untouched.
+Release decision is **BLOCKED**. Workflow outcomes are revision-specific and do not qualify a later commit automatically. Windows and Linux platform qualification must be completed to the scope in the acceptance report; checksums and evidence must then be regenerated and independently verified. `VIARA/validation/V021_SHA256SUMS` records byte integrity only for its listed files, including historical unqualified artifacts; it does not establish provenance or release qualification. The unpublished v0.2.1 draft has not been changed, and v0.2.0 assets remain untouched.

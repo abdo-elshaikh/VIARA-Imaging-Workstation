@@ -91,6 +91,12 @@ jobs:
           chmod +x "${images[0]}"
           "${images[0]}" --appimage-extract
           diff -rq ../../apps/viewer/dist squashfs-root/resources/viewer-dist
+          chromium_licenses=$(find squashfs-root -type f -name 'LICENSES.chromium.html' -print -quit)
+          if [[ -z "$chromium_licenses" ]]; then
+            echo "Extracted Electron runtime does not contain LICENSES.chromium.html." >&2
+            exit 1
+          fi
+          echo "Extracted Electron runtime contains Chromium license notices: $chromium_licenses"
           echo "AppImage embedded viewer matches the qualified distribution."
       - name: Headless AppImage extract-and-run desktop smoke
         id: desktop_smoke
@@ -122,6 +128,7 @@ jobs:
               appImage: {
                 generated: true,
                 embeddedViewerMatchesQualifiedDistribution: process.env.EMBEDDED_VIEWER_RESULT,
+                electronRuntimeLicenses: 'present',
                 extractAndRunSmoke: process.env.DESKTOP_SMOKE_RESULT,
                 smokeQualification: 'headless-only',
               },
@@ -160,6 +167,9 @@ jobs:
           if [[ ! -f "$evidence_root/verification-evidence.json" ]]; then
             node -e "
               const fs = require('fs');
+              const releasePath = 'apps/desktop/release';
+              const generated = fs.existsSync(releasePath) &&
+                fs.readdirSync(releasePath).some(name => name.endsWith('.AppImage'));
               const evidence = {
                 sourceCommit: process.env.GITHUB_SHA,
                 workflowRunId: Number(process.env.GITHUB_RUN_ID),
@@ -168,6 +178,7 @@ jobs:
                   generated,
                   buildOutcome: process.env.BUILD_RESULT,
                   embeddedViewerMatchesQualifiedDistribution: process.env.EMBEDDED_VIEWER_RESULT,
+                  electronRuntimeLicenses: process.env.EMBEDDED_VIEWER_RESULT === 'success' ? 'present' : 'not-verified',
                   extractAndRunSmoke: process.env.DESKTOP_SMOKE_RESULT,
                   smokeQualification: 'headless-only',
                 },

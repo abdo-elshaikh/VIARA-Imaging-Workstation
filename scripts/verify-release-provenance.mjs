@@ -691,6 +691,7 @@ export async function verifyReleaseProvenance(env = process.env) {
     windowsEvidence.installer?.generated !== true ||
     windowsEvidence.installer?.cleanHostedRunnerInstall !== 'passed' ||
     windowsEvidence.installer?.installedEmbeddedViewerMatchesQualifiedDistribution !== 'passed' ||
+    windowsEvidence.installer?.electronRuntimeLicenses !== 'present' ||
     windowsEvidence.installer?.firstLaunchViewerMount !== 'passed' ||
     windowsEvidence.installer?.ipcAbuseProbes !== 'passed' ||
     windowsEvidence.installer?.navigationPolicyProbes !== 'passed'
@@ -706,6 +707,7 @@ export async function verifyReleaseProvenance(env = process.env) {
   if (
     linuxEvidence.appImage?.generated !== true ||
     linuxEvidence.appImage?.embeddedViewerMatchesQualifiedDistribution !== 'success' ||
+    linuxEvidence.appImage?.electronRuntimeLicenses !== 'present' ||
     linuxEvidence.appImage?.extractAndRunSmoke !== 'success'
   ) {
     fail('Linux package evidence does not record AppImage generation, embedded viewer identity, and extract-and-run smoke success.');

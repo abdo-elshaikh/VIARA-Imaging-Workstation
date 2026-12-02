@@ -9,9 +9,10 @@ INSTALLED electron package in apps/desktop/node_modules.
 Shipped runtime
 ---------------
   electron@45.5.0 — MIT
-  The Electron binary is the desktop shell runtime. It bundles
-  Chromium, Node.js and V8; their licences ship inside the
-  AppImage as LICENSES.chromium.html (present in the installed electron dist).
+  The Electron binary bundles Chromium, Node.js and V8. The
+  package workflows verify LICENSES.chromium.html in the final
+  installed/extracted runtime; pre-build files
+  in node_modules/electron/dist: present.
 
 Viewer closure (not duplicated here)
 ------------------------------------
