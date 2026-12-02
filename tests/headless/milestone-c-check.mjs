@@ -246,9 +246,18 @@ try {
   const exportPath = path.join(TMP, 'export.json');
   await download.saveAs(exportPath);
   const exported = JSON.parse(fs.readFileSync(exportPath, 'utf8'));
-  const exportedText = JSON.stringify(exported);
-  check('C1 export JSON contains distance 50 mm', exportedText.includes('50') && /"kind"\s*:\s*"distance"/.test(exportedText),
-    `export keys: ${Object.keys(exported).join(',')}`);
+  const exportedMeasurements = Array.isArray(exported?.studies)
+    ? exported.studies.flatMap((study) => Array.isArray(study?.measurements) ? study.measurements : [])
+    : [];
+  const exportedDistance = exportedMeasurements.find((measurement) => measurement?.kind === 'distance');
+  check(
+    'C1 export JSON contains calibrated distance ~50 mm',
+    exportedDistance?.calibrated === true &&
+      exportedDistance?.unit === 'mm' &&
+      Number.isFinite(exportedDistance?.valueMm) &&
+      Math.abs(exportedDistance.valueMm - 50) <= 0.1,
+    `distance record: ${JSON.stringify(exportedDistance ?? null)}`,
+  );
   // delete the distance measurement, then re-import the export
   const panel2 = page.locator('section[aria-label="Measurements and key images"]');
   const distItem = panel2.locator('.mp-item', { hasText: '50.0 mm' }).first();
