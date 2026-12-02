@@ -39,8 +39,9 @@ budget for concurrent large imports has not been independently measured.
   trailing bytes rejected, no uncaught browser errors.
 - `validate_v021_standards.py`: 12/12 passed; includes real fixture checks and
   an independently generated odd-length stream.
-- A 30-minute browser memory/performance soak is in progress. The earlier
-  10-second exploratory run is not accepted as soak evidence.
+- The final 30-minute browser memory/performance soak passed: 1,804.2 seconds,
+  515 MPR-ready loops, 0.00752 MB/loop steady-state slope, zero page/console
+  errors, and clean cache/study closes.
 
 ## Limits
 
