@@ -275,9 +275,11 @@ try {
   check('F2 study-date labels shown (2026-01-15 current, 2025-12-01 prior)',
     cmpText.includes('2026-01-15') && cmpText.includes('2025-12-01'),
     cmpText.replace(/\n/g, ' | ').slice(0, 300));
+  const priorFirstSlice = page.locator('.comparison-group').nth(1).getByText('Slice 1 / 3');
+  await priorFirstSlice.first().waitFor({ timeout: 15000 });
   check('F2 prior viewport shows its first slice (Slice 1 / 3)',
-    (await page.locator('.comparison-group').nth(1).getByText('Slice 1 / 3').count()) >= 1,
-    'prior group Slice 1 / 3 present');
+    (await priorFirstSlice.count()) >= 1,
+    `prior group Slice 1 / 3 matches=${await priorFirstSlice.count()}`);
 
   // ---- F3: linked scroll (shared Frame of Reference) --------------------
   const linkScrollBox = page.locator('.comparison-picker input[type="checkbox"]').first();
