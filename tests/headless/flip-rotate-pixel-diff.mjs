@@ -177,6 +177,11 @@ try {
       };
     });
   const shot = async (name) => {
+    const transformToggle = page.getByRole('button', { name: 'Transform tools', exact: true });
+    if ((await transformToggle.getAttribute('aria-expanded')) === 'true') {
+      await transformToggle.click();
+    }
+    await page.mouse.move(1399, 899);
     const p = path.join(TMP, `${name}.png`);
     await viewportCanvas.screenshot({ path: p });
     return p;
