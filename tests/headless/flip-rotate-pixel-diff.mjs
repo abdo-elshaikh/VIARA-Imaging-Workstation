@@ -165,7 +165,16 @@ try {
       const vp = window.__viaraRenderingEngine?.getViewport('viara-viewport-0');
       if (!vp) return null;
       const c = vp.getCamera();
-      return { flipHorizontal: !!c.flipHorizontal, flipVertical: !!c.flipVertical, rotation: vp.getRotation?.() ?? c.rotation ?? 0 };
+      return {
+        flipHorizontal: !!c.flipHorizontal,
+        flipVertical: !!c.flipVertical,
+        rotation: vp.getRotation?.() ?? c.rotation ?? 0,
+        position: Array.from(c.position ?? []),
+        focalPoint: Array.from(c.focalPoint ?? []),
+        viewUp: Array.from(c.viewUp ?? []),
+        viewPlaneNormal: Array.from(c.viewPlaneNormal ?? []),
+        parallelScale: c.parallelScale,
+      };
     });
   const shot = async (name) => {
     const p = path.join(TMP, `${name}.png`);
@@ -233,7 +242,8 @@ try {
   await page.getByRole('button', { name: 'Flip H', exact: true }).click();
   await sleep(800);
   const dFlipHBack = await pixelDiff(base, await shot('flipH-back'));
-  check('B-08 Flip H toggle restores baseline pixels exactly', dFlipHBack.changed === 0, JSON.stringify(dFlipHBack));
+  check('B-08 Flip H toggle restores baseline pixels exactly', dFlipHBack.changed === 0,
+    JSON.stringify({ diff: dFlipHBack, baseline: camBase, restored: await camera() }));
   await expectMarkers('B-10 markers back to baseline after Flip H toggle', { top: 'A', bottom: 'P', left: 'R', right: 'L' });
 
   // Flip V
@@ -263,7 +273,8 @@ try {
   await page.getByRole('button', { name: '⟳ 90°', exact: true }).click();
   await sleep(800);
   const dRotBack = await pixelDiff(flipV, await shot('flipV-rotBack'));
-  check('B-09 Rotate +90° restores the Flip V pixels exactly', dRotBack.changed === 0, `${dRotBack.changed} px differ from Flip V shot`);
+  check('B-09 Rotate +90° restores the Flip V pixels exactly', dRotBack.changed === 0,
+    JSON.stringify({ diff: dRotBack, flipped: camFlipV, restored: await camera() }));
   await expectMarkers('B-10 markers back to Flip V after Rotate +90°', { top: 'P', bottom: 'A', left: 'R', right: 'L' });
   // Clear Flip V: exact baseline again.
   await openTransform();
@@ -307,7 +318,8 @@ try {
   await page.getByRole('button', { name: 'Invert', exact: true }).click();
   await sleep(800);
   const dInvertBack = await pixelDiff(base, await shot('invert-back'));
-  check('CONTROL Invert toggle restores baseline pixels exactly', dInvertBack.changed === 0, JSON.stringify(dInvertBack));
+  check('CONTROL Invert toggle restores baseline pixels exactly', dInvertBack.changed === 0,
+    JSON.stringify({ diff: dInvertBack, baseline: camBase, restored: await camera() }));
 
   // ---- Phase 2: B-11 full-slab AvgIP in MPR ------------------------------
   // NOTE: import MERGES studies now (B-02 fix), so the viewport keeps
