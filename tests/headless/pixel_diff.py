@@ -18,13 +18,21 @@ def main() -> None:
     if a.shape != b.shape:
         print(json.dumps({"changed": -1, "total": int(a.size // 3),
                           "maxDiff": -1,
+                          "bbox": None,
                           "error": f"shape mismatch {a.shape} vs {b.shape}"}))
         return
     diff = np.abs(a - b).max(axis=2)
+    changed = np.argwhere(diff > 0)
+    bbox = None
+    if changed.size:
+        y0, x0 = changed.min(axis=0)
+        y1, x1 = changed.max(axis=0) + 1
+        bbox = [int(x0), int(y0), int(x1), int(y1)]
     print(json.dumps({
-        "changed": int((diff > 0).sum()),
+        "changed": int(changed.shape[0]),
         "total": int(diff.size),
         "maxDiff": int(diff.max()),
+        "bbox": bbox,
     }))
 
 

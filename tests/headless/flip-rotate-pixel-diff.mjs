@@ -254,7 +254,7 @@ try {
   await page.getByRole('button', { name: 'Flip H', exact: true }).click();
   await sleep(800);
   const dFlipHBack = await pixelDiff(base, await shot('flipH-back'));
-  check('B-08 Flip H toggle restores baseline pixels exactly', dFlipHBack.changed === 0, `${dFlipHBack.changed} px differ from baseline`);
+  check('B-08 Flip H toggle restores baseline pixels exactly', dFlipHBack.changed === 0, JSON.stringify(dFlipHBack));
   await expectMarkers('B-10 markers back to baseline after Flip H toggle', { top: 'A', bottom: 'P', left: 'R', right: 'L' });
 
   // Flip V
@@ -291,7 +291,7 @@ try {
   await page.getByRole('button', { name: 'Flip V', exact: true }).click();
   await sleep(800);
   const dClearV = await pixelDiff(base, await shot('base-restored'));
-  check('B-08 Flip V toggle restores baseline pixels exactly', dClearV.changed === 0, `${dClearV.changed} px differ from baseline`);
+  check('B-08 Flip V toggle restores baseline pixels exactly', dClearV.changed === 0, JSON.stringify(dClearV));
 
   // Rotate +90° from baseline, then +90° again (180°).
   await openTransform();
@@ -316,7 +316,7 @@ try {
   await page.getByRole('button', { name: '⟲ 90°', exact: true }).click();
   await sleep(800);
   const dRotRestore = await pixelDiff(base, await shot('base-restored-2'));
-  check('B-09 rotations restore baseline pixels exactly', dRotRestore.changed === 0, `${dRotRestore.changed} px differ from baseline`);
+  check('B-09 rotations restore baseline pixels exactly', dRotRestore.changed === 0, JSON.stringify(dRotRestore));
 
   // Invert control: proves the pixel-diff harness is sensitive.
   await openTransform();
@@ -328,7 +328,7 @@ try {
   await page.getByRole('button', { name: 'Invert', exact: true }).click();
   await sleep(800);
   const dInvertBack = await pixelDiff(base, await shot('invert-back'));
-  check('CONTROL Invert toggle restores baseline pixels exactly', dInvertBack.changed === 0, `${dInvertBack.changed} px differ from baseline`);
+  check('CONTROL Invert toggle restores baseline pixels exactly', dInvertBack.changed === 0, JSON.stringify(dInvertBack));
 
   // ---- Phase 2: B-11 full-slab AvgIP in MPR ------------------------------
   // NOTE: import MERGES studies now (B-02 fix), so the viewport keeps
