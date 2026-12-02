@@ -168,6 +168,20 @@ try {
       return { flipHorizontal: !!c.flipHorizontal, flipVertical: !!c.flipVertical, rotation: vp.getRotation?.() ?? c.rotation ?? 0 };
     });
   const shot = async (name) => {
+    // Phase 4 (harness measurement only — assertions unchanged): the
+    // Transform popover stays open after a transform click (Toolbar
+    // buttons do not close it), and its panel overlaps the top ~6 px
+    // of the viewport element. The baseline shot is taken with it
+    // closed, so every restore comparison (changed === 0) would
+    // otherwise count the popover's edge (~1218 px, max diff 36) as a
+    // rendering difference. Close it before every screenshot so all
+    // shots share the same chrome state. Diagnosed Dec 2, 2026 by
+    // diffing base vs flipH-back: bbox y 0-5, x 557-761, max |diff| 36.
+    const toggle = page.getByRole('button', { name: 'Transform tools', exact: true });
+    if ((await toggle.getAttribute('aria-expanded')) === 'true') {
+      await toggle.click();
+      await sleep(150);
+    }
     const p = path.join(TMP, `${name}.png`);
     await viewportEl.screenshot({ path: p });
     return p;
@@ -190,8 +204,19 @@ try {
   await expectMarkers('B-10 baseline markers A/P/R/L', { top: 'A', bottom: 'P', left: 'R', right: 'L' });
   const camBase = await camera();
   check('B-08/09 baseline camera (no flip, rotation 0)', camBase && !camBase.flipHorizontal && !camBase.flipVertical && camBase.rotation === 0, JSON.stringify(camBase));
+  // Phase 4 (harness navigation only — assertions unchanged): Flip H/V,
+  // Rotate +/-90 deg and Invert moved into the "Transform tools"
+  // popover (Toolbar.tsx), so the buttons are hidden until it is
+  // opened. The popover stays open across transform clicks (the
+  // buttons do not close it), but openTransform() re-opens it whenever
+  // it is closed, so every click below works regardless of state.
+  const openTransform = async () => {
+    const toggle = page.getByRole('button', { name: 'Transform tools', exact: true });
+    if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
+  };
 
   // Flip H
+  await openTransform();
   await page.getByRole('button', { name: 'Flip H', exact: true }).click();
   await sleep(800);
   const flipH = await shot('flipH');
@@ -203,9 +228,16 @@ try {
   // Clusters in the bottom ~30 px strip are excluded: the element
   // screenshot catches the viewport status overlay there (static DOM
   // text, not image content, so it correctly does NOT mirror).
+  // Phase 4: the top ~45 px are excluded for the same reason — the
+  // element screenshot also catches the "Slice 3 / 5 · WW 400 / WL 40"
+  // pill at top-left (bright DOM text, cy~24, cx 19-163), which
+  // correctly does NOT mirror on Flip H and produced 12 unmatched
+  // clusters. The phantom's own bright features (markers at cy 219 /
+  // 359, centre line, bottom band) all lie below y=45, so no image
+  // content is lost by the exclusion.
   {
     const { w, h } = await pngSize(base);
-    const inImage = (c) => c.n >= 15 && c.cy <= h - 30;
+    const inImage = (c) => c.n >= 15 && c.cy >= 45 && c.cy <= h - 30;
     const baseClusters = (await mapMarkers(base)).clusters.filter(inImage);
     const flipClusters = (await mapMarkers(flipH)).clusters.filter(inImage);
     const unmatched = baseClusters.filter(
@@ -218,6 +250,7 @@ try {
   const camFlipH = await camera();
   check('B-08 Flip H camera flipHorizontal=true', camFlipH?.flipHorizontal === true, JSON.stringify(camFlipH));
   // Flip H again restores the exact baseline pixels.
+  await openTransform();
   await page.getByRole('button', { name: 'Flip H', exact: true }).click();
   await sleep(800);
   const dFlipHBack = await pixelDiff(base, await shot('flipH-back'));
@@ -225,6 +258,7 @@ try {
   await expectMarkers('B-10 markers back to baseline after Flip H toggle', { top: 'A', bottom: 'P', left: 'R', right: 'L' });
 
   // Flip V
+  await openTransform();
   await page.getByRole('button', { name: 'Flip V', exact: true }).click();
   await sleep(800);
   const flipV = await shot('flipV');
@@ -235,6 +269,7 @@ try {
   check('B-08 Flip V camera flipVertical=true', camFlipV?.flipVertical === true, JSON.stringify(camFlipV));
 
   // Rotate -90° from the flipped-V state: must NOT clear flipV (B-09).
+  await openTransform();
   await page.getByRole('button', { name: '⟲ 90°', exact: true }).click();
   await sleep(800);
   const rotM90 = await shot('flipV-rotM90');
@@ -245,18 +280,21 @@ try {
   check('B-09 Rotate -90° camera rotation is 270 (normalised)', camRotM90?.rotation === 270, JSON.stringify(camRotM90));
   await expectMarkers('B-10 Flip V + Rotate -90° markers compose', { top: 'L', bottom: 'R', left: 'P', right: 'A' });
   // Rotate +90° returns to the exact Flip V pixels.
+  await openTransform();
   await page.getByRole('button', { name: '⟳ 90°', exact: true }).click();
   await sleep(800);
   const dRotBack = await pixelDiff(flipV, await shot('flipV-rotBack'));
   check('B-09 Rotate +90° restores the Flip V pixels exactly', dRotBack.changed === 0, `${dRotBack.changed} px differ from Flip V shot`);
   await expectMarkers('B-10 markers back to Flip V after Rotate +90°', { top: 'P', bottom: 'A', left: 'R', right: 'L' });
   // Clear Flip V: exact baseline again.
+  await openTransform();
   await page.getByRole('button', { name: 'Flip V', exact: true }).click();
   await sleep(800);
   const dClearV = await pixelDiff(base, await shot('base-restored'));
   check('B-08 Flip V toggle restores baseline pixels exactly', dClearV.changed === 0, `${dClearV.changed} px differ from baseline`);
 
   // Rotate +90° from baseline, then +90° again (180°).
+  await openTransform();
   await page.getByRole('button', { name: '⟳ 90°', exact: true }).click();
   await sleep(800);
   const dRot90 = await pixelDiff(base, await shot('rot90'));
@@ -264,24 +302,29 @@ try {
   await expectMarkers('B-10 Rotate +90° markers (clockwise)', { top: 'R', bottom: 'L', left: 'P', right: 'A' });
   const camRot90 = await camera();
   check('B-09 Rotate +90° camera rotation is 90, flips false', camRot90?.rotation === 90 && !camRot90.flipHorizontal && !camRot90.flipVertical, JSON.stringify(camRot90));
+  await openTransform();
   await page.getByRole('button', { name: '⟳ 90°', exact: true }).click();
   await sleep(800);
   await expectMarkers('B-10 Rotate 180° markers swap both axes', { top: 'P', bottom: 'A', left: 'L', right: 'R' });
   const camRot180 = await camera();
   check('B-09 Rotate 180° camera rotation is 180', camRot180?.rotation === 180, JSON.stringify(camRot180));
   // Two Rotate -90° steps return to the exact baseline.
+  await openTransform();
   await page.getByRole('button', { name: '⟲ 90°', exact: true }).click();
   await sleep(500);
+  await openTransform();
   await page.getByRole('button', { name: '⟲ 90°', exact: true }).click();
   await sleep(800);
   const dRotRestore = await pixelDiff(base, await shot('base-restored-2'));
   check('B-09 rotations restore baseline pixels exactly', dRotRestore.changed === 0, `${dRotRestore.changed} px differ from baseline`);
 
   // Invert control: proves the pixel-diff harness is sensitive.
+  await openTransform();
   await page.getByRole('button', { name: 'Invert', exact: true }).click();
   await sleep(800);
   const dInvert = await pixelDiff(base, await shot('invert'));
   check('CONTROL Invert changes rendered pixels (harness sensitivity)', dInvert.changed > 100000, `${dInvert.changed} px changed (audit control: 384,360)`);
+  await openTransform();
   await page.getByRole('button', { name: 'Invert', exact: true }).click();
   await sleep(800);
   const dInvertBack = await pixelDiff(base, await shot('invert-back'));

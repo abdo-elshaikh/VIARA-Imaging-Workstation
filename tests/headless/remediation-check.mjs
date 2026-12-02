@@ -345,6 +345,15 @@ try {
   await controlPage.locator('input[type=file]').first().setInputFiles(PHANTOM);
   await controlPage.getByText('Slice 1 / 5').first().waitFor({ timeout: 30000 });
   await sleep(1200);
+  // Phase 3 (harness navigation only — the assertion is unchanged):
+  // the seeded point label and key-image label live in the Measure
+  // tab, which is NOT the default tab (Info is). body.innerText()
+  // only includes the active tab's content, so the labels are
+  // invisible until the tab is opened — RB-A2 probe P2 proved the
+  // seed loads once the Measure tab is clicked. Before this change
+  // the control failed 25/26 identically at RB-A2 and Phase 2.
+  await controlPage.getByRole('tab', { name: /Measure/ }).click();
+  await sleep(500);
   const controlText = await controlPage.locator('body').innerText();
   check('R7-control staff seed is valid (label surfaces in web mode)',
     controlText.includes('STAFF-LEAK-PROBE') && controlText.includes('STAFF-KEY-IMAGE'),

@@ -6,6 +6,7 @@ import {
   type HangingProtocol,
 } from '../lib/hanging';
 import HangingProtocolPicker from './HangingProtocolPicker';
+import { t, type UiLanguage } from '../lib/i18n';
 import Icon, { type IconName } from './Icon';
 import { CINE_FPS_OPTIONS, type ActiveTool, type Voi } from './Viewport';
 
@@ -91,6 +92,8 @@ interface Props {
   presets?: WindowPreset[];
   /** Hidden tool IDs from PreferencesPanel toolbar customization. */
   hiddenTools?: ActiveTool[];
+  /** UI language for chrome labels (Phase 4 §12); defaults to English. */
+  language?: UiLanguage;
 }
 
 export default function Toolbar({
@@ -126,7 +129,9 @@ export default function Toolbar({
   onLabelsToggle = () => {},
   presets = WINDOW_PRESETS,
   hiddenTools = [],
+  language = 'en',
 }: Props) {
+  const lang: UiLanguage = language;
   /**
    * Icon-only tool button. The accessible name comes from the explicit
    * aria-label (identical to the old text label), and the title tooltip
@@ -139,17 +144,19 @@ export default function Toolbar({
    * caption renders above the group; the default (off) toolbar is
    * byte-identical to the icon-only one, so the 50.0 mm distance
    * verification still holds for the default state.
-   * A4-02: in MPR mode measurement tools are disabled with the reason
-   * (measurements are not available on MPR planes) — App also
-   * deactivates any measurement tool on entering MPR, so none can
-   * show active there.
+   * A4-02: in MPR mode the STACK measurement tools are disabled
+   * with the reason (they are not verified on volume viewports) —
+   * App also deactivates any measurement tool on entering MPR, so
+   * none can show active there. Phase 3 (§11): the MPR view has
+   * its own Measure toggle for distances on reformatted planes, so
+   * the reason now points there instead of claiming no measurement
+   * exists on MPR planes.
    */
   const [openMenu, setOpenMenu] = useState<'layout' | 'moreTools' | 'transform' | 'windowCine' | null>(null);
   const toggleMenu = (m: 'layout' | 'moreTools' | 'transform' | 'windowCine') =>
     setOpenMenu((prev) => (prev === m ? null : m));
 
-  const MPR_MEASUREMENT_DISABLED_REASON =
-    'Measurements are not available on MPR planes — use the stack view to measure.';
+  const MPR_MEASUREMENT_DISABLED_REASON = t(lang, 'mprMeasureDisabled');
   const measurementsDisabledInMpr = viewMode === 'mpr';
   const toolButton = (
     tool: ActiveTool,
@@ -196,17 +203,17 @@ export default function Toolbar({
           className={openMenu === 'layout' ? 'active' : ''}
           onClick={() => toggleMenu('layout')}
           aria-expanded={openMenu === 'layout'}
-          aria-label="Choose viewport layout"
-          title="Select viewport grid layout"
+          aria-label={t(lang, 'layoutChoose')}
+          title={t(lang, 'layoutTitle')}
         >
           <Icon name={currentLayoutIcon} />
           <span className="caret">▾</span>
         </button>
         <span
           className={`toolbar-group toolbar-popover${openMenu === 'layout' ? ' is-open' : ' is-closed'}`}
-          aria-label="Layout"
+          aria-label={t(lang, 'layoutGroup')}
         >
-          {groupCaption('Layout')}
+          {groupCaption(t(lang, 'layoutGroup'))}
           {LAYOUTS.map((l) => (
             <button
               key={l.id}
@@ -215,7 +222,7 @@ export default function Toolbar({
                 onLayoutChange(l.id);
                 setOpenMenu(null);
               }}
-              title={`${l.label} layout (${l.slots} viewport${l.slots === 1 ? '' : 's'})`}
+              title={`${l.label} ${t(lang, 'layoutWord')} (${l.slots} ${t(lang, l.slots === 1 ? 'viewportSingular' : 'viewportPlural')})`}
               aria-label={l.label}
             >
               <Icon name={LAYOUT_ICONS[l.id]} />
@@ -223,7 +230,7 @@ export default function Toolbar({
           ))}
           {onCustomGridChange && (
             <select
-              aria-label="Custom layout grid"
+              aria-label={t(lang, 'customGridLabel')}
               className={layout === 'custom' ? 'active' : ''}
               value={layout === 'custom' ? `${customGrid.rows}x${customGrid.cols}` : ''}
               onChange={(e) => {
@@ -234,7 +241,7 @@ export default function Toolbar({
                   setOpenMenu(null);
                 }
               }}
-              title="Custom viewport grid (R×C)"
+              title={t(lang, 'customGridTitle')}
             >
               <option value="" disabled>
                 R×C
@@ -254,20 +261,20 @@ export default function Toolbar({
           className={fullscreen ? 'active' : ''}
           onClick={onToggleFullscreen}
           disabled={!hasImages}
-          title={fullscreen ? 'Restore viewport grid (F)' : 'Maximize active viewport (F)'}
-          aria-label={fullscreen ? 'Restore grid' : 'Maximize viewport'}
+          title={fullscreen ? t(lang, 'fullscreenRestoreTitle') : t(lang, 'fullscreenMaxTitle')}
+          aria-label={fullscreen ? t(lang, 'fullscreenRestore') : t(lang, 'fullscreenMax')}
         >
           <Icon name={fullscreen ? 'minimize' : 'maximize'} />
         </button>
       )}
       <span className="sep" />
-      <span className="toolbar-group" aria-label="View mode">
-        {groupCaption('View')}
+      <span className="toolbar-group" aria-label={t(lang, 'viewGroup')}>
+        {groupCaption(t(lang, 'viewCaption'))}
         <button
           className={viewMode === 'stack' ? 'active' : ''}
           onClick={() => onViewModeChange('stack')}
-          aria-label="Stack"
-          title="Stack view: 2D slices, measurements, cine"
+          aria-label={t(lang, 'viewStack')}
+          title={t(lang, 'viewStackTitle')}
         >
           <Icon name="stack" />
           <span className="mode-text-label">Stack</span>
@@ -275,12 +282,12 @@ export default function Toolbar({
         <button
           className={viewMode === 'mpr' ? 'active' : ''}
           onClick={() => onViewModeChange('mpr')}
-          aria-label="MPR"
+          aria-label={t(lang, 'viewMpr')}
           disabled={!mprAvailable}
           title={
             mprAvailable
-              ? 'MPR view: axial / coronal / sagittal reformats, crosshairs, projections, 3D'
-              : 'MPR needs a series with at least 2 slices'
+              ? t(lang, 'viewMprTitle')
+              : t(lang, 'viewMprUnavailable')
           }
         >
           <Icon name="cube" />
@@ -293,21 +300,22 @@ export default function Toolbar({
         onSelect={onProtocolChange}
         disabled={!hasImages}
         isOverride={isOverride}
+        language={language}
       />
       <span className="sep" />
-      <span className="toolbar-group" aria-label="View tools">
-        {groupCaption('View tools')}
-        {toolButton('windowlevel', 'contrast', 'WW / WL', 'Left-drag to change window width / level')}
-        {toolButton('zoom', 'zoom', 'Zoom', 'Left-drag to zoom')}
-        {toolButton('pan', 'move', 'Pan', 'Left-drag to pan')}
-        {toolButton('probe', 'probe', 'Probe', 'Inspect pixel intensity & LPS coordinates (I)')}
+      <span className="toolbar-group" aria-label={t(lang, 'viewToolsGroup')}>
+        {groupCaption(t(lang, 'viewToolsGroup'))}
+        {toolButton('windowlevel', 'contrast', t(lang, 'toolWindowLevel'), t(lang, 'toolWindowLevelTitle'))}
+        {toolButton('zoom', 'zoom', t(lang, 'toolZoom'), t(lang, 'toolZoomTitle'))}
+        {toolButton('pan', 'move', t(lang, 'toolPan'), t(lang, 'toolPanTitle'))}
+        {toolButton('probe', 'probe', t(lang, 'toolProbe'), t(lang, 'toolProbeTitle'))}
       </span>
-      <span className="toolbar-group" aria-label="Measurement tools">
-        {groupCaption('Measure')}
-        {toolButton('measure', 'ruler', 'Measure', 'Click two points to measure a distance', true)}
-        {toolButton('angle', 'angle', 'Angle', 'Click the vertex first, then two points', true)}
-        {toolButton('roiEllipse', 'ellipse', 'Ellipse ROI', 'Drag to draw an ellipse ROI (mean / SD / area)', true)}
-        {toolButton('roiRect', 'rect', 'Rect ROI', 'Drag to draw a rectangle ROI (mean / SD / area)', true)}
+      <span className="toolbar-group" aria-label={t(lang, 'measureGroup')}>
+        {groupCaption(t(lang, 'measureGroup'))}
+        {toolButton('measure', 'ruler', t(lang, 'toolMeasure'), t(lang, 'toolMeasureTitle'), true)}
+        {toolButton('angle', 'angle', t(lang, 'toolAngle'), t(lang, 'toolAngleTitle'), true)}
+        {toolButton('roiEllipse', 'ellipse', t(lang, 'toolRoiEllipse'), t(lang, 'toolRoiEllipseTitle'), true)}
+        {toolButton('roiRect', 'rect', t(lang, 'toolRoiRect'), t(lang, 'toolRoiRectTitle'), true)}
       </span>
       <div className="toolbar-dropdown-anchor">
         <button
@@ -315,23 +323,23 @@ export default function Toolbar({
           className={secondaryToolsActive || openMenu === 'moreTools' ? 'active' : ''}
           onClick={() => toggleMenu('moreTools')}
           aria-expanded={openMenu === 'moreTools'}
-          aria-label="More measurement and inspection tools"
-          title="Magnify, Cobb Angle, Bidirectional, Polygon ROI, Freehand ROI, Point, Text"
+          aria-label={t(lang, 'moreToolsLabel')}
+          title={t(lang, 'moreToolsTitle')}
         >
           <Icon name="sliders" />
           <span className="caret">▾</span>
         </button>
         <span
           className={`toolbar-group toolbar-popover${openMenu === 'moreTools' ? ' is-open' : ' is-closed'}`}
-          aria-label="More tools"
+          aria-label={t(lang, 'moreToolsGroup')}
         >
-          {toolButton('magnify', 'magnify', 'Magnify', '2.5× magnifying glass lens (Z)')}
-          {toolButton('cobb', 'cobb', 'Cobb Angle', 'Click two lines to measure Cobb angle (C)', true)}
-          {toolButton('bidirectional', 'bidirectional', 'Bidirectional', 'Long & short axis measurement (D)', true)}
-          {toolButton('roiPolygon', 'polygon', 'Polygon ROI', 'Click vertices, double-click to close (G)', true)}
-          {toolButton('roiFreehand', 'freehand', 'Freehand ROI', 'Drag to draw a freehand ROI (H)', true)}
-          {toolButton('point', 'pin', 'Point', 'Click to drop a labelled point', true)}
-          {toolButton('text', 'text', 'Text', 'Click, then type an annotation', true)}
+          {toolButton('magnify', 'magnify', t(lang, 'toolMagnify'), t(lang, 'toolMagnifyTitle'))}
+          {toolButton('cobb', 'cobb', t(lang, 'toolCobb'), t(lang, 'toolCobbTitle'), true)}
+          {toolButton('bidirectional', 'bidirectional', t(lang, 'toolBidirectional'), t(lang, 'toolBidirectionalTitle'), true)}
+          {toolButton('roiPolygon', 'polygon', t(lang, 'toolRoiPolygon'), t(lang, 'toolRoiPolygonTitle'), true)}
+          {toolButton('roiFreehand', 'freehand', t(lang, 'toolRoiFreehand'), t(lang, 'toolRoiFreehandTitle'), true)}
+          {toolButton('point', 'pin', t(lang, 'toolPoint'), t(lang, 'toolPointTitle'), true)}
+          {toolButton('text', 'text', t(lang, 'toolText'), t(lang, 'toolTextTitle'), true)}
         </span>
       </div>
       <span className="sep" />
@@ -341,22 +349,22 @@ export default function Toolbar({
           className={openMenu === 'transform' ? 'active' : ''}
           onClick={() => toggleMenu('transform')}
           aria-expanded={openMenu === 'transform'}
-          aria-label="Transform tools"
-          title="Rotate & Flip active viewport"
+          aria-label={t(lang, 'transformLabel')}
+          title={t(lang, 'transformTitle')}
         >
           <Icon name="rotateCw" />
           <span className="caret">▾</span>
         </button>
         <span
           className={`toolbar-group toolbar-popover${openMenu === 'transform' ? ' is-open' : ' is-closed'}`}
-          aria-label="Transform"
+          aria-label={t(lang, 'transformGroup')}
         >
-          {groupCaption('Transform')}
+          {groupCaption(t(lang, 'transformGroup'))}
           <button
             onClick={() => onRotate(-90)}
             disabled={!hasImages}
-            title="Rotate -90° (active viewport)"
-            aria-label="⟲ 90°"
+            title={t(lang, 'rotateMinusTitle')}
+            aria-label={t(lang, 'rotateCcwLabel')}
           >
             <Icon name="rotateCcw" />
             <span>90°</span>
@@ -364,8 +372,8 @@ export default function Toolbar({
           <button
             onClick={() => onRotate(90)}
             disabled={!hasImages}
-            title="Rotate +90° (active viewport)"
-            aria-label="⟳ 90°"
+            title={t(lang, 'rotatePlusTitle')}
+            aria-label={t(lang, 'rotateCwLabel')}
           >
             <Icon name="rotateCw" />
             <span>90°</span>
@@ -373,35 +381,35 @@ export default function Toolbar({
           <button
             onClick={onFlipH}
             disabled={!hasImages}
-            title="Flip horizontal (active viewport)"
-            aria-label="Flip H"
+            title={t(lang, 'flipHTitle')}
+            aria-label={t(lang, 'flipH')}
           >
             <Icon name="flipH" />
           </button>
-          <button onClick={onFlipV} disabled={!hasImages} title="Flip vertical (active viewport)" aria-label="Flip V">
+          <button onClick={onFlipV} disabled={!hasImages} title={t(lang, 'flipVTitle')} aria-label={t(lang, 'flipV')}>
             <Icon name="flipV" />
           </button>
           <button
             className={invert ? 'active' : ''}
             onClick={() => onInvertChange(!invert)}
             disabled={!hasImages}
-            title="Invert grayscale (active viewport)"
-            aria-label="Invert"
+            title={t(lang, 'invertTitle')}
+            aria-label={t(lang, 'invertTool')}
           >
             <Icon name="invert" />
           </button>
         </span>
       </div>
-      <span className="toolbar-group" aria-label="Cine and display">
-        {groupCaption('Cine')}
+      <span className="toolbar-group" aria-label={t(lang, 'cineGroup')}>
+        {groupCaption(t(lang, 'cineCaption'))}
         <button
           onClick={onCineToggle}
           disabled={!hasImages}
-          title="Play / pause stack cine (active viewport)"
-          aria-label={cinePlaying ? '⏸ Cine' : '▶ Cine'}
+          title={t(lang, 'cineToggleTitle')}
+          aria-label={cinePlaying ? `⏸ ${t(lang, 'cineLabel')}` : `▶ ${t(lang, 'cineLabel')}`}
         >
           <Icon name={cinePlaying ? 'pause' : 'play'} />
-          <span className="cine-label">Cine</span>
+          <span className="cine-label">{t(lang, 'cineLabel')}</span>
         </button>
         <div className="toolbar-dropdown-anchor">
           <button
@@ -409,20 +417,20 @@ export default function Toolbar({
             className={openMenu === 'windowCine' ? 'active' : ''}
             onClick={() => toggleMenu('windowCine')}
             aria-expanded={openMenu === 'windowCine'}
-            aria-label="Window Level & Cine controls"
-            title="Window Width/Level, Presets, and Cine FPS"
+            aria-label={t(lang, 'windowCineLabel')}
+            title={t(lang, 'windowCineTitle')}
           >
             <Icon name="contrast" />
             <span className="caret">▾</span>
           </button>
           <span
             className={`toolbar-group toolbar-popover${openMenu === 'windowCine' ? ' is-open' : ' is-closed'}`}
-            aria-label="Window and cine parameters"
+            aria-label={t(lang, 'windowCineGroup')}
           >
-            <label title="Cine speed (frames per second, active viewport)">
-              FPS
+            <label title={t(lang, 'fpsTitle')}>
+              {t(lang, 'fpsLabel')}
               <select
-                aria-label="Cine speed"
+                aria-label={t(lang, 'fpsAria')}
                 value={cineFps}
                 disabled={!hasImages}
                 onChange={(e) => {
@@ -438,7 +446,7 @@ export default function Toolbar({
               </select>
             </label>
             <label>
-              WW
+              {t(lang, 'wwLabel')}
               <input
                 type="number"
                 value={voi.windowWidth}
@@ -453,7 +461,7 @@ export default function Toolbar({
               />
             </label>
             <label>
-              WL
+              {t(lang, 'wlLabel')}
               <input
                 type="number"
                 value={voi.windowCenter}
@@ -467,7 +475,7 @@ export default function Toolbar({
               />
             </label>
             <select
-              aria-label="Window preset"
+              aria-label={t(lang, 'presetAria')}
               value=""
               onChange={(e) => {
                 const preset = presets.find((p) => p.name === e.target.value);
@@ -478,7 +486,7 @@ export default function Toolbar({
               disabled={!hasImages}
             >
               <option value="" disabled>
-                Preset…
+                {t(lang, 'presetPlaceholder')}
               </option>
               {presets.map((p) => (
                 <option key={p.name} value={p.name}>
@@ -488,7 +496,7 @@ export default function Toolbar({
             </select>
           </span>
         </div>
-        <button onClick={onClearMeasurements} disabled={!hasImages} title="Clear measurements on the active viewport's current image" aria-label="Clear measures">
+        <button onClick={onClearMeasurements} disabled={!hasImages} title={t(lang, 'clearMeasuresTitle')} aria-label={t(lang, 'clearMeasures')}>
           <Icon name="close" />
         </button>
       </span>
@@ -498,10 +506,10 @@ export default function Toolbar({
         aria-pressed={labelsVisible}
         title={
           labelsVisible
-            ? 'Hide tool labels (saved in Preferences)'
-            : 'Show tool labels next to the icons (saved in Preferences)'
+            ? t(lang, 'labelsHideTitle')
+            : t(lang, 'labelsShowTitle')
         }
-        aria-label="Toggle tool labels"
+        aria-label={t(lang, 'labelsToggle')}
       >
         <Icon name="text" />
       </button>

@@ -22,3 +22,8 @@ declare module 'node:path' {
 declare module 'node:url' {
   export function fileURLToPath(url: string | URL): string;
 }
+declare module 'node:crypto' {
+  export function createHash(algorithm: string): {
+    update(data: Uint8Array): { digest(encoding: 'hex'): string };
+  };
+}

@@ -20,11 +20,14 @@ import {
 import type { ImageGeometry, Vec3 } from './geometry';
 import {
   brushStroke,
+  extractSurfaceMesh,
   maskSlice,
+  meshVolumeMm3,
   regionGrow,
   segmentStats,
   thresholdSegment,
   type SegmentMask,
+  type SurfaceMesh,
 } from './segmentation';
 
 const ROWS = 64;
@@ -366,5 +369,33 @@ describe('maskSlice — overlay slices', () => {
     expect(() => maskSlice(mask, v, 'axial', 24)).toThrowError(RangeError);
     expect(() => maskSlice(mask, v, 'axial', -1)).toThrowError(RangeError);
     expect(() => maskSlice(mask, v, 'coronal', 64)).toThrowError(RangeError);
+  });
+});
+
+describe('mesh volume — analytic sphere phantom (Phase 3 §11)', () => {
+  it('meshVolumeMm3 is exact for a unit tetrahedron (divergence-theorem anchor)', () => {
+    // Outward-oriented faces of the tetrahedron (0,0,0),(1,0,0),(0,1,0),(0,0,1).
+    const mesh: SurfaceMesh = {
+      triangles: [
+        { v0: [0, 0, 0], v1: [0, 1, 0], v2: [1, 0, 0], normal: [0, 0, -1] },
+        { v0: [0, 0, 0], v1: [1, 0, 0], v2: [0, 0, 1], normal: [0, -1, 0] },
+        { v0: [0, 0, 0], v1: [0, 0, 1], v2: [0, 1, 0], normal: [-1, 0, 0] },
+        { v0: [1, 0, 0], v1: [0, 1, 0], v2: [0, 0, 1], normal: [1, 1, 1] },
+      ],
+      surfaceAreaMm2: 0,
+      triangleCount: 4,
+    };
+    expect(meshVolumeMm3(mesh)).toBeCloseTo(1 / 6, 12);
+  });
+
+  it('mesh volume of the r=10 mm sphere is within 10% of 4/3·π·r³', () => {
+    const v = makeSphereVolume();
+    const mask = thresholdSegment(v, LOWER, UPPER);
+    expect(countOnes(mask)).toBe(SPHERE_VOXELS);
+    const mesh = extractSurfaceMesh(mask, v);
+    expect(mesh.triangleCount).toBeGreaterThan(0);
+    const vol = meshVolumeMm3(mesh);
+    const analytic = (4 / 3) * Math.PI * SPHERE_RADIUS_MM ** 3;
+    expect(Math.abs(vol - analytic) / analytic).toBeLessThanOrEqual(0.1);
   });
 });

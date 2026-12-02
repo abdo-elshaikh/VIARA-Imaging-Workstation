@@ -1,0 +1,45 @@
+{
+  "results": [
+    {
+      "name": "MISMATCH body (first 1500)",
+      "ok": null,
+      "actual": "VIARA Imaging Workstation\nPROTOTYPE — NOT FOR CLINICAL USE\nVIARA Web Viewer\nViewer ready · 1 file(s)\nImport files\nImport folder\nClose study\nClose all\nSTUDIES (1)\n‹ Prev\nStudy 1 of 1\nNext ›\nQUAL^Phantom\nID: QUAL-001 · CT\nStudy UID: 1.2.826.0.1.3680043.8.49…\nno preview\nCT\n1 image · CT\nCompare studies\nCompare\n\nImport a second study of the same patient to compare.\n\nCache 0.0 MB / 512 MB · 1 images (tracked this session) · heap 18.0 MB\n▾\nCT — Axial + MPR (2x2)\nMR — Multi-series (2x2)\nDX / CR — Single image (1x1)\nUS — Dual (1x2)\nDefault — Single viewport (1x1)\n▾\n▾\n▾\nViewport 1\nactive\nCT\nQUAL^Phantom\n10 mm\nA\nP\nR\nL\nCould not load this image: it failed to decode — Decoded pixel data has 12288 values but the DICOM header declares 64x64 with SamplesPerPixel=1 (MONOCHROME2), which needs 4096 — the decoder returned 12288 values (3 component(s) per pixel), so the frame is inconsistent with its header and the image is not displayed.\nFrame\n/ 1\nFrame 1 / 1\nSelect a measurement tool to annotate.\nKey image\nInfo\nMeasure\n3D / Seg\nSystem\nMETADATA\nPatient ID\tQUAL-001\nPatient Name\tQUAL^Phantom\nStudy UID\t1.2.826.0.1.3680043.8.498.94670882929886684066987961935947920504\nSeries UID\t1.2.826.0.1.3680043.8.498.29795826672172321387112622369011747896\nSOP UID\t1.2.826.0.1.3680043.8.498.78365774074279075813128753286650068059\nModality\tCT\nStudy Date\t—\nSeries Description\t—\nInstance Number\t1\nRows\t64\nColumns\t64\nBits Stored\t8\nPhotometric Interpretation\tMONOCHROME2\nPixel Spacing\t1 \\ 1 mm\nImage Position (Patient)\t0, 0,"
+    },
+    {
+      "name": "MISMATCH no image rendered",
+      "ok": true,
+      "actual": "Slice 1/1 count=0"
+    },
+    {
+      "name": "MISMATCH explicit error names SamplesPerPixel=1 + 3 components",
+      "ok": true,
+      "actual": "error text present"
+    },
+    {
+      "name": "MISMATCH error says image is not displayed",
+      "ok": true,
+      "actual": "see body note"
+    },
+    {
+      "name": "MISMATCH no page errors",
+      "ok": true,
+      "actual": "none"
+    },
+    {
+      "name": "GOOD-JPEG renders Slice 1 / 1",
+      "ok": true,
+      "actual": "Slice 1 / 1 · WW 400 / WL 40"
+    },
+    {
+      "name": "GOOD-JPEG no decode error shown",
+      "ok": true,
+      "actual": "see body"
+    },
+    {
+      "name": "GOOD-JPEG no page errors",
+      "ok": true,
+      "actual": "none"
+    }
+  ],
+  "pageErrors": []
+}

@@ -13,9 +13,11 @@
  */
 
 import type { ActiveTool } from '../components/Viewport';
+import type { LayoutId } from '../components/Toolbar';
 import type { HangingProtocol } from './hanging';
 import type { UiLanguage } from './i18n';
 import {
+  ALL_ACTIVE_TOOLS,
   DEFAULT_MOUSE_BINDINGS,
   type KeyBindingsMap,
   type MouseBindings,
@@ -44,6 +46,30 @@ export const DEFAULT_OVERLAY_CONFIG: OverlayConfig = {
   orientationMarkers: true,
 };
 
+export interface WorkspacePreferences {
+  /** Last viewport layout (persisted; restored on next load). */
+  layout: LayoutId;
+  /** Custom grid for layout === 'custom'. */
+  customGrid: { rows: number; cols: number };
+  /** Series Browser collapsed. */
+  studiesCollapsed: boolean;
+  /** Clinical Inspector collapsed. */
+  inspectorCollapsed: boolean;
+  /** Series Browser width in px (null = default for the window size). */
+  sidebarWidthPx: number | null;
+  /** Clinical Inspector width in px (null = default for the window size). */
+  inspectorWidthPx: number | null;
+}
+
+export const DEFAULT_WORKSPACE_PREFERENCES: WorkspacePreferences = {
+  layout: '1x1',
+  customGrid: { rows: 2, cols: 2 },
+  studiesCollapsed: false,
+  inspectorCollapsed: false,
+  sidebarWidthPx: null,
+  inspectorWidthPx: null,
+};
+
 export interface ViewerPreferences {
   version: 1;
   /** User-added window presets (built-ins live in lib/windowing.ts). */
@@ -64,6 +90,8 @@ export interface ViewerPreferences {
   language: UiLanguage;
   /** Toolbar tool labels visible (A4-09 toggle). Default off. */
   labelsVisible: boolean;
+  /** Persisted workspace layout (Phase 4 §12). */
+  workspace: WorkspacePreferences;
 }
 
 export function defaultPreferences(): ViewerPreferences {
@@ -78,6 +106,7 @@ export function defaultPreferences(): ViewerPreferences {
     theme: 'obsidian',
     language: 'en',
     labelsVisible: false,
+    workspace: { ...DEFAULT_WORKSPACE_PREFERENCES },
   };
 }
 
@@ -135,6 +164,42 @@ export function loadPreferences(): ViewerPreferences {
         : 'obsidian';
     const language: UiLanguage = parsed.language === 'ar' ? 'ar' : 'en';
 
+    // Phase 4 (§12): persisted workspace layout. Every field is
+    // validated; anything unreadable falls back to the default.
+    const wsRaw = isRecord(parsed.workspace) ? parsed.workspace : {};
+    const clampWidth = (v: unknown): number | null =>
+      typeof v === 'number' && Number.isFinite(v)
+        ? Math.max(180, Math.min(420, Math.round(v)))
+        : null;
+    const layoutRaw = typeof wsRaw.layout === 'string' ? wsRaw.layout : '1x1';
+    const layout: LayoutId =
+      layoutRaw === '1x2' ||
+      layoutRaw === '2x1' ||
+      layoutRaw === '2x2' ||
+      layoutRaw === '2x3' ||
+      layoutRaw === '3x3' ||
+      layoutRaw === 'custom'
+        ? layoutRaw
+        : '1x1';
+    const gridRaw = isRecord(wsRaw.customGrid) ? wsRaw.customGrid : {};
+    const workspace: WorkspacePreferences = {
+      layout,
+      customGrid: {
+        rows:
+          typeof gridRaw.rows === 'number' && Number.isFinite(gridRaw.rows)
+            ? Math.max(1, Math.min(4, Math.round(gridRaw.rows)))
+            : 2,
+        cols:
+          typeof gridRaw.cols === 'number' && Number.isFinite(gridRaw.cols)
+            ? Math.max(1, Math.min(4, Math.round(gridRaw.cols)))
+            : 2,
+      },
+      studiesCollapsed: wsRaw.studiesCollapsed === true,
+      inspectorCollapsed: wsRaw.inspectorCollapsed === true,
+      sidebarWidthPx: clampWidth(wsRaw.sidebarWidthPx),
+      inspectorWidthPx: clampWidth(wsRaw.inspectorWidthPx),
+    };
+
     return {
       version: 1,
       customPresets: Array.isArray(parsed.customPresets)
@@ -152,8 +217,12 @@ export function loadPreferences(): ViewerPreferences {
         : [],
       keyBindings,
       mouseBindings: {
+        // Phase 4 (§12): the left binding is the tool active when the
+        // viewer opens — a stored value that is not a known tool id
+        // falls back to the default instead of arming nothing.
         left:
-          typeof mouseRaw.left === 'string'
+          typeof mouseRaw.left === 'string' &&
+          (ALL_ACTIVE_TOOLS as string[]).includes(mouseRaw.left)
             ? (mouseRaw.left as ActiveTool)
             : DEFAULT_MOUSE_BINDINGS.left,
         middle:
@@ -177,6 +246,7 @@ export function loadPreferences(): ViewerPreferences {
       theme,
       language,
       labelsVisible: parsed.labelsVisible === true,
+      workspace,
     };
   } catch {
     return fallback;

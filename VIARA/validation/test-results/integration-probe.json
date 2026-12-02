@@ -1,0 +1,141 @@
+{
+  "generatedAt": "2026-12-02T05:15:25.236Z",
+  "counts": {
+    "PASS": 20,
+    "NOT IMPLEMENTED": 2
+  },
+  "results": [
+    {
+      "id": "I1",
+      "name": "QIDO-RS GET /studies",
+      "status": "PASS",
+      "evidence": "HTTP 200, 4 studies (phantom, ROI, isolation A+B)"
+    },
+    {
+      "id": "I1b",
+      "name": "QIDO-RS PatientID filter",
+      "status": "PASS",
+      "evidence": "HTTP 200, 1 study for PatientID VIARA-PHANTOM-001"
+    },
+    {
+      "id": "I1c",
+      "name": "QIDO-RS limit=1",
+      "status": "PASS",
+      "evidence": "HTTP 200, 1 study"
+    },
+    {
+      "id": "I2",
+      "name": "QIDO-RS series list",
+      "status": "PASS",
+      "evidence": "HTTP 200, 2 series (main + oblique)"
+    },
+    {
+      "id": "I2b",
+      "name": "QIDO-RS instance list",
+      "status": "PASS",
+      "evidence": "HTTP 200, 5 instances"
+    },
+    {
+      "id": "I3",
+      "name": "WADO-RS whole instance",
+      "status": "PASS",
+      "evidence": "HTTP 200, 132160 bytes, byte-identical to IM-0001.dcm: true"
+    },
+    {
+      "id": "I4",
+      "name": "WADO-RS frame 1",
+      "status": "PASS",
+      "evidence": "HTTP 200, 131072 bytes, byte-identical to extracted PixelData (131072 bytes): true"
+    },
+    {
+      "id": "I5",
+      "name": "STOW-RS POST /studies (mock accepts)",
+      "status": "PASS",
+      "evidence": "HTTP 200, storedBytes=132271 of 132271 sent"
+    },
+    {
+      "id": "I5b",
+      "name": "STOW-RS stored instance retrievable afterwards",
+      "status": "NOT IMPLEMENTED",
+      "evidence": "POST returned 200 twice, but GET /studies/1.2.3.4.5.6.7.8.9/series -> HTTP 404 (Study not found: 1.2.3.4.5.6.7.8.9). Mock discards the STOW body (mock-dicomweb-server.mjs: STOW handler sends 200 + storedBytes, never mutates the catalogue). No persistence, no QIDO visibility."
+    },
+    {
+      "id": "B13",
+      "name": "Mock QIDO carries IssuerOfPatientID (00100021)",
+      "status": "NOT IMPLEMENTED",
+      "evidence": "ABSENT from mock studyJson — the mock cannot prove issuer honoring over the wire. B-13 is proven at app level: sync.ts canCompare missing-authority / authority-mismatch refusals + milestone-f-check 37/37 on dist index-CdvEGHc6.js (Phase 4 §6) + comparison fixtures patched with IssuerOfPatientID VIARA-HOSP-A."
+    },
+    {
+      "id": "S1",
+      "name": "Scoped: no token -> 401",
+      "status": "PASS",
+      "evidence": "HTTP 401 (Access Denied: No Token Provided)"
+    },
+    {
+      "id": "S1b",
+      "name": "Scoped: wrong token -> 401 INVALID_ACCESS_TOKEN",
+      "status": "PASS",
+      "evidence": "HTTP 401, code=INVALID_ACCESS_TOKEN"
+    },
+    {
+      "id": "S2",
+      "name": "Scoped: expired token -> 401 TOKEN_EXPIRED",
+      "status": "PASS",
+      "evidence": "HTTP 401, code=TOKEN_EXPIRED, error=Access token expired"
+    },
+    {
+      "id": "S3",
+      "name": "Scoped: bare /studies -> 200 [] + scoped header",
+      "status": "PASS",
+      "evidence": "HTTP 200, 0 studies, header=empty-study-browse"
+    },
+    {
+      "id": "S4",
+      "name": "Scoped: in-scope study -> 200",
+      "status": "PASS",
+      "evidence": "HTTP 200, 1 study"
+    },
+    {
+      "id": "S4b",
+      "name": "Scoped: out-of-scope UID -> 403",
+      "status": "PASS",
+      "evidence": "HTTP 403 (PACS viewer session is not scoped to this study)"
+    },
+    {
+      "id": "S4c",
+      "name": "Scoped: out-of-scope path -> 403",
+      "status": "PASS",
+      "evidence": "HTTP 403 (PACS viewer session is not scoped to this study)"
+    },
+    {
+      "id": "S5",
+      "name": "Renewal: POST /viewer-renew valid token -> 200 {viewerToken}",
+      "status": "PASS",
+      "evidence": "HTTP 200, viewerToken=phase5-renewed-token"
+    },
+    {
+      "id": "S5b",
+      "name": "Renewal: renewed token authorises QIDO",
+      "status": "PASS",
+      "evidence": "HTTP 200, 1 study"
+    },
+    {
+      "id": "S5c",
+      "name": "Renewal: expired token -> 401 TOKEN_EXPIRED",
+      "status": "PASS",
+      "evidence": "HTTP 401, error=Access token expired (note: renew endpoint returns the message without a code field, unlike the QIDO path which returns code TOKEN_EXPIRED — mock inconsistency, recorded, not a product defect)"
+    },
+    {
+      "id": "S5d",
+      "name": "Renewal: no token -> 401",
+      "status": "PASS",
+      "evidence": "HTTP 401"
+    },
+    {
+      "id": "S6",
+      "name": "STOW-RS under scoped token -> 200",
+      "status": "PASS",
+      "evidence": "HTTP 200"
+    }
+  ]
+}

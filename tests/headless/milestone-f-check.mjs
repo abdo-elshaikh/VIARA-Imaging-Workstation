@@ -298,6 +298,10 @@ try {
   // Change WW on the current viewport: the prior viewport must keep
   // rendering (linked VOI is applied, not a crash); the exact VOI
   // passthrough is covered by sync.test.ts (applyLinkedWindow).
+  // Phase 4 (harness navigation only): the WW/WL number inputs live
+  // inside the "Window Level & Cine controls" popover (Toolbar.tsx) —
+  // open it before filling WW.
+  await page.getByRole('button', { name: 'Window Level & Cine controls', exact: true }).click();
   await page.locator('label', { hasText: 'WW' }).locator('input[type="number"]').first().fill('800');
   await sleep(800);
   check('F3 linked window: prior viewport still renders after WW change',

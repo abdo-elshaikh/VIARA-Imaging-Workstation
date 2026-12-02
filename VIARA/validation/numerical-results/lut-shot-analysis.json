@@ -1,0 +1,70 @@
+{
+  "lut-voi-nonidentity.png": {
+    "shape": [
+      678,
+      868
+    ],
+    "mean_gray": 252.24616258125147,
+    "predicted": 255.0,
+    "diff": -2.7538374187485317,
+    "within_5": true
+  },
+  "lut-voi-identity.png": {
+    "shape": [
+      678,
+      868
+    ],
+    "mean_gray": 0.42126982883894154,
+    "predicted": 0.0,
+    "diff": 0.42126982883894154,
+    "within_5": true
+  },
+  "lut-modality-nonidentity.png": {
+    "shape": [
+      678,
+      868
+    ],
+    "mean_gray": 0.41752812801837785,
+    "predicted": 0.0,
+    "diff": 0.41752812801837785,
+    "within_5": true
+  },
+  "lut-modality-identity.png": {
+    "shape": [
+      678,
+      868
+    ],
+    "mean_gray": 0.4153157386378469,
+    "predicted": 0.0,
+    "diff": 0.4153157386378469,
+    "within_5": true
+  },
+  "lut-rwvm-linear.png": {
+    "shape": [
+      678,
+      868
+    ],
+    "mean_gray": 179.2528497837645,
+    "predicted": 180.6,
+    "diff": -1.347150216235491,
+    "within_5": true
+  },
+  "lut-rwvm-app.png": {
+    "shape": [
+      678,
+      868
+    ],
+    "mean_gray": 0.4388971554372134,
+    "predicted": 0.0,
+    "diff": 0.4388971554372134,
+    "within_5": true
+  },
+  "brain_differential": {
+    "nonidentity_mean": 245.76453172179149,
+    "identity_mean": 229.88191888340685,
+    "observed_diff": 15.882612838384631,
+    "predicted_diff": 19.9,
+    "diff_error": -4.017387161615368,
+    "within_5": true
+  }
+}

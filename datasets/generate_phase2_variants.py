@@ -32,9 +32,13 @@ unchanged; only the rescale / encoding changes.
       explicit error, never a blank viewport.
   datasets/synthetic-multiframe/MF-0001.dcm
       3 frames (NumberOfFrames=3), each 64x64 with a distinct uniform
-      value (frames read 100 / 150 / 200 HU). Witness for AUD-09: the
-      viewer today imports it as ONE image (first frame only); the
-      phase-2 check asserts that + the visible multiframe note.
+      value (frames read 100 / 150 / 200 HU). Witness for AUD-09:
+      multiframe is now FULLY supported (product completion) — the
+      viewer imports all 3 frames as 3 images with frame navigation;
+      the phase-2 check asserts Slice 1 / 3 on import and Slice 3 / 3
+      after navigating to frame 3. (Pre-completion the viewer imported
+      it as ONE image, first frame only, with a visible note — that
+      limitation is retired.)
 
 Idempotent: existing files are never rewritten (UIDs stay stable).
 Run: python3 datasets/generate_phase2_variants.py

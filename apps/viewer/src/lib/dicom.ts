@@ -12,6 +12,7 @@
 
 import * as dicomParser from 'dicom-parser';
 import { wadouri } from '@cornerstonejs/dicom-image-loader';
+import { inflateSync } from 'fflate';
 import {
   sortImagesByGeometry,
   type ImageGeometry,
@@ -33,6 +34,7 @@ import {
   type PixelPaddingRange,
   type RwvmInfo,
 } from './lut';
+import { registerModalityLutImage } from './modalityLutDisplay';
 
 export interface PerFrameMetadata {
   temporalPositionIndex?: number;
@@ -68,7 +70,7 @@ export interface ParsedDicom extends PatientIdentity {
   modalityLutPresent?: boolean;
   /** A2-04 — a VOI LUT Sequence (0028,3010) with at least one item is present. */
   voiLutPresent?: boolean;
-  /** A2-04 — a Real World Value Mapping Sequence (0040,9210) with at least one item is present. */
+  /** A2-04 — a Real World Value Mapping Sequence (0040,9096) with at least one item is present. */
   rwvmPresent?: boolean;
   /** Validated parsed Modality LUT (applied to pixel probe, ROI, and thumbnail). */
   modalityLut?: ParsedLut | null;
@@ -245,6 +247,79 @@ export function decodedPixelCountError(
       `Decoded pixel data has ${actualLength} values but ${rows}x${columns} ` +
       `with ${numberOfComponents} component(s) needs ${expected} — the decoder ` +
       `returned a corrupt frame and the image is not displayed.`
+    );
+  }
+  return null;
+}
+
+/**
+ * RB-B-05 (Phase 3, 2026-12-02) — the header-aware version of
+ * `decodedPixelCountError`. The old check trusted the LOADER's own
+ * component count, so a JPEG whose SOF declares 3 components for a
+ * DICOM file with SamplesPerPixel=1 passed it: the loader reported
+ * `numberOfComponents=3`, 64x64x3=12,288 matched the decoded length,
+ * and a silent all-black image was displayed (RB-B verified the
+ * loader returns ok=true with 12,288 zero bytes). This variant
+ * validates against the DICOM header's SamplesPerPixel instead, so
+ * the decoder's component count is itself checked against the header.
+ *
+ * Legitimate multi-component decodes are allowed:
+ * - SamplesPerPixel=3 decoded as RGBA (4 components): the loader
+ *   keeps an alpha channel — expected rows*columns*4.
+ * - PALETTE COLOR (SamplesPerPixel=1): the loader expands the palette
+ *   to RGB (3) or RGBA (4) — expected rows*columns*decodedComponents.
+ * - SamplesPerPixel=1 decoded as 1 component: expected rows*columns.
+ * Anything else — including a 3-component decode of a MONOCHROME2
+ * file — is refused loudly with the header values named, so the
+ * reader sees WHY instead of a black viewport. When the header SPP
+ * is unknown the check falls back to the loader-count behaviour.
+ */
+export function decodedPixelCountErrorForDicom(
+  rows: number | undefined,
+  columns: number | undefined,
+  samplesPerPixel: number | undefined,
+  photometricInterpretation: string | undefined,
+  decodedComponents: number | undefined,
+  actualLength: number | undefined,
+): string | null {
+  if (!rows || !columns || rows <= 0 || columns <= 0) {
+    return 'Decoded image has no usable dimensions (rows or columns missing) — the decoder returned an invalid frame and the image is not displayed.';
+  }
+  if (actualLength === undefined || actualLength === null) {
+    return 'Decoded image has no pixel data — the decoder returned an empty frame and the image is not displayed.';
+  }
+  if (
+    !samplesPerPixel || samplesPerPixel <= 0 ||
+    !decodedComponents || decodedComponents <= 0
+  ) {
+    // Header SPP unknown: fall back to validating against the
+    // loader's own component count (the A2-01 behaviour).
+    return decodedPixelCountError(rows, columns, decodedComponents, actualLength);
+  }
+  const isPalette =
+    photometricInterpretation === 'PALETTE COLOR' && samplesPerPixel === 1;
+  const expectedComponents =
+    isPalette || (samplesPerPixel === 3 && decodedComponents === 4)
+      ? decodedComponents
+      : samplesPerPixel;
+  const expected = rows * columns * expectedComponents;
+  if (actualLength !== expected) {
+    // Report the component count the DECODED DATA implies
+    // (actualLength / pixels), not the loader's numberOfComponents
+    // field: for the RB-B-05 file the field says 1 while the data
+    // carries 3 components' worth of values.
+    const pixels = rows * columns;
+    const implied =
+      actualLength % pixels === 0
+        ? `${actualLength / pixels} component(s) per pixel`
+        : 'a non-whole number of components per pixel';
+    return (
+      `Decoded pixel data has ${actualLength} values but the DICOM header ` +
+      `declares ${rows}x${columns} with SamplesPerPixel=${samplesPerPixel} ` +
+      `(${photometricInterpretation ?? 'unknown photometric interpretation'}), ` +
+      `which needs ${expected} — the decoder returned ${actualLength} values ` +
+      `(${implied}), so the frame is inconsistent with its header and the ` +
+      `image is not displayed.`
     );
   }
   return null;
@@ -542,7 +617,7 @@ export function readLutSequence(
 export interface LutInspection {
   modalityLut: LutSequenceRead;
   voiLut: LutSequenceRead;
-  /** Real World Value Mapping Sequence (0040,9210) present (any item). */
+  /** Real World Value Mapping Sequence (0040,9096) present (any item). */
   realWorldValueMappingPresent: boolean;
 }
 
@@ -554,7 +629,7 @@ export function inspectLutSequences(
     modalityLut: readLutSequence(dataSet, 'x00283000'),
     voiLut: readLutSequence(dataSet, 'x00283010'),
     realWorldValueMappingPresent:
-      sequenceDataSets(dataSet, 'x00409210').length > 0,
+      sequenceDataSets(dataSet, 'x00409096').length > 0,
   };
 }
 
@@ -569,22 +644,37 @@ export function lutSequenceWarnings(inspection: LutInspection): string[] {
   const warnings: string[] = [];
   const { modalityLut, voiLut, realWorldValueMappingPresent } = inspection;
   if (modalityLut.present && modalityLut.identity !== true) {
+    // RB-B-03 (2026-12-02): a valid non-identity Modality LUT IS applied —
+    // in place to the cached pixels for display (lib/modalityLutDisplay.ts)
+    // and to probe/ROI values — except when a non-identity stored rescale
+    // is present, in which case the loader's rescale is used instead
+    // (applying both would double-transform).
     warnings.push(
       modalityLut.identity === false
-        ? 'Modality LUT Sequence (0028,3000) present and is not the identity mapping — the LUT is not applied; displayed and measured values use the stored rescale (slope/intercept) only'
-        : 'Modality LUT Sequence (0028,3000) present but its mapping could not be verified as identity — the LUT is not applied; displayed and measured values use the stored rescale (slope/intercept) only',
+        ? 'Modality LUT Sequence (0028,3000) present and is not the identity mapping — the LUT is applied to displayed and measured values; when a non-identity stored rescale (slope/intercept) is present the rescale is used instead. 8-bit images whose LUT range exceeds 255 keep stored values on display (the probe still reports LUT-mapped values)'
+        : 'Modality LUT Sequence (0028,3000) present but its mapping could not be verified as identity — the first item is applied to display and measurements; additional items are not verified',
     );
   }
   if (voiLut.present && voiLut.identity !== true) {
+    // D-02 (2026-12-02): a valid non-identity VOI LUT IS applied — by the
+    // Cornerstone viewport as the display transfer function, and by the
+    // probe/ROI code with the same sampler (lib/lut.ts
+    // sampleVoiLutDisplayValue), so measurements are display values 0-255.
+    // Window width/level sets the LUT sampling range; it does not map
+    // values directly while a VOI LUT is present.
     warnings.push(
       voiLut.identity === false
-        ? 'VOI LUT Sequence (0028,3010) present and is not the identity mapping — the LUT is not applied; the viewer window width/level is used instead'
-        : 'VOI LUT Sequence (0028,3010) present but its mapping could not be verified as identity — the LUT is not applied; the viewer window width/level is used instead',
+        ? 'VOI LUT Sequence (0028,3010) present and is not the identity mapping — the LUT is applied to the display and to probe/ROI values (display values 0–255); window width/level sets the LUT sampling range instead of mapping values directly'
+        : 'VOI LUT Sequence (0028,3010) present but its mapping could not be verified as identity — the first item is applied to display and measurements; additional items are not verified',
     );
   }
   if (realWorldValueMappingPresent) {
+    // D-01: a linear RWVM IS applied to probe and ROI values (in
+    // real-world units); only the display keeps the stored rescale.
+    // Non-linear RWVM files never reach this warning — they are
+    // refused at import (see parseDicomInternal).
     warnings.push(
-      'Real World Value Mapping Sequence (0040,9210) present — real-world values are not applied; displayed and measured values use the stored rescale only',
+      'Real World Value Mapping Sequence (0040,9096) present — its linear mapping (slope/intercept) is applied to probe and ROI values in real-world units; the display uses the stored rescale',
     );
   }
   return warnings;
@@ -754,24 +844,46 @@ function readFrameTiming(
   };
 }
 
-/** Deflated Explicit VR Little Endian — valid DICOM, but this viewer
- * has no inflater for it (A2-03): such files are refused at import
- * with the transfer syntax named, never "not a readable DICOM file". */
+/** Deflated Explicit VR Little Endian — valid DICOM. D-03 (Phase 3,
+ * 2026-12-02): such files are now ACCEPTED via in-app inflate
+ * (`inflateDeflatedDicom`, fflate `unzlibSync`): the dataset is
+ * inflated losslessly and the file is rebuilt as Explicit VR Little
+ * Endian for parsing and loading, with a visible parse note. The old
+ * refusal ("no inflater is available") was inaccurate — fflate has
+ * been a dependency all along, and the legacy metadata path decoded
+ * Deflated byte-exact (RB-B). A file whose dataset cannot be inflated
+ * is still refused, with the inflate failure named. */
 export const DEFLATED_TRANSFER_SYNTAX_UID = '1.2.840.10008.1.2.1.99';
+export const EXPLICIT_VR_LITTLE_ENDIAN_UID = '1.2.840.10008.1.2.1';
+
+/** One File Meta Information (group 0002) element, with byte spans. */
+interface FileMetaElement {
+  group: number;
+  element: number;
+  vr: string;
+  /** Byte offset of the element's first tag byte. */
+  start: number;
+  /** Byte offset just past the element's value. */
+  end: number;
+  /** Byte offset of the element's value. */
+  valueOffset: number;
+  /** Length of the element's value in bytes. */
+  valueLength: number;
+}
 
 /**
- * A2-03 — read the Transfer Syntax UID (0002,0010) from the File
- * Meta Information without a full parse. The meta header is always
- * Explicit VR Little Endian: a 128-byte preamble + "DICM", then
- * group-0002 elements as tag (4 bytes) + VR (2) + length (2 bytes,
- * or 4 bytes after 2 reserved bytes for OB/OW/OF/SQ/UC/UR/UT/UN) +
- * value. Returns null when the file has no readable meta header —
- * the normal parse then reports the real problem. Returns the raw
- * UID string (trailing NULs and padding stripped) otherwise.
+ * Walk the File Meta Information (group 0002) of a Part-10 file and
+ * return every element's span plus the offset where the (deflated or
+ * plain) dataset starts. Returns null when the file has no readable
+ * meta header. The meta header is always Explicit VR Little Endian:
+ * a 128-byte preamble + "DICM", then group-0002 elements as tag
+ * (4 bytes) + VR (2) + length (2 bytes, or 4 bytes after 2 reserved
+ * bytes for OB/OW/OF/SQ/UC/UR/UT/UN) + value.
  */
-export function readTransferSyntaxUID(byteArray: Uint8Array): string | null {
+export function readFileMetaElements(
+  byteArray: Uint8Array,
+): { elements: FileMetaElement[]; datasetOffset: number } | null {
   if (byteArray.length < 132) return null;
-  // "DICM" at offset 128.
   if (
     byteArray[128] !== 0x44 ||
     byteArray[129] !== 0x49 ||
@@ -786,11 +898,12 @@ export function readTransferSyntaxUID(byteArray: Uint8Array): string | null {
     byteArray.byteLength,
   );
   const LONG_VRS = new Set(['OB', 'OW', 'OF', 'SQ', 'UC', 'UR', 'UT', 'UN']);
+  const elements: FileMetaElement[] = [];
   let offset = 132;
   while (offset + 8 <= byteArray.length) {
     const group = view.getUint16(offset, true);
     const element = view.getUint16(offset + 2, true);
-    if (group !== 0x0002) return null;
+    if (group !== 0x0002) break;
     const vr = String.fromCharCode(byteArray[offset + 4]!, byteArray[offset + 5]!);
     let length: number;
     let header = 8;
@@ -802,14 +915,138 @@ export function readTransferSyntaxUID(byteArray: Uint8Array): string | null {
       length = view.getUint16(offset + 6, true);
     }
     if (length === 0xffffffff) return null; // undefined length — cannot scan
-    if (element === 0x0010) {
-      if (offset + header + length > byteArray.length) return null;
-      const raw = byteArray.subarray(offset + header, offset + header + length);
-      return new TextDecoder('ascii').decode(raw).replace(/\0+$/, '').trim();
-    }
+    if (offset + header + length > byteArray.length) return null;
+    elements.push({
+      group,
+      element,
+      vr,
+      start: offset,
+      end: offset + header + length,
+      valueOffset: offset + header,
+      valueLength: length,
+    });
     offset += header + length;
   }
-  return null;
+  if (elements.length === 0) return null;
+  return { elements, datasetOffset: offset };
+}
+
+/**
+ * D-03 (Phase 3, 2026-12-02) — inflate a Deflated Explicit VR Little
+ * Endian file (1.2.840.10008.1.2.1.99) and rebuild it as Explicit VR
+ * Little Endian (1.2.840.10008.1.2.1): the 128-byte preamble + "DICM"
+ * + rebuilt group-0002 meta (same elements in the same order, with
+ * (0002,0010) replaced by the Explicit VR LE UID and (0002,0000)
+ * recomputed) + the inflated dataset bytes. DICOM Deflated is RAW
+ * deflate (RFC 1951, no zlib wrapper — verified against pydicom,
+ * which inflates it the same way; `unzlibSync` rejects it with
+ * "invalid zlib data"). The inflate is lossless, so pixel values are
+ * unchanged — verified against pydicom ground truth (pixel md5) in
+ * dicom-import.test.ts. Throws a precise Error when the input is not
+ * Deflated, has no readable meta, or the dataset cannot be inflated.
+ */
+export function inflateDeflatedDicom(byteArray: Uint8Array): Uint8Array<ArrayBuffer> {
+  const meta = readFileMetaElements(byteArray);
+  const tsElement = meta?.elements.find((e) => e.element === 0x0010);
+  if (!meta || !tsElement) {
+    throw new Error(
+      'Cannot inflate: the file has no readable File Meta Information (0002,0010) — it is not a Deflated DICOM file.',
+    );
+  }
+  const tsRaw = new TextDecoder('ascii')
+    .decode(byteArray.subarray(tsElement.valueOffset, tsElement.valueOffset + tsElement.valueLength))
+    .replace(/\0+$/, '')
+    .trim();
+  if (tsRaw !== DEFLATED_TRANSFER_SYNTAX_UID) {
+    throw new Error(
+      `Cannot inflate: Transfer Syntax UID is ${tsRaw || '(missing)'}, not Deflated (1.2.840.10008.1.2.1.99).`,
+    );
+  }
+  let inflated: Uint8Array;
+  try {
+    // DICOM Deflated is raw deflate (RFC 1951), NOT zlib-wrapped:
+    // fflate inflateSync, not unzlibSync.
+    inflated = inflateSync(byteArray.subarray(meta.datasetOffset));
+  } catch (err) {
+    throw new Error(
+      `Deflated dataset could not be inflated (${err instanceof Error ? err.message : String(err)}) — the file was refused at import.`,
+    );
+  }
+  if (inflated.length === 0) {
+    throw new Error(
+      'Deflated dataset could not be inflated (the inflated dataset is empty) — the file was refused at import.',
+    );
+  }
+  // Rebuild group 0002: original elements in original order, with
+  // (0002,0010) replaced by Explicit VR Little Endian.
+  const encodeStringElement = (
+    group: number,
+    element: number,
+    vr: string,
+    value: string,
+  ): Uint8Array => {
+    const raw = new TextEncoder().encode(value);
+    const padded = raw.length % 2 === 1 ? raw.length + 1 : raw.length;
+    const out = new Uint8Array(8 + padded);
+    const view = new DataView(out.buffer);
+    view.setUint16(0, group, true);
+    view.setUint16(2, element, true);
+    out[4] = vr.charCodeAt(0);
+    out[5] = vr.charCodeAt(1);
+    view.setUint16(6, padded, true);
+    out.set(raw, 8);
+    if (padded > raw.length) out[8 + raw.length] = vr === 'UI' ? 0 : 0x20;
+    return out;
+  };
+  const metaBodyParts: Uint8Array[] = [];
+  let metaBodyLength = 0;
+  for (const el of meta.elements) {
+    if (el.element === 0x0000) continue; // recomputed below
+    const bytes =
+      el.element === 0x0010
+        ? encodeStringElement(0x0002, 0x0010, 'UI', EXPLICIT_VR_LITTLE_ENDIAN_UID)
+        : byteArray.subarray(el.start, el.end);
+    metaBodyParts.push(bytes);
+    metaBodyLength += bytes.length;
+  }
+  const groupLength = new Uint8Array(12);
+  const groupView = new DataView(groupLength.buffer);
+  groupView.setUint16(0, 0x0002, true);
+  groupView.setUint16(2, 0x0000, true);
+  groupLength[4] = 'U'.charCodeAt(0);
+  groupLength[5] = 'L'.charCodeAt(0);
+  groupView.setUint16(6, 4, true);
+  groupView.setUint32(8, metaBodyLength, true);
+  const rebuilt = new Uint8Array(132 + groupLength.length + metaBodyLength + inflated.length);
+  rebuilt.set(new TextEncoder().encode('DICM'), 128);
+  let offset = 132;
+  rebuilt.set(groupLength, offset);
+  offset += groupLength.length;
+  for (const part of metaBodyParts) {
+    rebuilt.set(part, offset);
+    offset += part.length;
+  }
+  rebuilt.set(inflated, offset);
+  return rebuilt;
+}
+
+/**
+ * A2-03 — read the Transfer Syntax UID (0002,0010) from the File
+ * Meta Information without a full parse. Returns null when the file
+ * has no readable meta header — the normal parse then reports the
+ * real problem. Returns the raw UID string (trailing NULs and
+ * padding stripped) otherwise.
+ */
+export function readTransferSyntaxUID(byteArray: Uint8Array): string | null {
+  const meta = readFileMetaElements(byteArray);
+  const tsElement = meta?.elements.find((e) => e.element === 0x0010);
+  if (!tsElement) return null;
+  return new TextDecoder('ascii')
+    .decode(
+      byteArray.subarray(tsElement.valueOffset, tsElement.valueOffset + tsElement.valueLength),
+    )
+    .replace(/\0+$/, '')
+    .trim();
 }
 
 async function parseDicomInternal(
@@ -822,11 +1059,32 @@ async function parseDicomInternal(
     );
   }
   const buffer = await file.arrayBuffer();
-  const byteArray = new Uint8Array(buffer);
+  let byteArray = new Uint8Array(buffer);
+  // D-03 (Phase 3): a Deflated file is inflated in-app and rebuilt as
+  // Explicit VR Little Endian; the REBUILT file is registered with the
+  // loader and parsed below (the original deflated bytes are never
+  // handed to the loader). A file whose dataset cannot be inflated is
+  // refused with the inflate failure named.
+  let deflatedNote: string | null = null;
   if (readTransferSyntaxUID(byteArray) === DEFLATED_TRANSFER_SYNTAX_UID) {
-    throw new Error(
-      `Deflated transfer syntax (1.2.840.10008.1.2.1.99) is not supported by this viewer — ${file.name} is a valid DICOM file, but it cannot be decoded because no inflater is available for the Deflated transfer syntax. The file was refused at import (not imported as a study).`,
-    );
+    try {
+      byteArray = inflateDeflatedDicom(byteArray);
+    } catch (err) {
+      const detail = err instanceof Error ? err.message : String(err);
+      throw new Error(
+        `Deflated transfer syntax (1.2.840.10008.1.2.1.99) in ${file.name} could not be decoded: ${detail} — the file was refused at import.`,
+      );
+    }
+    if (byteArray.length > MAX_IMPORT_FILE_BYTES) {
+      throw new Error(
+        `File ${file.name} inflates to ${(byteArray.length / (1024 * 1024 * 1024)).toFixed(2)} GiB — over the ${formatGiB(MAX_IMPORT_FILE_BYTES)} per-file import limit. The file was refused at import.`,
+      );
+    }
+    file = new File([byteArray], file.name, {
+      type: file.type || 'application/dicom',
+    });
+    deflatedNote =
+      'Deflated transfer syntax (1.2.840.10008.1.2.1.99) — the dataset was inflated in the app to Explicit VR Little Endian (1.2.840.10008.1.2.1) for display; pixel values are unchanged.';
   }
   let dataSet: dicomParser.DataSet;
   try {
@@ -835,7 +1093,7 @@ async function parseDicomInternal(
     const message = err instanceof Error ? err.message : String(err);
     if (/deflat/i.test(message)) {
       throw new Error(
-        `Deflated transfer syntax (1.2.840.10008.1.2.1.99) is not supported by this viewer — ${file.name} is a valid DICOM file, but it cannot be decoded because no inflater is available for the Deflated transfer syntax. The file was refused at import (not imported as a study).`,
+        `Deflated transfer syntax (1.2.840.10008.1.2.1.99) in ${file.name} could not be decoded (${message}) — the file was refused at import.`,
       );
     }
     throw new Error(`Not a readable DICOM file: ${message}`);
@@ -866,7 +1124,7 @@ async function parseDicomInternal(
   const rwvmInfo = parseRwvmSequence(dataSet);
   if (rwvmInfo.present && !rwvmInfo.valid && rwvmInfo.unsupportedNonLinear) {
     throw new Error(
-      `Real World Value Mapping Sequence (0040,9210) in ${file.name} uses an unsupported non-linear LUT — refused to prevent misleading measurements.`,
+      `Real World Value Mapping Sequence (0040,9096) in ${file.name} uses an unsupported non-linear LUT — refused to prevent misleading measurements.`,
     );
   }
 
@@ -927,6 +1185,7 @@ async function parseDicomInternal(
       (topPixelSpacing === undefined && fgGeometry.pixelSpacing !== undefined);
 
     warnings.push(...lutWarnings);
+    if (deflatedNote) warnings.push(deflatedNote);
 
     const geometryUsable =
       imagePositionPatient !== undefined &&
@@ -989,6 +1248,15 @@ async function parseDicomInternal(
       numberOfFrames > 1 && expandFrames
         ? `${baseImageId}?frame=${frameNumber}`
         : baseImageId;
+
+    // RB-B-03: register a valid non-identity Modality LUT so the display
+    // hook (lib/modalityLutDisplay.ts) can apply it in place when the
+    // image loads. Registration holds the SAME ParsedLut object the
+    // ParsedDicom below holds (no copy); App's close handlers unregister
+    // it when the study closes.
+    if (modLutSeq.lut?.valid && !modLutSeq.lut.identity) {
+      registerModalityLutImage(imageId, modLutSeq.lut);
+    }
 
     out.push({
       file,

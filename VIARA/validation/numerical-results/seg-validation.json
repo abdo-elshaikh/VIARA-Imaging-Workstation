@@ -1,0 +1,331 @@
+{
+  "file": "completion/phase3/outputs/viara-seg-export.dcm",
+  "exists": true,
+  "checks": {
+    "preamble_dicm": true,
+    "media_sop_class": "1.2.840.10008.5.1.4.1.1.66.4",
+    "media_sop_class_is_seg": true,
+    "transfer_syntax": "1.2.840.10008.1.2.1",
+    "transfer_syntax_is_explicit_le": true,
+    "implementation_class_uid": "1.2.826.0.1.3680043.10.543",
+    "implementation_version": "VIARA_SEG_0_1",
+    "sop_class": "1.2.840.10008.5.1.4.1.1.66.4",
+    "modality": "SEG",
+    "segmentation_type": "BINARY",
+    "patient_id": "VIARA-VOL-001",
+    "study_uid": "1.2.826.0.1.3680043.8.498.66767767180150810916794369879662320323",
+    "series_uid": "2.25.1796174832024115910.2",
+    "frame_of_reference_uid": "1.2.3.4.5.6.7.8.1",
+    "rows": 64,
+    "columns": 64,
+    "number_of_frames": 21,
+    "bits_allocated": 1,
+    "bits_stored": 1,
+    "high_bit": 0,
+    "pixel_representation": 0,
+    "samples_per_pixel": 1,
+    "segments": [
+      {
+        "number": 1,
+        "label": "Threshold 0\u2013200 HU",
+        "algorithm_type": "SEMIAUTOMATIC",
+        "algorithm_name": "VIARA_SEG",
+        "category": [
+          "T-D0050"
+        ],
+        "category_scheme": [
+          "SRT"
+        ],
+        "type": [
+          "T-D0050"
+        ],
+        "type_meaning": [
+          "Threshold 0\u2013200 HU"
+        ],
+        "recommended_display_cielab": [
+          45000,
+          32768,
+          32768
+        ]
+      }
+    ],
+    "segment_count": 1,
+    "referenced_series_uid": "1.2.826.0.1.3680043.8.498.68587313027943241069777162038469085500",
+    "referenced_instance_count": 24,
+    "referenced_sop_class": "1.2.840.10008.5.1.4.1.1.2",
+    "shared_fg_items": 1,
+    "per_frame_fg_items": 21,
+    "per_frame_count_matches_number_of_frames": true,
+    "frames": [
+      {
+        "frame": 1,
+        "segment": 1,
+        "ipp": [
+          -32.0,
+          -32.0,
+          -10.0
+        ]
+      },
+      {
+        "frame": 2,
+        "segment": 1,
+        "ipp": [
+          -32.0,
+          -32.0,
+          -9.0
+        ]
+      },
+      {
+        "frame": 3,
+        "segment": 1,
+        "ipp": [
+          -32.0,
+          -32.0,
+          -8.0
+        ]
+      },
+      {
+        "frame": 4,
+        "segment": 1,
+        "ipp": [
+          -32.0,
+          -32.0,
+          -7.0
+        ]
+      },
+      {
+        "frame": 5,
+        "segment": 1,
+        "ipp": [
+          -32.0,
+          -32.0,
+          -6.0
+        ]
+      },
+      {
+        "frame": 6,
+        "segment": 1,
+        "ipp": [
+          -32.0,
+          -32.0,
+          -5.0
+        ]
+      },
+      {
+        "frame": 7,
+        "segment": 1,
+        "ipp": [
+          -32.0,
+          -32.0,
+          -4.0
+        ]
+      },
+      {
+        "frame": 8,
+        "segment": 1,
+        "ipp": [
+          -32.0,
+          -32.0,
+          -3.0
+        ]
+      },
+      {
+        "frame": 9,
+        "segment": 1,
+        "ipp": [
+          -32.0,
+          -32.0,
+          -2.0
+        ]
+      },
+      {
+        "frame": 10,
+        "segment": 1,
+        "ipp": [
+          -32.0,
+          -32.0,
+          -1.0
+        ]
+      },
+      {
+        "frame": 11,
+        "segment": 1,
+        "ipp": [
+          -32.0,
+          -32.0,
+          0.0
+        ]
+      },
+      {
+        "frame": 12,
+        "segment": 1,
+        "ipp": [
+          -32.0,
+          -32.0,
+          1.0
+        ]
+      },
+      {
+        "frame": 13,
+        "segment": 1,
+        "ipp": [
+          -32.0,
+          -32.0,
+          2.0
+        ]
+      },
+      {
+        "frame": 14,
+        "segment": 1,
+        "ipp": [
+          -32.0,
+          -32.0,
+          3.0
+        ]
+      },
+      {
+        "frame": 15,
+        "segment": 1,
+        "ipp": [
+          -32.0,
+          -32.0,
+          4.0
+        ]
+      },
+      {
+        "frame": 16,
+        "segment": 1,
+        "ipp": [
+          -32.0,
+          -32.0,
+          5.0
+        ]
+      },
+      {
+        "frame": 17,
+        "segment": 1,
+        "ipp": [
+          -32.0,
+          -32.0,
+          6.0
+        ]
+      },
+      {
+        "frame": 18,
+        "segment": 1,
+        "ipp": [
+          -32.0,
+          -32.0,
+          7.0
+        ]
+      },
+      {
+        "frame": 19,
+        "segment": 1,
+        "ipp": [
+          -32.0,
+          -32.0,
+          8.0
+        ]
+      },
+      {
+        "frame": 20,
+        "segment": 1,
+        "ipp": [
+          -32.0,
+          -32.0,
+          9.0
+        ]
+      },
+      {
+        "frame": 21,
+        "segment": 1,
+        "ipp": [
+          -32.0,
+          -32.0,
+          10.0
+        ]
+      }
+    ],
+    "frame_segment_numbers": [
+      1
+    ],
+    "pixel_data_bytes": 10752,
+    "pixel_data_bytes_expected": 10752,
+    "pixel_data_length_ok": true,
+    "foreground_voxels_total": 4169,
+    "foreground_per_frame": [
+      1,
+      61,
+      113,
+      161,
+      197,
+      241,
+      261,
+      293,
+      293,
+      305,
+      317,
+      305,
+      293,
+      293,
+      261,
+      241,
+      197,
+      161,
+      113,
+      61,
+      1
+    ],
+    "nonempty_frames": 21,
+    "all_frames_nonempty": true,
+    "ground_truth_voxels_per_slice": [
+      0,
+      0,
+      1,
+      61,
+      113,
+      161,
+      197,
+      241,
+      261,
+      293,
+      293,
+      305,
+      317,
+      305,
+      293,
+      293,
+      261,
+      241,
+      197,
+      161,
+      113,
+      61,
+      1,
+      0
+    ],
+    "ground_truth_total": 4169,
+    "ground_truth_nonempty_slices": 21,
+    "foreground_matches_ground_truth_total": true,
+    "per_frame_matches_ground_truth_in_order": true,
+    "source_series_uid": "1.2.826.0.1.3680043.8.498.68587313027943241069777162038469085500",
+    "referenced_series_matches_source": true,
+    "source_study_uid": "1.2.826.0.1.3680043.8.498.66767767180150810916794369879662320323",
+    "study_matches_source": true,
+    "source_patient_id": "VIARA-VOL-001",
+    "patient_matches_source": true,
+    "source_sop_uid_count": 24,
+    "referenced_sop_uid_count": 24,
+    "referenced_sops_exact_set": true,
+    "referenced_sops_missing": [],
+    "referenced_sops_extra": [],
+    "source_sop_class_uid": [
+      "1.2.840.10008.5.1.4.1.1.2"
+    ],
+    "referenced_sop_class_matches_source": true,
+    "source_frame_of_reference_uid": "1.2.3.4.5.6.7.8.1",
+    "seg_frame_of_reference_uid": "1.2.3.4.5.6.7.8.1",
+    "for_uid_matches_source": true
+  }
+}

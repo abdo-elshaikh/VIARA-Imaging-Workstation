@@ -82,8 +82,8 @@ export default function WorkstationHeader({
           className="chrome-toggle"
           onClick={onToggleStudiesCollapsed}
           aria-expanded={!studiesCollapsed}
-          aria-label="Toggle Series Browser"
-          title={studiesCollapsed ? 'Show Series Browser' : 'Collapse Series Browser'}
+          aria-label={t(language, 'hdrToggleSeries')}
+          title={studiesCollapsed ? t(language, 'hdrShowSeries') : t(language, 'hdrCollapseSeries')}
         >
           <Icon name={studiesCollapsed ? 'chevronRight' : 'chevronLeft'} size={15} />
         </button>
@@ -92,7 +92,7 @@ export default function WorkstationHeader({
       <h1>
         VIARA Imaging Workstation<span className="ar">عارض الصور — VIARA</span>
       </h1>
-      <span className="badge">PROTOTYPE — NOT FOR CLINICAL USE</span>
+      <span className="badge" title={t(language, 'nonDiagnosticBanner')}>{t(language, 'hdrBadgeShort')}</span>
       <span className="mode-label">{MODE_LABELS[mode]}</span>
       {activePatientContext && mode !== 'patient' && (
         <span className="patient-context-pill ltr" title={activePatientContext}>
@@ -102,31 +102,35 @@ export default function WorkstationHeader({
       <span className="spacer" />
       <span className="hint">
         {ready
-          ? t(language, 'ready') === 'العارض جاهز'
-            ? 'Viewer ready'
-            : 'Viewer ready'
+          ? t(language, 'ready')
           : initError
-            ? `Init failed: ${initError}`
-            : 'Initialising…'}
-        {importedCount > 0 ? ` · ${importedCount} file(s)` : ''}
+            ? `${t(language, 'hdrInitFailed')}: ${initError}`
+            : t(language, 'hdrInitialising')}
+        {importedCount > 0 ? ` · ${importedCount} ${t(language, 'hdrFileCount')}` : ''}
       </span>
+      {/* Phase 4 (§13): the patient shell never imports — the Import /
+          Close cluster is hidden in patient mode instead of sitting
+          there disabled. The hint above stays: it is the only place
+          the loaded-image count is visible. */}
+      {mode !== 'patient' && (
+      <>
       <button
         className="btn-primary"
         onClick={onImportFiles}
         disabled={importing || !importAllowed}
-        title={importAllowed ? 'Import DICOM files' : importDisabledReason}
+        title={importAllowed ? t(language, 'hdrImportFilesTitle') : importDisabledReason}
       >
         <Icon name="upload" />
-        <span>{importing ? 'Importing…' : 'Import files'}</span>
+        <span>{importing ? t(language, 'hdrImporting') : t(language, 'hdrImportFiles')}</span>
       </button>
       <button
         className="btn-ghost"
         onClick={onImportFolder}
         disabled={importing || !importAllowed}
-        title={importAllowed ? 'Import a folder / DICOMDIR media directory' : importDisabledReason}
+        title={importAllowed ? t(language, 'hdrImportFolderTitle') : importDisabledReason}
       >
         <Icon name="folderUpload" />
-        <span>Import folder</span>
+        <span>{t(language, 'hdrImportFolder')}</span>
       </button>
       {importing && importProgress && (
         <span className="hint" data-testid="import-progress">
@@ -138,10 +142,10 @@ export default function WorkstationHeader({
         <button
           onClick={onCancelImport}
           data-testid="cancel-import"
-          title="Stop importing: files already imported are kept"
+          title={t(language, 'hdrCancelImportTitle')}
         >
           <Icon name="close" />
-          <span>Cancel import</span>
+          <span>{t(language, 'hdrCancelImport')}</span>
         </button>
       )}
       {mode === 'desktop' && desktopBridgeAvailable && (
@@ -149,38 +153,40 @@ export default function WorkstationHeader({
           className="btn-ghost"
           onClick={onDesktopOpenFiles}
           disabled={importing}
-          title="Open DICOM files with the native file dialog"
+          title={t(language, 'hdrOpenDesktopTitle')}
         >
           <Icon name="monitor" />
-          <span>Open files (Desktop)</span>
+          <span>{t(language, 'hdrOpenDesktop')}</span>
         </button>
       )}
       <button
         className="btn-ghost"
         onClick={onCloseStudy}
         disabled={!selectedStudyUID}
-        title="Close the active study: clears its images, measurements and cache entries"
+        title={t(language, 'hdrCloseStudyTitle')}
       >
         <Icon name="close" />
-        <span>Close study</span>
+        <span>{t(language, 'hdrCloseStudy')}</span>
       </button>
       <button
         className="btn-ghost"
         onClick={onCloseAll}
         disabled={!hasStudies}
-        title="Close all open studies: clears every study, its measurements and all cache entries"
+        title={t(language, 'hdrCloseAllTitle')}
       >
         <Icon name="closeAll" />
-        <span>Close all</span>
+        <span>{t(language, 'closeAll')}</span>
       </button>
+      </>
+      )}
       {mode !== 'patient' && (
         <button
           type="button"
           className="chrome-toggle"
           onClick={onToggleInspectorCollapsed}
           aria-expanded={!inspectorCollapsed}
-          aria-label="Toggle Clinical Inspector"
-          title={inspectorCollapsed ? 'Show Clinical Inspector' : 'Collapse Clinical Inspector'}
+          aria-label={t(language, 'hdrToggleInspector')}
+          title={inspectorCollapsed ? t(language, 'hdrShowInspector') : t(language, 'hdrCollapseInspector')}
         >
           <Icon name={inspectorCollapsed ? 'chevronLeft' : 'chevronRight'} size={15} />
         </button>

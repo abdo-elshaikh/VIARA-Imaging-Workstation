@@ -1,0 +1,95 @@
+{
+  "results": [
+    {
+      "name": "CINE-MR status after Space",
+      "ok": null,
+      "actual": "Slice 3 / 4 · WW 400 / WL 40 · cine 4 fps"
+    },
+    {
+      "name": "CINE-MR first import seeds cine 4 fps",
+      "ok": true,
+      "actual": "Slice 3 / 4 · WW 400 / WL 40 · cine 4 fps"
+    },
+    {
+      "name": "CINE-MR no page errors",
+      "ok": true,
+      "actual": "none"
+    },
+    {
+      "name": "CINE-US status after Space",
+      "ok": null,
+      "actual": "Slice 1 / 6 · WW 400 / WL 40 · cine 10 fps"
+    },
+    {
+      "name": "CINE-US first import seeds cine 10 fps",
+      "ok": true,
+      "actual": "Slice 1 / 6 · WW 400 / WL 40 · cine 10 fps"
+    },
+    {
+      "name": "CINE-US no page errors",
+      "ok": true,
+      "actual": "none"
+    },
+    {
+      "name": "PADDING body around first mean",
+      "ok": null,
+      "actual": "\"X / CR — Single image (1x1)\\nUS — Dual (1x2)\\nDefault — Single viewport (1x1)\\n▾\\n▾\\n▾\\nViewport 1\\nactive\\nCT\\nQual^Fixture\\nROI mean -725 · SD 476\\n10 mm\\nA\\nP\\nR\\nL\\nSlice 1 / 1 · WW 400 / WL 40\\nFrame\\n/ 1\\nFrame 1 / 1\\n1664 padding pixels excluded from the ROI statistics.\\nKey image\\nInfo\\nMeasure (1)\\n3D / Seg\\nSystem\\nMETADATA\\nPatient ID\\tVIARA-QUAL-001\\nPati\""
+    },
+    {
+      "name": "PADDING ROI overlay label",
+      "ok": null,
+      "actual": "ROI mean -725 · SD 476"
+    },
+    {
+      "name": "PADDING ROI mean in (-1000, 0) — padding excluded",
+      "ok": true,
+      "actual": "mean=-725"
+    },
+    {
+      "name": "PADDING ROI SD ≈ 476.3 (excluded ground truth)",
+      "ok": true,
+      "actual": "SD=476"
+    },
+    {
+      "name": "PADDING panel around mean",
+      "ok": null,
+      "actual": "\"x2)\\nDefault — Single viewport (1x1)\\n▾\\n▾\\n▾\\nViewport 1\\nactive\\nCT\\nQual^Fixture\\nROI mean -725 · SD 476\\n10 mm\\nA\\nP\\nR\\nL\\nSlice 1 / 1 · WW 400 / WL 40\\nFrame\\n/ 1\\nFrame 1 / 1\\n1664 padding pixels excluded from the ROI statistics.\\nKey image\\nInfo\\nMeasure (1)\\n3D / Seg\\nSystem\\nMEASUREMENTS\\nQual^F\""
+    },
+    {
+      "name": "PADDING ROI panel line",
+      "ok": null,
+      "actual": "mean -725.0 · SD 476.3 · n=2304 · 4832.7 mm²"
+    },
+    {
+      "name": "PADDING ROI n < 4096 — padding pixels not counted",
+      "ok": true,
+      "actual": "n=2304"
+    },
+    {
+      "name": "PADDING ROI notice",
+      "ok": null,
+      "actual": "1664 padding pixels excluded from the ROI statistics."
+    },
+    {
+      "name": "PADDING ROI notice says padding excluded",
+      "ok": true,
+      "actual": "1664 padding pixels excluded from the ROI statistics."
+    },
+    {
+      "name": "PADDING no page errors",
+      "ok": true,
+      "actual": "none"
+    },
+    {
+      "name": "dcmjs suppressed VR warnings (this page)",
+      "ok": null,
+      "actual": "0"
+    },
+    {
+      "name": "RB-B-10 zero console errors matching /Invalid vr type/",
+      "ok": true,
+      "actual": "none"
+    }
+  ],
+  "allConsoleErrors": []
+}

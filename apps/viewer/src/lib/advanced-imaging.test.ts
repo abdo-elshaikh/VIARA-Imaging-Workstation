@@ -9,7 +9,10 @@ import {
   buildCenterlineSamples,
   computeStraightenedCpr,
   computeStretchedCpr,
+  cprCanvasPointToPatient,
+  cprDistanceMm,
   extractVesselCenterline,
+  extractVesselCenterlineDetailed,
 } from './cpr';
 import { checkCapabilityGate } from './clinicalGates';
 import { DICOM_SEG_SOP_CLASS_UID, buildDicomSegBytes } from './dicomSeg';
@@ -40,6 +43,7 @@ import {
   thresholdSegment,
 } from './segmentation';
 import { buildVolume, validateSeriesGeometry, type Volume } from './volume';
+import type { Vec3 } from './geometry';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
@@ -197,6 +201,46 @@ describe('Curved Planar Reconstruction (CPR) & Vessel Centerline', () => {
     expect(stretched.values[midCol]!).toBeGreaterThan(350);
   });
 
+  it('extractVesselCenterlineDetailed reports the Dijkstra fallback instead of silently returning a straight line (RB-B-11)', () => {
+    const vol = makeSphereVolume(24, 32, 32, [1, 1, 1]);
+    // Straight bright column (+500 HU) down the centre so the end is
+    // reachable on the normal path.
+    const midRow = Math.round(-vol.origin[1] / vol.rowSpacing);
+    const midCol = Math.round(-vol.origin[0] / vol.colSpacing);
+    for (let s = 0; s < vol.slices; s++) {
+      for (let r = 0; r < vol.rows; r++) {
+        for (let c = 0; c < vol.columns; c++) {
+          vol.sliceArrays[s]![r * vol.columns + c] =
+            Math.hypot(r - midRow, c - midCol) <= 2 ? 500 : -200;
+        }
+      }
+    }
+    const start = { slice: 0, row: midRow, col: midCol };
+    const end = { slice: vol.slices - 1, row: midRow, col: midCol };
+
+    // Normal path: Dijkstra reaches the end — no fallback.
+    const ok = extractVesselCenterlineDetailed(vol, start, end, { targetHu: 500 });
+    expect(ok.fallbackUsed).toBe(false);
+    expect(ok.reason).toBeNull();
+    expect(ok.points.length).toBeGreaterThanOrEqual(vol.slices);
+    expect(ok.visitedCount).toBeGreaterThan(1);
+
+    // Forced fallback: maxVisited=1 visits only the start voxel, so
+    // the end is unreachable and the result is the 2-point direct line.
+    const forced = extractVesselCenterlineDetailed(vol, start, end, {
+      targetHu: 500,
+      maxVisited: 1,
+    });
+    expect(forced.fallbackUsed).toBe(true);
+    expect(forced.points).toHaveLength(2);
+    expect(forced.reason).toMatch(/unreachable/i);
+    expect(forced.visitedCount).toBe(1);
+
+    // The legacy wrapper is unchanged: it still returns the points
+    // (the fallback line) for the forced case.
+    expect(extractVesselCenterline(vol, start, end, { targetHu: 500, maxVisited: 1 })).toHaveLength(2);
+  });
+
   it('validates vessel extraction & CPR against actual curved-vessel-phantom DICOM fixture', async () => {
     const dir = path.resolve(HERE, '../../../../datasets/synthetic-qualified-suite/curved-vessel-phantom');
     const files = fs
@@ -275,6 +319,86 @@ describe('Curved Planar Reconstruction (CPR) & Vessel Centerline', () => {
       minCenterHu = Math.min(minCenterHu, cpr.values[r * cpr.columns + midCol]!);
     }
     expect(minCenterHu).toBeGreaterThan(150);
+  });
+
+  // Phase 4 (§10, CPR-pane distance gap): the CPR canvas is a 2D
+  // resliced image with no canvasToWorld — these tests characterize
+  // the plane-geometry mapping BEFORE it exists, so they FAIL until
+  // cprCanvasPointToPatient / cprDistanceMm land in lib/cpr.ts.
+  it('maps CPR canvas pixels back to patient space and measures calibrated distances', () => {
+    const vol = makeSphereVolume(24, 32, 32, [1, 1, 1]);
+    // Straight centerline along X at y=0, z=0, from x=-10 to x=+10.
+    const path: Vec3[] = [
+      [-10, 0, 0],
+      [0, 0, 0],
+      [10, 0, 0],
+    ];
+    const straight = computeStraightenedCpr(vol, path, { stepMm: 1.0, halfWidthMm: 8 });
+    const midCol = Math.floor(straight.columns / 2);
+    // Along-centerline: 10 rows apart at step 1 mm = 10 mm.
+    expect(cprDistanceMm(straight, { row: 0, col: midCol }, { row: 10, col: midCol })).toBeCloseTo(10, 6);
+    // Lateral: 4 columns apart at lateral spacing 1 mm = 4 mm.
+    expect(cprDistanceMm(straight, { row: 5, col: midCol }, { row: 5, col: midCol + 4 })).toBeCloseTo(4, 6);
+    // Diagonal on the straightened plane: sqrt(10^2 + 4^2).
+    expect(cprDistanceMm(straight, { row: 0, col: midCol }, { row: 10, col: midCol + 4 })).toBeCloseTo(
+      Math.hypot(10, 4),
+      6,
+    );
+    // Center-column pixels lie exactly on the centerline.
+    const p = cprCanvasPointToPatient(straight, 5, midCol);
+    expect(p).not.toBeNull();
+    expect(p![0]).toBeCloseTo(-5, 6);
+    expect(p![1]).toBeCloseTo(0, 6);
+    expect(p![2]).toBeCloseTo(0, 6);
+    // Out-of-range pixels clamp to the canvas edge instead of throwing.
+    const edge = cprCanvasPointToPatient(straight, -50, 999);
+    expect(edge).not.toBeNull();
+    expect(edge![0]).toBeCloseTo(-10, 6);
+    // Stretched CPR on the same straight path: same along-line distance.
+    const stretched = computeStretchedCpr(vol, path, [0, 1, 0], { stepMm: 1.0, halfWidthMm: 8 });
+    expect(cprDistanceMm(stretched, { row: 0, col: midCol }, { row: 10, col: midCol })).toBeCloseTo(10, 6);
+    expect(cprDistanceMm(stretched, { row: 5, col: midCol }, { row: 5, col: midCol + 4 })).toBeCloseTo(4, 6);
+  });
+
+  it('maps curved-CPR center-column pixels onto the traced centerline', () => {
+    const vol = makeSphereVolume(24, 32, 32, [1, 1, 1]);
+    for (let s = 0; s < vol.slices; s++) {
+      const z = vol.origin[2] + s * vol.sliceSpacing;
+      const cx = 4 * Math.sin(z / 4);
+      for (let r = 0; r < vol.rows; r++) {
+        const y = vol.origin[1] + r * vol.rowSpacing;
+        for (let c = 0; c < vol.columns; c++) {
+          const x = vol.origin[0] + c * vol.colSpacing;
+          vol.sliceArrays[s]![r * vol.columns + c] =
+            Math.hypot(x - cx, y) <= 2.2 ? 500 : -200;
+        }
+      }
+    }
+    const path = extractVesselCenterline(
+      vol,
+      { slice: 0, row: 16, col: 16 },
+      { slice: vol.slices - 1, row: 16, col: 16 },
+      { targetHu: 500 },
+    );
+    const straight = computeStraightenedCpr(vol, path, { stepMm: 1.0, halfWidthMm: 8 });
+    const midCol = Math.floor(straight.columns / 2);
+    // Every center-column pixel must reconstruct to its centerline sample.
+    for (const r of [0, 5, Math.floor(straight.rows / 2), straight.rows - 1]) {
+      const p = cprCanvasPointToPatient(straight, r, midCol);
+      const s = straight.centerline[r]!;
+      expect(p).not.toBeNull();
+      expect(Math.hypot(p![0] - s.point[0], p![1] - s.point[1], p![2] - s.point[2])).toBeLessThan(1e-6);
+    }
+    // The distance between two curved-CPR points is the exact 3D
+    // patient-space distance between their reconstructed points —
+    // not the flat sqrt(dS^2 + dT^2) approximation, which is wrong
+    // once the vessel bends.
+    const a = cprCanvasPointToPatient(straight, 2, midCol)!;
+    const b = cprCanvasPointToPatient(straight, 12, midCol + 3)!;
+    expect(cprDistanceMm(straight, { row: 2, col: midCol }, { row: 12, col: midCol + 3 })).toBeCloseTo(
+      Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]),
+      6,
+    );
   });
 });
 

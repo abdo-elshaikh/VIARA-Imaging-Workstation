@@ -53,6 +53,11 @@ SPHERE_CENTRE_COL = 32
 
 PATIENT_ID = "VIARA-CMP-001"
 PATIENT_NAME = "Phantom^Comparison"
+# Phase 4 (§13/F2): B-13 remediation made canCompare() require a
+# complete Patient ID issuer (sync.ts 'missing-authority' refusal) —
+# the comparison pair must carry IssuerOfPatientID, using the same
+# 'VIARA-HOSP-A' convention as datasets/generate_qualified_suite.py.
+ISSUER_OF_PATIENT_ID = "VIARA-HOSP-A"
 STUDIES = {
     "current": {"study_date": "20260115", "series_description": "Current - CT chest"},
     "prior": {"study_date": "20251201", "series_description": "Prior - CT chest"},
@@ -86,6 +91,7 @@ def _make_dataset(
     ds.FrameOfReferenceUID = frame_of_reference_uid
     ds.Modality = "CT"
     ds.PatientID = PATIENT_ID
+    ds.IssuerOfPatientID = ISSUER_OF_PATIENT_ID
     ds.PatientName = PATIENT_NAME
     ds.StudyID = "VIARA-CMP"
     ds.StudyDate = study_date
@@ -133,7 +139,8 @@ def generate() -> dict:
     # One shared Frame of Reference UID for BOTH studies, so linked
     # scrolling is allowed via the shared-FoR path in lib/sync.ts.
     shared_for_uid = generate_uid()
-    out: dict = {"patient_id": PATIENT_ID, "patient_name": PATIENT_NAME}
+    out: dict = {"patient_id": PATIENT_ID, "patient_name": PATIENT_NAME,
+                  "issuer_of_patient_id": ISSUER_OF_PATIENT_ID}
     for side, spec in STUDIES.items():
         side_dir = CMP_DIR / side
         side_dir.mkdir(parents=True, exist_ok=True)

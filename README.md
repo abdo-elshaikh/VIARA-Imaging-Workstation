@@ -11,7 +11,7 @@
 VIARA Imaging Workstation (`v0.1.0`) is a multi-mode medical imaging engineering prototype built with **React 18.3**, **TypeScript 5.9**, **Cornerstone3D 5.24**, and **Electron 45** across three execution modes:
 
 - **Web Viewer (`?mode=web`)**: Multi-viewport DICOM workstation with single-row `44 px` clinical toolbar, collapsible Series Browser & Inspector, custom `R×C` grids (`1×1`..`4×4`) + fullscreen (`F`/`Esc`), dark clinical themes, and English/Arabic i18n (chrome RTL while keeping medical image canvases strictly `ltr`).
-- **Desktop Workstation (`apps/desktop`)**: Hardened Electron 45 shell (`contextIsolation`, `sandbox`, strict IPC file allow-listing, navigation policy) with native file/folder dialogs and Windows NSIS installer packaging (`VIARA Desktop Workstation-0.1.0-setup.exe` available on the [v0.1.0 Release](https://github.com/abdo-elshaikh/VIARA-Imaging-Workstation/releases/tag/v0.1.0)).
+- **Desktop Workstation (`apps/desktop`)**: Hardened Electron 45 shell (`contextIsolation`, `sandbox`, strict IPC file allow-listing, navigation policy) with native file/folder dialogs and Windows NSIS installer packaging (`VIARA Desktop Workstation-0.1.0-setup.exe` built on a Windows host; recorded by hash only in `VIARA/release-manifest.json` — the artifact is not in this repo and was not verified here, so B-16 is not closed).
 - **Patient Viewer (`?mode=patient`)**: Responsive, read-only bilingual (`en`/`ar`) single-study viewer enforcing launch-scoped authorization (`launch.ts` / `modes.ts`).
 
 ---
@@ -33,7 +33,7 @@ VIARA Imaging Workstation (`v0.1.0`) is a multi-mode medical imaging engineering
 ### Explicitly Gated Capabilities & Architectural Boundaries
 - **High-Risk Unqualified Features (`apps/viewer/src/lib/clinicalGates.ts`)**: `pet-suv`, `deformable-registration`, and `mammography-diagnostic` remain **disabled (`DISABLED_UNQUALIFIED`)** until dedicated physics/phantom and clinical validation is completed.
 - **DIMSE (`DIMSE_ARCHITECTURAL_BOUNDARY`)**: Native DIMSE (`C-ECHO`/`C-FIND`/`C-MOVE`/`C-STORE`) requires a DICOMweb PACS gateway; browsers cannot open raw DICOM UL TCP sockets.
-- **Linux AppImage (`VIARA/builds/linux/README.md`)**: Native Linux packaging (`npm run dist:linux`) was not executed on this Windows 11 host (no WSL Linux distribution installed) and must be built on a Linux host/container.
+- **Linux AppImage (`VIARA/builds/linux/README.md`)**: Native Linux packaging built in this VM in Phase 5 (`npm run dist:linux` from the final dist `index-CdvEGHc6.js`) — AppImage 128,761,832 bytes, md5 `3cf57e84ba897685eb6928f80374a480`, smoke exit 0, upgrade/rollback verified. The AppImage is a gitignored build output (see `VIARA/builds/linux/README.md`).
 
 ---
 
@@ -49,7 +49,7 @@ VIARA Imaging Workstation (`v0.1.0`) is a multi-mode medical imaging engineering
 | `artifacts` | Multi-resolution UI screenshots (`after-new/`), layout/functional metrics, 50–5000 image scale benchmarks |
 | `deployment` | Nginx + CSP configuration & Docker Compose setup for static hosting + mock DICOMweb gateway |
 | `scripts`, `tests`, `packages`, `services` | Verification gates, `NOTICE` generators, shared configs |
-| `VIARA` | Reproducible release manifests, reconciled registers, `SHA256SUMS` (note: large `.exe`/`builds/` excluded from Git via `.gitignore`) |
+| `VIARA` | Reproducible release manifests, reconciled registers (Phase 5 merge: MASTER == REMEDIATION, 0 divergent rows), `SHA256SUMS` (in-repo entries verify with `sha256sum -c`; Windows installer recorded by hash only — see `VIARA/release-manifest.json`). Note: `builds/` (web dist copy + Linux AppImage) is gitignored build output that exists on disk in the delivery staging layout, not in Git. |
 
 ---
 
@@ -60,7 +60,7 @@ VIARA Imaging Workstation (`v0.1.0`) is a multi-mode medical imaging engineering
 cd apps/viewer
 npm install --legacy-peer-deps
 npx tsc -b
-npm test                    # 43 test files, 723 tests
+npm test                    # 52 test files, 835 tests
 npm run build:verified      # Vite production build + Chromium mount-gate check
 ```
 
@@ -90,9 +90,12 @@ node audit/remediation/osv-scan.mjs       # viewer: 0/261 vulnerabilities
 | Check | Result |
 |---|---|
 | Viewer TypeScript (`npx tsc -b`) | **0 errors** |
-| Viewer Unit & Component Suite (`npm test`) | **43 / 43 files, 723 / 723 tests PASS** |
-| Desktop IPC & Navigation Policy | **15 / 15 PASS**, **7 / 7 PASS**, Windows smoke exit **0** |
+| Viewer Unit & Component Suite (`npm test`) | **52 / 52 files, 835 / 835 tests PASS** |
+| Final viewer dist | `index-CdvEGHc6.js`, md5 `7231b5c063e260d9b8057a8dadb8d4ec` (rebuilt byte-identical, mount gate PASS) |
+| Desktop IPC & Navigation Policy | **15 / 15 PASS**, **7 / 7 PASS**, Linux AppImage smoke exit **0** (mounted, 0 page errors); upgrade 0.1.0 → 0.1.1 → 0.1.0 **PASS** |
+| Headless harnesses | **370 / 370 PASS** (Phase 4 final sweep, same dist) |
+| Windows installer | Built on a Windows host; recorded by hash only (`e60f7e8a…`) — artifact NOT IN REPO, NOT VERIFIED here (B-16 not closed) |
 | Python Independent Validators | **108 / 108 PASS** |
 | Chromium Multi-Resolution UI (`1280×720`..`3840×2160` + `390×844`) | **0 px overflow**, **0 clipped buttons**, `44 px` primary toolbar |
-| OSV Dependency Scan | **0 / 261** viewer vulns (desktop has 2 dev-only build deps in `electron-builder`) |
+| OSV Dependency Scan | **0 / 261** viewer, **0 / 266** desktop (0 hits total after npm overrides `minimatch@11.0.8` + `tar@8.0.2`; pre-override desktop had 19 advisories) |
 | Clinical / Regulatory Status | **`ENGINEERING_PROTOTYPE_ONLY` (Gate H FAIL)** |

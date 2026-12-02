@@ -39,6 +39,16 @@
  * viewports (phase-D research, open question 6). MPR is for
  * orientation / review, not measurement.
  *
+ * Phase 3 (§11): a two-click DISTANCE measurement is offered on the
+ * three MPR planes behind a Measure toggle — the points are mapped
+ * to patient space with `VolumeViewport.canvasToWorld` and the
+ * distance is the calibrated world-space Euclidean distance
+ * (`mprWorldDistanceMm`). While measuring, the CrosshairsTool is
+ * disabled so clicks record points instead of moving the crosshair.
+ * The measurement is a pane-local readout + overlay (not a stored
+ * stack measurement: it has no stack frame, only a plane and two
+ * world points).
+ *
  * Cleanup mirrors Milestone B7: tool groups destroyed, elements
  * disabled, the volume removed from the cache on unmount / series
  * change. The image cache is left alone (the stack view owns it).
@@ -89,6 +99,7 @@ import {
   mprOrientationLabels,
   mprPointForPlaneIndex,
   mprViewportId,
+  mprWorldDistanceMm,
   planeCount,
   planeExtentMm,
   projectionLabel,
@@ -201,6 +212,21 @@ export default function MprView({
   }));
   const [show3d, setShow3d] = useState(false);
   const [showObliqueCpr, setShowObliqueCpr] = useState(false);
+  /**
+   * Phase 3 (§11, MPR-plane measurements): two-click distance on the
+   * reformatted planes. `measurePoints` holds the pending points
+   * (canvas px + world point) for the plane being measured;
+   * `measureReadout` is the completed distance line. See
+   * `handlePaneMeasureClick` and the header comment.
+   */
+  const [measureMode, setMeasureMode] = useState(false);
+  const [measurePoints, setMeasurePoints] = useState<
+    { plane: MprPlane; x: number; y: number; world: Vec3 }[]
+  >([]);
+  const [measureReadout, setMeasureReadout] = useState<{
+    plane: MprPlane;
+    text: string;
+  } | null>(null);
   const [preset3d, setPreset3d] = useState<Mpr3dPreset>('CT-Bone');
   const [threeDError, setThreeDError] = useState<string | null>(null);
   /**
@@ -239,6 +265,77 @@ export default function MprView({
   >({});
 
   const imagesKey = images.map((i) => i.imageId).join('|');
+
+  /**
+   * Phase 3 (§11): while measure mode is on, the CrosshairsTool is
+   * disabled so primary clicks record measurement points instead of
+   * moving the crosshair; turning it off re-activates the tool with
+   * its original binding and clears the pending points/readout.
+   * Runs before the mount effect creates the group (then
+   * `getToolGroup` returns undefined and this is a no-op) and on
+   * every `measureMode` change after that.
+   */
+  useEffect(() => {
+    const tg = ToolGroupManager.getToolGroup(MPR_TOOL_GROUP_ID);
+    if (!tg) return;
+    try {
+      if (measureMode) {
+        tg.setToolDisabled(CrosshairsTool.toolName);
+      } else {
+        tg.setToolActive(CrosshairsTool.toolName, {
+          bindings: [{ mouseButton: ToolsEnums.MouseBindings.Primary }],
+        });
+      }
+    } catch {
+      /* tool group gone */
+    }
+    if (!measureMode) {
+      setMeasurePoints([]);
+      setMeasureReadout(null);
+    }
+  }, [measureMode]);
+
+  /**
+   * Phase 3 (§11): record one measurement point on an MPR pane.
+   * The click position (relative to the viewport element) is mapped
+   * to patient space with `canvasToWorld`; the second point on the
+   * same plane completes the distance. A point on a different plane
+   * starts a new measurement; a third click after a completed pair
+   * starts a new measurement on that plane. No-ops unless measure
+   * mode is on and the viewports are ready.
+   */
+  const handlePaneMeasureClick = (plane: MprPlane, e: React.MouseEvent<HTMLDivElement>) => {
+    if (!measureMode || phase !== 'ready') return;
+    const vp = viewportsRef.current[plane];
+    const el = elementRefs.current[plane];
+    if (!vp || !el) return;
+    const rect = el.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+    let world: Vec3;
+    try {
+      const w = vp.canvasToWorld([x, y]);
+      world = [w[0], w[1], w[2]];
+    } catch {
+      return;
+    }
+    const base =
+      measurePoints.length > 0 && measurePoints[0]!.plane !== plane ? [] : measurePoints;
+    const next = [...base, { plane, x, y, world }];
+    if (next.length === 2) {
+      const d = mprWorldDistanceMm(next[0]!.world, next[1]!.world);
+      setMeasureReadout({
+        plane,
+        text: `MPR Distance (${plane}): ${d.toFixed(2)} mm (calibrated LPS)`,
+      });
+      setMeasurePoints(next);
+    } else if (next.length > 2) {
+      setMeasurePoints([{ plane, x, y, world }]);
+      setMeasureReadout(null);
+    } else {
+      setMeasurePoints(next);
+    }
+  };
 
   // ---- crosshair / plane-index sync (refs only, stable) ------------------
   const updatePlaneIndices = useCallback(() => {
@@ -987,6 +1084,15 @@ export default function MprView({
           Crosshair: {formatPatientPoint(crosshair)}
         </span>
         <button
+          onClick={() => setMeasureMode((v) => !v)}
+          disabled={phase !== 'ready' || !volume}
+          aria-pressed={measureMode}
+          title="Measure distances on the MPR planes: click two points in a plane (crosshair paused while measuring)"
+        >
+          <Icon name="ruler" />
+          <span>{measureMode ? 'Measuring…' : 'Measure'}</span>
+        </button>
+        <button
           onClick={() => setShowObliqueCpr((v) => !v)}
           disabled={phase !== 'ready' || !volume}
           title="Open Double-Oblique MPR + Curved Planar Reconstruction (CPR)"
@@ -1010,8 +1116,9 @@ export default function MprView({
       <div className="mpr-hint">
         Click / drag in a plane to move the crosshair — the other planes follow the
         same patient-space point. Mouse wheel or the slider scrolls through
-        reformatted planes. Measurements are not available on MPR planes in this
-        milestone; use the stack view to measure.
+        reformatted planes. {measureMode
+          ? 'Measure mode: click two points in a plane for a calibrated distance (the crosshair is paused).'
+          : 'Turn on Measure to click two points in a plane for a calibrated distance.'}
       </div>
       {tilt?.tilted && (
         <div className="mpr-notice" role="alert">
@@ -1077,7 +1184,46 @@ export default function MprView({
                   }}
                   className="viewport-element"
                   aria-label={`${PLANE_TITLE[plane]} MPR viewport`}
+                  onClick={(e) => handlePaneMeasureClick(plane, e)}
                 />
+                {/* Phase 3 (§11): measure-mode overlay for this plane. */}
+                {measurePoints.some((p) => p.plane === plane) && (
+                  <svg
+                    className="measure-overlay"
+                    width="100%"
+                    height="100%"
+                    aria-hidden="true"
+                  >
+                    {(() => {
+                      const pts = measurePoints.filter((p) => p.plane === plane);
+                      return (
+                        <>
+                          {pts.length === 2 && (
+                            <line
+                              x1={pts[0]!.x}
+                              y1={pts[0]!.y}
+                              x2={pts[1]!.x}
+                              y2={pts[1]!.y}
+                              stroke="#22d3ee"
+                              strokeWidth={2}
+                            />
+                          )}
+                          {pts.map((p, i) => (
+                            <circle
+                              key={i}
+                              cx={p.x}
+                              cy={p.y}
+                              r={5}
+                              fill="none"
+                              stroke="#22d3ee"
+                              strokeWidth={2}
+                            />
+                          ))}
+                        </>
+                      );
+                    })()}
+                  </svg>
+                )}
                 <span className="orientation-marker om-top">{labels.top}</span>
                 <span className="orientation-marker om-bottom">{labels.bottom}</span>
                 <span className="orientation-marker om-left">{labels.left}</span>
@@ -1116,6 +1262,12 @@ export default function MprView({
               />
               {projectionCheck?.[plane] && (
                 <div className="mpr-check ltr">{projectionCheck[plane]}</div>
+              )}
+              {/* Phase 3 (§11): MPR-plane distance readout for this plane. */}
+              {measureReadout?.plane === plane && (
+                <div className="mpr-check ltr" data-testid={`mpr-measure-readout-${plane}`}>
+                  {measureReadout.text}
+                </div>
               )}
             </div>
           );

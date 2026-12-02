@@ -1,0 +1,69 @@
+{
+  "results": [
+    {
+      "name": "EMR metadata",
+      "ok": null,
+      "actual": "METADATA | Patient ID\tVIARA-EMR-001 | Patient Name\tEnhanced^MR | Study UID\t1.2.826.0.1.3680043.8.498.39612735756381975802460920517659037668 | Series UID\t1.2.826.0.1.3680043.8.498.81456896682993587865602255205912559015 | SOP UID\t1.2.826.0.1.3680043.8.498.12352008112053029659075959478164113345 | Modality\tMR | Study Date\t20260201 | Series Description\t— | Instance Number\t— | Frame\t1 / 4 | Frame Time\t250 ms | Recommended Display Frame Rate\t4 fps | Temporal Position Index\t1 | In-Stack Position Number\t1 | Acquisition Date/Time\t— | Rows\t64 | Columns\t64 | Bits Stored\t16 | Photometric Interpretation\tMONOCHROME2 | Pixel Spacing\t0.75 \\ 0.75 mm | Image Position (Patient)\t0, 0, 0 | Image Orientation (Patient)\t1, 0, 0, 0, 1, 0 | Rescale Slope\t— | Rescale Intercept\t— | Slice Thickness\t2.5 | Window Center\t— | Window Width\t— | File\tenhanced-mr-4frames.dcm"
+    },
+    {
+      "name": "EMR Frame row shows 1 / 4",
+      "ok": true,
+      "actual": "Frame row present"
+    },
+    {
+      "name": "EMR Frame Time 250 ms",
+      "ok": true,
+      "actual": "250 ms"
+    },
+    {
+      "name": "EMR Recommended fps 4 fps",
+      "ok": true,
+      "actual": "4 fps"
+    },
+    {
+      "name": "EMR no page errors",
+      "ok": true,
+      "actual": "none"
+    },
+    {
+      "name": "EMR frame 3 metadata",
+      "ok": null,
+      "actual": "METADATA | Patient ID\tVIARA-EMR-001 | Patient Name\tEnhanced^MR | Study UID\t1.2.826.0.1.3680043.8.498.39612735756381975802460920517659037668 | Series UID\t1.2.826.0.1.3680043.8.498.81456896682993587865602255205912559015 | SOP UID\t1.2.826.0.1.3680043.8.498.12352008112053029659075959478164113345 | Modality\tMR | Study Date\t20260201 | Series Description\t— | Instance Number\t— | Frame\t3 / 4 | Frame Time\t250 ms | Recommended Display Frame Rate\t4 fps | Temporal Position Index\t1 | In-Stack Position Number\t3 | Acquisition Date/Time\t— | Rows\t64 | Columns\t64 | Bits Stored\t16 | Photometric Interpretation\tMON"
+    },
+    {
+      "name": "EMR Frame row follows navigation to 3 / 4",
+      "ok": true,
+      "actual": "not updated"
+    },
+    {
+      "name": "EMR still 250 ms / 4 fps on frame 3",
+      "ok": true,
+      "actual": "timing stable"
+    },
+    {
+      "name": "US metadata",
+      "ok": null,
+      "actual": "METADATA | Patient ID\tVIARA-US-001 | Patient Name\tCine^Ultrasound | Study UID\t1.2.826.0.1.3680043.8.498.46861582797672195630364260871631541398 | Series UID\t1.2.826.0.1.3680043.8.498.41476975493668905164480215939388701069 | SOP UID\t1.2.826.0.1.3680043.8.498.95539377097862332114903037538607088855 | Modality\tUS | Study Date\t20260201 | Series Description\t— | Instance Number\t— | Frame\t1 / 6 | Frame Time\t100 ms | Recommended Display Frame Rate\t10 fps | Temporal Position Index\t— | In-Stack Position Number\t— | Acquisition Date/Time\t— | Rows\t64 | Columns\t64 | Bits Stored\t8 | Photometric Interpretation\tMONOCHROME2 | Pixel Spacing\t0.25 \\ 0.25 mm | Image Position (Patient)\t— | Image Orientation (Patient)\t— | Rescale Slope\t— | Rescale Intercept\t— | Slice Thickness\t— | Window Center\t— | Window Width\t— | File\tus-cine-6frames.dcm | Image Position (Patient) (0020,0032) missing — no usable geometry, measurements will be pixels-only (uncalibrated) | Image Orientation (Patient) (0020,0037) missing — no usable geometry, measurements will be pixels-only (uncalibrated)"
+    },
+    {
+      "name": "US Frame row shows 1 / 6",
+      "ok": true,
+      "actual": "Frame row present"
+    },
+    {
+      "name": "US Frame Time 100 ms",
+      "ok": true,
+      "actual": "100 ms"
+    },
+    {
+      "name": "US Recommended fps 10 fps",
+      "ok": true,
+      "actual": "10 fps"
+    },
+    {
+      "name": "US no page errors",
+      "ok": true,
+      "actual": "none"
+    }
+  ]
+}

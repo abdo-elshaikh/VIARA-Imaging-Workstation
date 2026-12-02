@@ -50,6 +50,10 @@
   "main": "dist/main.js",
   "name": "viara-desktop",
   "private": true,
+  "overrides": {
+    "minimatch": "11.0.8",
+    "tar": "8.0.2"
+  },
   "scripts": {
     "build:main": "tsc -p tsconfig.json",
     "copy-viewer-dist": "node scripts/copy-viewer-dist.mjs",

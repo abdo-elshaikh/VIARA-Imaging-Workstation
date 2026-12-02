@@ -122,6 +122,7 @@ import {
   type PatientRestrictedAction,
   type ViewerMode,
 } from '../lib/patientScope';
+import { t } from '../lib/i18n';
 import type { ModeCapabilities } from '../lib/modes';
 import type { LaunchErrorCode, LaunchRequest } from '../lib/launch';
 import type { KeyImage } from '../lib/persistence';
@@ -181,6 +182,14 @@ export interface PatientViewProps {
   onRestrictedAttempt?: (action: PatientRestrictedAction, reason: string) => void;
   /** Window presets for the preset select (built-ins + user customs, A4-15). */
   presets?: WindowPreset[];
+  /** Phase 4 (§13) — series of the launched study (App-built, scope-checked). */
+  seriesOptions?: PatientSeriesOption[];
+  /** UID of the series currently shown in the patient viewport. */
+  activeSeriesUID?: string | null;
+  /** Switch the shown series within the launched study (App enforces scope). */
+  onSeriesChange?: (seriesUID: string) => void;
+  /** Phase 4 (§13) — study information (modality, date, series/image counts). */
+  studyInfo?: PatientStudyInfo | null;
   /** The single patient viewport element, supplied by App. Never rendered when scope is refused. */
   children?: ReactNode;
 }
@@ -208,8 +217,28 @@ export const PATIENT_LABELS = {
   reportUnavailable:
     'التقرير غير متاح هنا بعد — اسأل المركز / The report is not available here yet — please ask your centre.',
   noStudy: 'لا توجد دراسة مفتوحة / No study open',
+  /** Phase 4 (§13) — study information + series selector labels. */
+  studyInfo: 'معلومات الدراسة / Study information',
+  seriesSelect: 'السلسلة / Series',
   imageOf: (index: number, total: number) => `الصورة ${index + 1} من ${total} / Image ${index + 1} of ${total}`,
 } as const;
+
+/** Phase 4 (§13) — one entry of the patient series selector. The list
+ *  is built by App from the LAUNCHED study only (single-study scope);
+ *  a series from any other study can never appear here. */
+export interface PatientSeriesOption {
+  uid: string;
+  label: string;
+  frames: number;
+}
+
+/** Phase 4 (§13) — study information shown in Patient Viewer. */
+export interface PatientStudyInfo {
+  modality: string;
+  studyDate: string | null;
+  seriesCount: number;
+  totalImages: number;
+}
 
 export default function PatientView({
   mode = 'patient',
@@ -235,6 +264,10 @@ export default function PatientView({
   onRestrictedAttempt,
   launchErrorCode = null,
   presets = WINDOW_PRESETS,
+  seriesOptions = [],
+  activeSeriesUID = null,
+  onSeriesChange,
+  studyInfo = null,
   children,
 }: PatientViewProps) {
   const [refusal, setRefusal] = useState<{ action: PatientRestrictedAction; reason: string } | null>(null);
@@ -288,6 +321,51 @@ export default function PatientView({
         <span className="mode-label">{PATIENT_LABELS.modeLabel}</span>
         {studyLabel ? <span className="patient-study-label ltr">{studyLabel}</span> : null}
       </header>
+
+      {/* Phase 4 (§12/T14) — the FULL non-diagnostic notice, visible in
+          Patient Viewer in both languages, wired through the i18n key
+          (this + the header badge tooltip close the RB-A2 dead-i18n
+          finding: nonDiagnosticBanner is no longer unused code). */}
+      <div className="patient-notice" role="note" data-testid="patient-non-diagnostic-notice">
+        {t('ar', 'nonDiagnosticBanner')} / {t('en', 'nonDiagnosticBanner')}
+      </div>
+
+      {/* Phase 4 (§13) — study information + series selector. Read-only:
+          it only DESCRIBES the launched study (modality, date, series /
+          image counts) and lets the patient switch between that study's
+          own series. The list comes from App, built from the launched
+          study only; switching is scope-checked in App before anything
+          loads. No measurement, edit, or cross-study action exists here. */}
+      {studyInfo && (
+        <div className="patient-study-info" data-testid="patient-study-info">
+          <strong>{PATIENT_LABELS.studyInfo}</strong>
+          <span className="ltr">
+            {studyInfo.modality}
+            {studyInfo.studyDate ? ` · ${studyInfo.studyDate}` : ''}
+            {` · ${studyInfo.seriesCount} series · ${studyInfo.totalImages} images`}
+          </span>
+          {seriesOptions.length > 0 && (
+            <label className="patient-series-select">
+              {PATIENT_LABELS.seriesSelect}
+              <select
+                data-testid="patient-series-select"
+                aria-label={PATIENT_LABELS.seriesSelect}
+                value={activeSeriesUID ?? ''}
+                disabled={seriesOptions.length <= 1 || !onSeriesChange}
+                onChange={(e) => {
+                  if (e.target.value) onSeriesChange?.(e.target.value);
+                }}
+              >
+                {seriesOptions.map((o) => (
+                  <option key={o.uid} value={o.uid}>
+                    {o.label} ({o.frames})
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+        </div>
+      )}
 
       {/* Scope refusal — the shell still renders (disabled controls,
           attempt surface, refusal text) but NO viewport children and

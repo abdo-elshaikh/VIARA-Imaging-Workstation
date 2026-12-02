@@ -59,9 +59,27 @@ export const DEFAULT_MOUSE_BINDINGS: MouseBindings = {
   wheel: 'stack',
 };
 
+/** Every tool id, for validating a stored left-click binding. */
+export const ALL_ACTIVE_TOOLS: ActiveTool[] = [
+  'windowlevel',
+  'zoom',
+  'pan',
+  'probe',
+  'magnify',
+  'measure',
+  'angle',
+  'cobb',
+  'bidirectional',
+  'roiEllipse',
+  'roiRect',
+  'roiPolygon',
+  'roiFreehand',
+  'point',
+  'text',
+];
+
 /** Tool keys 1–9, in toolbar order. */
-export const TOOL_SHORTCUTS: { key: string; tool: ActiveTool }[] = [
-  { key: '1', tool: 'windowlevel' },
+export const TOOL_SHORTCUTS: { key: string; tool: ActiveTool }[] = [  { key: '1', tool: 'windowlevel' },
   { key: '2', tool: 'zoom' },
   { key: '3', tool: 'pan' },
   { key: '4', tool: 'measure' },

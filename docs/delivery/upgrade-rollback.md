@@ -308,6 +308,45 @@ On a normal (non-root) machine the `ELECTRON_DISABLE_SANDBOX=1` /
   `test:ipc-validation` **13/13 PASS**, `smoke` exit 0,
   `test:mount` exit 0, `pack:linux` exit 0, `dist:linux` exit 0.
 
+### Re-executed against the re-packed AppImage (2026-12-02, Phase 5 — final dist `index-CdvEGHc6.js`)
+
+Phase 5 re-packed the AppImage from the final dist after applying npm
+overrides (`minimatch@11.0.8`, `tar@8.0.2` in `apps/desktop/package.json`;
+post-override OSV scan: viewer 0/261, desktop 0/266 — 0 hits) and re-executed
+the procedure above against the new pack:
+
+- **Upgrade 0.1.0 → 0.1.1: PASS.** Phase 5 0.1.0 AppImage (128,761,832 bytes,
+  md5 `3cf57e84ba897685eb6928f80374a480`, sha256
+  `7165479f91cbe5b33f9b188eadd9fee870258819c4aae6e3289a9c807c464d18`) smoke
+  exit 0, mounted, no page errors, IPC abuse probes all rejected; marker set
+  in `~/.config/viara-desktop/preferences.json` (`windowBounds.width` 1234,
+  `lastDirectory` `~/workspace/verify-tmp-phase5/upgrade-test`); 0.1.1
+  scratch-build AppImage (128,897,412 bytes, md5
+  `b7699b4bd890aa1bf2eda423e649ce47`, built by bumping the version in a scratch
+  copy of `apps/desktop` — no viewer code changed) smoke exit 0, log confirms
+  `starting VIARA Desktop Workstation 0.1.1`, mounted, no page errors;
+  preferences after the run still read width 1234 + `lastDirectory`
+  `~/workspace/verify-tmp-phase5/upgrade-test`.
+- **Rollback 0.1.1 → 0.1.0: PASS.** Re-ran the Phase 5 0.1.0 AppImage (smoke
+  exit 0, log confirms `starting VIARA Desktop Workstation 0.1.0`, mounted,
+  no page errors); preferences still width 1234 + `lastDirectory`
+  `~/workspace/verify-tmp-phase5/upgrade-test`.
+- **Uninstallation + data preservation: PASS.** Deleting the AppImage file
+  leaves `~/.config/viara-desktop/preferences.json` intact and no residue
+  next to the AppImage (tested on a copy; the shipped AppImage was not deleted).
+- **Caveats:** the AppImage cannot mount via FUSE in this VM, so all runs used
+  `--appimage-extract-and-run` (extraction under
+  `TMPDIR=~/workspace/.verify-tmp/phase5`); the IPC validation suite ran with
+  a NON-hidden TMPDIR (`~/workspace/verify-tmp-phase5`, 15/15 PASS). The 0.1.1
+  scratch build directory was kept at
+  `~/workspace/verify-tmp-phase5/upgrade-test/` (test-only, not shipped).
+  The embedded `viewer-dist/` in the 0.1.0 AppImage is byte-identical to
+  `apps/viewer/dist/` (`diff -rq` clean; bundle md5 `7231b5c0…`).
+- The marker was reset to defaults afterwards (width 1600, `lastDirectory` null).
+- **File associations (new finding):** the AppImage's `.desktop` file declares
+  no `MimeType=` entry and the shell handles no file argument — `.dcm` files
+  open from inside the app only. Recorded as a known limitation, not a pack failure.
+
 ## 5. Web deployment — Docker (viewer + Orthanc + mock gateway)
 
 **NOT_VERIFIED in this VM (no Docker): the whole section below is a

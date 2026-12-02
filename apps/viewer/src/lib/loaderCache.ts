@@ -49,8 +49,28 @@
  * in the shipped code, and both namespaces are public exports of the
  * `wadouri` object. All calls are best-effort (try/catch at the call
  * site in App): a loader-cache failure must never break closing a study.
+ *
+ * Phase 3 — leak P1 (RB-C): the loader caches above are NOT the
+ * leak. RB-C proved the retainer is `@cornerstonejs/metadata`
+ * `CacheData.mapCacheData`: the app's default (naturalized) metadata
+ * provider parses every loaded image's full DICOM dataset — PixelData
+ * included — into that cache, and nothing ever cleared it
+ * (`registerLoaders.js` calls `utilities.clearCacheData()` once at
+ * registration only). 30 open/close cycles: +0.1779 MB/cycle; 30-min
+ * soak: +0.1105 MB/loop, R²=0.9975. The completion commit's metadata
+ * purge touched `wadors.metaDataManager` — empty for local
+ * `dicomfile:` imports — so it changed nothing. `clearMetadataCache`
+ * below clears the RIGHT cache: `utilities.clearCacheData()` on
+ * close-all (nothing remains open, mirroring the `purgeCache()` rule)
+ * and per-image `utilities.clearTypedCacheData('naturalized', id)`
+ * on single-study close (the 'naturalized' clear also drops the
+ * derived module types registered as its secondaries — instance,
+ * image-plane, frame, general-image — and the FRAME_IMAGE_IDS /
+ * BASE_IMAGE_ID entries for that query; verified against the
+ * installed `cacheData.js`).
  */
 import { wadouri, wadors } from '@cornerstonejs/dicom-image-loader';
+import { utilities as cornerstoneMetadataUtilities } from '@cornerstonejs/metadata';
 
 /** Minimal shape of the loader namespaces this module touches. */
 export interface LoaderFileManager {
@@ -159,5 +179,75 @@ export function purgeLoaderCaches(
     loader.metaDataManager?.purge();
   } catch {
     /* optional in unit mocks */
+  }
+}
+
+/** Minimal shape of the @cornerstonejs/metadata utilities this module touches. */
+export interface MetadataCacheUtilities {
+  clearCacheData(): void;
+  clearTypedCacheData(type: string, query: string): void;
+}
+
+const DEFAULT_METADATA_UTILITIES: MetadataCacheUtilities =
+  cornerstoneMetadataUtilities as unknown as MetadataCacheUtilities;
+
+/** The metadata-cache type the naturalized provider writes under
+ * (`MetadataModules.NATURALIZED` = 'naturalized'). */
+const NATURALIZED_METADATA_TYPE = 'naturalized';
+
+/**
+ * Base `dicomfile:<n>` id for a frame imageId (`dicomfile:<n>?frame=k`
+ * or `&frame=k`). The naturalized provider is queried per frame id,
+ * but the base id can also carry an entry, so both are cleared. Only
+ * the local-import scheme is stripped — a DICOMweb id's query string
+ * is part of its identity and must never be truncated.
+ */
+function baseImageIdForMetadataClear(imageId: string): string | null {
+  const m = /^dicomfile:(\d+)[?&]frame=\d+$/.exec(imageId);
+  return m ? `dicomfile:${m[1]}` : null;
+}
+
+/**
+ * Phase 3 — leak P1 (RB-C). Release the @cornerstonejs/metadata
+ * parsed-dataset cache (`CacheData.mapCacheData`) for the closed
+ * study — the cache the RB-C soak proved was retaining decoded
+ * PixelData past close.
+ *
+ * - No imageIds (close-all / nothing remains): `clearCacheData()`
+ *   drops the whole cache, mirroring the existing `purgeCache()`
+ *   rule. Safe because nothing is open.
+ * - With imageIds (single-study close): per-image
+ *   `clearTypedCacheData('naturalized', id)` for each id (plus its
+ *   `dicomfile:` base id for frame ids). Other studies' entries are
+ *   untouched, and clearing a metadata entry is safe even if the id
+ *   were shared — metadata is re-fetched on demand; the PIXELS live
+ *   in the Cornerstone image cache, which this never touches.
+ * Best-effort throughout: a metadata-cache failure must never break
+ * closing a study.
+ */
+export function clearMetadataCache(
+  imageIds: readonly string[] = [],
+  metadataUtilities: MetadataCacheUtilities = DEFAULT_METADATA_UTILITIES,
+): void {
+  if (imageIds.length === 0) {
+    try {
+      metadataUtilities.clearCacheData();
+    } catch {
+      /* best-effort metadata release */
+    }
+    return;
+  }
+  const toClear = new Set<string>();
+  for (const id of imageIds) {
+    toClear.add(id);
+    const base = baseImageIdForMetadataClear(id);
+    if (base !== null) toClear.add(base);
+  }
+  for (const id of toClear) {
+    try {
+      metadataUtilities.clearTypedCacheData(NATURALIZED_METADATA_TYPE, id);
+    } catch {
+      /* best-effort metadata release */
+    }
   }
 }

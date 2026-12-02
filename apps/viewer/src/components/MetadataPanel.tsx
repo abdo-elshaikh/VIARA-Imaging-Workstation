@@ -31,6 +31,20 @@ export default function MetadataPanel({ image }: { image: ParsedDicom | null }) 
     ['Study Date', image.studyDate],
     ['Series Description', image.seriesDescription],
     ['Instance Number', image.instanceNumber],
+    // Phase 3 (§11, per-frame metadata/geometry/timing): the panel
+    // receives the CURRENT frame's ParsedDicom (App passes
+    // activeImages[activeFrameIndex]), so these rows follow the frame
+    // the reader is on. Frame Time / Recommended fps come from
+    // (0018,1063) / (0018,0040) / (0008,2144) at parse time; the
+    // Image Position / Orientation rows below are per-frame for
+    // enhanced objects (functional groups). Missing values render
+    // as "—"; nothing is fabricated.
+    ['Frame', image.numberOfFrames ? `${image.frameNumber ?? 1} / ${image.numberOfFrames}` : undefined],
+    ['Frame Time', image.frameTimeMs !== undefined ? `${image.frameTimeMs} ms` : undefined],
+    ['Recommended Display Frame Rate', image.recommendedFps !== undefined ? `${image.recommendedFps} fps` : undefined],
+    ['Temporal Position Index', image.perFrameMeta?.temporalPositionIndex],
+    ['In-Stack Position Number', image.perFrameMeta?.inStackPositionNumber],
+    ['Acquisition Date/Time', image.perFrameMeta?.acquisitionDateTime],
     ['Rows', image.rows],
     ['Columns', image.columns],
     ['Bits Stored', image.bitsStored],

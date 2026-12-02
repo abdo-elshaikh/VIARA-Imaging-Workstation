@@ -1,0 +1,175 @@
+{
+  "date": "2026-12-02T06:50:46.169Z",
+  "results": [
+    {
+      "name": "P2-SEC02 point label shows the passphrase in the panel (annotation itself)",
+      "ok": true,
+      "actual": "label visible in panel"
+    },
+    {
+      "name": "P2-SEC02 audit log records measurement-saved",
+      "ok": true,
+      "actual": "AUDIT LOG |  | Local audit trail (study opened, measurements, key images, imports, exports, errors). Stored on this device only (backend: indexeddb); user id is shown only when a launch identity exists, otherwise “—”. |  | Filter by StudyInstanceUID | Refresh | Export JSON | Clear log | 2026-12-02T06:49:45.542Z — m"
+    },
+    {
+      "name": "P2-SEC02 bare passphrase is NOT in the audit log",
+      "ok": true,
+      "actual": "AUDIT LOG |  | Local audit trail (study opened, measurements, key images, imports, exports, errors). Stored on this device only (backend: indexeddb); user id is shown only when a launch identity exists, otherwise “—”. |  | Filter by StudyInstanceUID | Refresh | Export JSON | Clear log | 2026-12-02T06:49:45.542Z — measurement-saved — 1.2.826.0.1.3680043.8.498.38038141909108577931230305512492347028 — Edited point meas-1. | 2026-12-02T06:49:44.748Z — measurement-saved — 1.2.826.0.1.3680043.8.498.38038141909108577931"
+    },
+    {
+      "name": "P2-SEC02 no page errors",
+      "ok": true,
+      "actual": "none"
+    },
+    {
+      "name": "P2-AUD07 RS-S2 ellipse disk mean = 1124 HU",
+      "ok": true,
+      "actual": "got 1124"
+    },
+    {
+      "name": "P2-AUD07 RS-S2 rect block mean = 1224 HU",
+      "ok": true,
+      "actual": "got 1224"
+    },
+    {
+      "name": "P2-AUD07 RS-S2 no page errors",
+      "ok": true,
+      "actual": "none"
+    },
+    {
+      "name": "P2-AUD07 RS-S05 ellipse disk mean = 537 HU",
+      "ok": true,
+      "actual": "got 537"
+    },
+    {
+      "name": "P2-AUD07 RS-S05 rect block mean = 562 HU",
+      "ok": true,
+      "actual": "got 562"
+    },
+    {
+      "name": "P2-AUD07 RS-S05 no page errors",
+      "ok": true,
+      "actual": "none"
+    },
+    {
+      "name": "P2-AUD07 RS-I100 ellipse disk mean = 974 HU",
+      "ok": true,
+      "actual": "got 974"
+    },
+    {
+      "name": "P2-AUD07 RS-I100 rect block mean = 1024 HU",
+      "ok": true,
+      "actual": "got 1024"
+    },
+    {
+      "name": "P2-AUD07 RS-I100 no page errors",
+      "ok": true,
+      "actual": "none"
+    },
+    {
+      "name": "P2-AUD07 RS-S2I0 ellipse disk mean = 2148 HU",
+      "ok": true,
+      "actual": "got 2148"
+    },
+    {
+      "name": "P2-AUD07 RS-S2I0 rect block mean = 2248 HU",
+      "ok": true,
+      "actual": "got 2248"
+    },
+    {
+      "name": "P2-AUD07 RS-S2I0 no page errors",
+      "ok": true,
+      "actual": "none"
+    },
+    {
+      "name": "P2-AUD10 JPEG Baseline imports (Slice 1 / 1)",
+      "ok": true,
+      "actual": "VIARA Imaging Workstation | PROTOTYPE — NOT FOR CLINICAL USE | VIARA Web Viewer | Viewer ready · 1 file(s) | Import files | Import folder | Close study | Close all | STUDIES (1) | ‹ Prev | Study 1 of 1 | Next › | Phantom^JPE"
+    },
+    {
+      "name": "P2-AUD10 JPEG Baseline decodes or fails explicitly, never blank",
+      "ok": true,
+      "actual": "viewport rendered the slice"
+    },
+    {
+      "name": "P2-AUD10 JPEG Baseline actually renders pixels (screenshot non-uniform)",
+      "ok": true,
+      "actual": "viewport screenshot stddev 66.9"
+    },
+    {
+      "name": "P2-AUD10 JPEG no page errors",
+      "ok": true,
+      "actual": "none"
+    },
+    {
+      "name": "P2-AUD10 unknown transfer syntax is refused at import with an explicit error naming the syntax",
+      "ok": true,
+      "actual": "VIARA Imaging Workstation | PROTOTYPE — NOT FOR CLINICAL USE | VIARA Web Viewer | Viewer ready | Import files | Import folder | Close study | Close all | No study loaded |  | Import DICOM files or launch from VIARA. |  | STUDIES |  | No studies loaded yet. Import DICOM files or a folder to begin. |  | Compare studies | Compare |  | Import a second study of the same patient to compare. |  | Some files could not be imported: | UNKNOWN-TS-0001"
+    },
+    {
+      "name": "P2-AUD10 unknown-TS file never becomes a study (no viewport, no silent black viewport)",
+      "ok": true,
+      "actual": "study-card count=0"
+    },
+    {
+      "name": "P2-AUD10 [OBSERVED] no slice is listed for the refused file",
+      "ok": true,
+      "actual": "VIARA Imaging Workstation | PROTOTYPE — NOT FOR CLINICAL USE | VIARA Web Viewer | Viewer ready | Import files | Import folder | Close study | Close all | No study loaded |  | Import DICOM files or launch from VIARA. |  | STU"
+    },
+    {
+      "name": "P2-AUD09 multiframe imports as 3 images (all frames)",
+      "ok": true,
+      "actual": "VIARA Imaging Workstation | PROTOTYPE — NOT FOR CLINICAL USE | VIARA Web Viewer | Viewer ready · 3 file(s) | Import files | Import folder | Close study | Close all | STUDIES (1) | ‹ Prev | Study 1 of 1 | Next › | Phantom^ROI"
+    },
+    {
+      "name": "P2-AUD09 multiframe shows Frame 1 / 3 on import",
+      "ok": true,
+      "actual": "Frame 1 / 3 present"
+    },
+    {
+      "name": "P2-AUD09 multiframe navigates to frame 3 (Slice 3 / 3)",
+      "ok": true,
+      "actual": "VIARA Imaging Workstation | PROTOTYPE — NOT FOR CLINICAL USE | VIARA Web Viewer | Viewer ready · 3 file(s) | Import files | Import folder | Close study | Close all | STUDIES (1) | ‹ Prev | Study 1 of 1 | Next › | Phantom^ROI"
+    },
+    {
+      "name": "P2-PERF004 rapid nav settles on Slice 77 / 200",
+      "ok": true,
+      "actual": "cache 4 -> 7"
+    },
+    {
+      "name": "P2-PERF004 cache growth bounded (<= 14 for 10 jumps)",
+      "ok": true,
+      "actual": "growth +3 (before 4, after 7)"
+    },
+    {
+      "name": "P2-PERF008 two studies open before Close-all",
+      "ok": true,
+      "actual": "headers=2"
+    },
+    {
+      "name": "P2-PERF008 Close-all empties the study list",
+      "ok": true,
+      "actual": "no Slice readout"
+    },
+    {
+      "name": "P2-PERF008 Close-all empties the cache (0 images)",
+      "ok": true,
+      "actual": "Cache 0.0 MB / 512 MB · 0 images · heap 24.0 MB"
+    },
+    {
+      "name": "P2-PERF008 no page errors",
+      "ok": true,
+      "actual": "none"
+    },
+    {
+      "name": "P2-PERF006 forced-GC heap returns near baseline (growth <= 10 MB)",
+      "ok": true,
+      "actual": "baseline 19.0 MB -> 21.0 MB (+2.0 MB)"
+    },
+    {
+      "name": "P2-PERF006 no page errors",
+      "ok": true,
+      "actual": "none"
+    }
+  ]
+}

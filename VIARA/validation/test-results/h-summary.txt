@@ -1,0 +1,21 @@
+=== START node modes-check 2026-12-02T02:34:57+00:00 ===
+=== END node modes-check exit=0 :: PASS  M-0 zero failed requests at end  :: none PASS  M-0 zero console errors at end (excl. known dicom-parser VR warning)  :: none ==== 25/25 checks passed ==== 
+=== START node milestone-d-probe 2026-12-02T02:35:04+00:00 ===
+=== END node milestone-d-probe exit=0 :: PASS  D0 zero page errors at end  :: none PASS  D0 zero console errors at end (excl. known dicom-parser VR warning)  :: none ==== 19/19 probe notes passed ==== 
+=== START node import-integrity-check 2026-12-02T02:35:21+00:00 ===
+=== END node import-integrity-check exit=0 :: PASS  I0 zero page errors at end  :: none PASS  I0 zero console errors at end (excl. known dicom-parser VR warning)  :: none ==== 16/16 checks passed ==== 
+=== START node cache-eviction-check 2026-12-02T02:35:34+00:00 ===
+=== END node cache-eviction-check exit=0 :: PASS  E3 viewport still renders after eviction (final slice visible)  :: Slice 260 / 260 · WW 400 / WL 40 PASS  E3 zero page errors and zero non-VR-warning console errors through the eviction run  :: no page errors; known dicom-parser VR warnings excluded: 0 (PERF-011) CACHE_EVICTION_RESULT PASS (7/7) 
+=== START node remediation-check 2026-12-02T02:37:34+00:00 ===
+=== END node remediation-check exit=1 :: PASS  R8 expired patient launch says "expired" (not generic no-launch)  :: expired. Return to VIARA and launch the study again. Your link has expired or is not valid — return to VIARA for a new link. انتهت صلاحية الرابط أو أنه غير صالح — عُد إلى نظام VIARA للحصول على رابط جديد. ==== 25/26 checks passed ==== FAILED: R7-control staff seed is valid (label surfaces in web mode) 
+=== START node wave3-check 2026-12-02T02:37:55+00:00 ===
+=== END node wave3-check exit=0 :: PASS  W3-03 PERF-006 heap returns near baseline after forced GC (delta < 15 MB)  :: delta=0.5 MB (first 23.1, last 23.6) PASS  W3-99 zero page errors and zero non-VR-warning console errors  :: no page errors; known dicom-parser VR warnings excluded: 0 (PERF-011) WAVE3_RESULT PASS (9/9) 
+=== START py validate_geometry 2026-12-02T02:42:57+00:00 ===
+=== END py validate_geometry exit=0 :: PASS  isolation study A: marker HU 76 (mix-detectable): HU at marker A = 76, expected 76 PASS  isolation study B: marker HU 200 (mix-detectable): HU at marker A = 200, expected 200 SUMMARY: 47 PASS, 0 FAIL (47/47 checks) 
+=== START py validate_volume 2026-12-02T02:42:59+00:00 ===
+=== END py validate_volume exit=0 :: PASS  bad-missing: only slice 2 lacks IOP: IOP present = [True, True, False, True, True], expected error missing-geometry  36 PASS, 0 FAIL 
+=== START py validate_large_series 2026-12-02T02:42:59+00:00 ===
+=== END py validate_large_series exit=0 :: PASS  first and last slices are uniform background: slices 0 and 199 all -1024 HU  15 PASS, 0 FAIL 
+=== START py validate_comparison 2026-12-02T02:43:00+00:00 ===
+=== END py validate_comparison exit=0 :: PASS  background HU -1024 (slice 1, row 0, col 0)  :: stored=0  10/10 PASS 
+=== ALL DONE 2026-12-02T02:43:01+00:00 ===

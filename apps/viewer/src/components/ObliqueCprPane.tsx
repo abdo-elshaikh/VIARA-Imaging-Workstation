@@ -11,7 +11,8 @@ import type { PixelCoord, Vec3 } from '../lib/geometry';
 import {
   computeStraightenedCpr,
   computeStretchedCpr,
-  extractVesselCenterline,
+  cprDistanceMm,
+  extractVesselCenterlineDetailed,
 } from '../lib/cpr';
 import {
   doubleObliqueBasis,
@@ -90,6 +91,14 @@ export default function ObliqueCprPane({ volume, crosshair, voi }: Props) {
   });
   const [useAutoVessel, setUseAutoVessel] = useState(false);
   const cprCanvasRef = useRef<HTMLCanvasElement>(null);
+  // Phase 4 (§10, CPR-pane distance): two-click calibrated distance
+  // on the CPR canvas, via the plane-geometry mapping
+  // `cprDistanceMm` (lib/cpr.ts) — the same pattern as the oblique
+  // pane's `obliqueDistanceMm`. Points clear whenever the CPR result
+  // is rebuilt (new centerline/kind/angle), so a stale point can
+  // never be measured against a different geometry.
+  const [cprMeasurePts, setCprMeasurePts] = useState<PixelCoord[]>([]);
+  const [cprMeasureReadout, setCprMeasureReadout] = useState<string | null>(null);
 
   const workingVolume = useMemo(() => {
     if (!useIsotropic) return volume;
@@ -127,19 +136,31 @@ export default function ObliqueCprPane({ volume, crosshair, voi }: Props) {
     );
   }, [subTab, obliqueSlice, voi]);
 
-  const effectiveCenterline = useMemo(() => {
-    if (!useAutoVessel || waypoints.length < 2) return waypoints;
+  const centerlineExtraction = useMemo(() => {
+    if (!useAutoVessel || waypoints.length < 2) return null;
     const toVoxel = (pt: Vec3) => ({
       col: Math.round((pt[0] - workingVolume.origin[0]) / workingVolume.colSpacing),
       row: Math.round((pt[1] - workingVolume.origin[1]) / workingVolume.rowSpacing),
       slice: Math.round((pt[2] - workingVolume.origin[2]) / workingVolume.sliceSpacing),
     });
-    return extractVesselCenterline(
+    return extractVesselCenterlineDetailed(
       workingVolume,
       toVoxel(waypoints[0]!),
       toVoxel(waypoints[waypoints.length - 1]!),
     );
   }, [useAutoVessel, waypoints, workingVolume]);
+
+  // RB-B-11 (Phase 3): when the Dijkstra search falls back to the
+  // direct line, the CPR is built on a straight line between the
+  // seeds, not a traced vessel — the note below says so visibly.
+  const cprFallbackNote = centerlineExtraction?.fallbackUsed
+    ? `Auto-trace fallback: the vessel search did not reach the end waypoint (visited ${centerlineExtraction.visitedCount} voxel${centerlineExtraction.visitedCount === 1 ? '' : 's'}), so the CPR follows the straight line between the waypoints — not a traced vessel. Add more waypoints or move the seeds inside the vessel.`
+    : null;
+
+  const effectiveCenterline = useMemo(() => {
+    if (!useAutoVessel || waypoints.length < 2) return waypoints;
+    return centerlineExtraction?.points ?? waypoints;
+  }, [useAutoVessel, waypoints, centerlineExtraction]);
 
   const cprResult = useMemo(() => {
     if (effectiveCenterline.length < 2) return null;
@@ -164,6 +185,32 @@ export default function ObliqueCprPane({ volume, crosshair, voi }: Props) {
       voi,
     );
   }, [subTab, cprResult, voi]);
+
+  // Phase 4: a rebuilt CPR invalidates any in-progress measurement.
+  useEffect(() => {
+    setCprMeasurePts([]);
+    setCprMeasureReadout(null);
+  }, [cprResult]);
+
+  const handleCprClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    const canvas = cprCanvasRef.current;
+    if (!canvas || !cprResult) return;
+    const rect = canvas.getBoundingClientRect();
+    const col = ((e.clientX - rect.left) / Math.max(1, rect.width)) * cprResult.columns;
+    const row = ((e.clientY - rect.top) / Math.max(1, rect.height)) * cprResult.rows;
+    const next = [...cprMeasurePts, { row, col }];
+    if (next.length >= 2) {
+      const mm = cprDistanceMm(cprResult, next[0]!, next[1]!);
+      setCprMeasureReadout(
+        mm === null
+          ? 'CPR distance unavailable for this reconstruction.'
+          : `CPR Distance: ${mm.toFixed(2)} mm (calibrated LPS)`,
+      );
+      setCprMeasurePts([]);
+    } else {
+      setCprMeasurePts(next);
+    }
+  };
 
   const handleObliqueClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
     const canvas = obliqueCanvasRef.current;
@@ -306,14 +353,25 @@ export default function ObliqueCprPane({ volume, crosshair, voi }: Props) {
           <div className="viewport-wrap" style={{ display: 'flex', justifyContent: 'center', background: '#000' }}>
             <canvas
               ref={cprCanvasRef}
-              aria-label="Curved Planar Reconstruction canvas"
-              style={{ maxWidth: '100%', maxHeight: 360, objectFit: 'contain' }}
+              onClick={handleCprClick}
+              aria-label="Curved Planar Reconstruction canvas — click two points to measure a calibrated distance"
+              style={{ maxWidth: '100%', maxHeight: 360, objectFit: 'contain', cursor: 'crosshair' }}
             />
           </div>
+          {cprMeasureReadout && (
+            <div className="mpr-check ltr" data-testid="cpr-measure-readout">
+              {cprMeasureReadout}
+            </div>
+          )}
           {cprResult && (
             <div className="mpr-check ltr">
               {cprKind === 'straightened' ? 'Straightened' : 'Stretched'} CPR · Length{' '}
               {cprResult.totalLengthMm.toFixed(1)} mm · {cprResult.rows} samples · ±{cprHalfWidthMm} mm width
+            </div>
+          )}
+          {cprFallbackNote && (
+            <div className="mpr-check ltr" data-testid="cpr-fallback-note">
+              {cprFallbackNote}
             </div>
           )}
           <div className="mpr-controls">

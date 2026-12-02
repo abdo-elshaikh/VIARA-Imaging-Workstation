@@ -1,11 +1,13 @@
 /**
  * PreferencesPanel.tsx — Full workstation preferences.
  *
- * - Custom window presets (add / delete, persisted locally)
- * - Custom hanging protocols (add / delete, persisted locally)
+ * - Custom window presets (add / edit / delete, persisted locally)
+ * - Custom hanging protocols (add / edit / delete / reorder — first
+ *   match wins for a modality — persisted locally)
  * - Toolbar labels + tool visibility customization (`hiddenTools`)
  * - Keyboard bindings editor with collision detection & reset
- * - Mouse button / wheel assignments
+ * - Mouse button / wheel assignments (left = tool on launch, applied
+ *   live; middle / right / wheel applied to the viewport tool group)
  * - Viewport overlay visibility toggles
  * - Workstation theme & UI language (`en` | `ar`)
  */
@@ -30,6 +32,7 @@ import type { ActiveTool } from './Viewport';
 import type { LayoutId } from './Toolbar';
 import { WINDOW_PRESETS } from '../lib/windowing';
 import Icon from './Icon';
+import { t } from '../lib/i18n';
 
 const CUSTOMIZABLE_TOOLS: { id: ActiveTool; label: string }[] = [
   { id: 'windowlevel', label: 'Window / Level' },
@@ -76,6 +79,11 @@ export default function PreferencesPanel({
   const [ww, setWw] = useState('');
   const [wl, setWl] = useState('');
   const [error, setError] = useState<string | null>(null);
+  // Phase 4 (§12) — preset/protocol edit + protocol reorder state.
+  // editingPreset holds the preset NAME being edited (names are the
+  // preset key); editingProtocol holds the protocol ID.
+  const [editingPreset, setEditingPreset] = useState<string | null>(null);
+  const [editingProtocol, setEditingProtocol] = useState<string | null>(null);
 
   const [protoName, setProtoName] = useState('');
   const [protoModality, setProtoModality] = useState('CT');
@@ -87,36 +95,66 @@ export default function PreferencesPanel({
   const addPreset = () => {
     const width = Number(ww);
     const level = Number(wl);
-    const problem = validateCustomPreset(preferences, name, width, level);
+    // Phase 4 (§12) — when editing, the preset being edited must not
+    // collide with itself in the uniqueness check.
+    const scope = editingPreset
+      ? {
+          ...preferences,
+          customPresets: preferences.customPresets.filter(
+            (p) => p.name !== editingPreset,
+          ),
+        }
+      : preferences;
+    const problem = validateCustomPreset(scope, name, width, level);
     if (problem) {
       setError(problem);
       return;
     }
     setError(null);
+    const saved = { name: name.trim(), windowWidth: width, windowCenter: level };
     onPreferencesChange({
       ...preferences,
-      customPresets: [
-        ...preferences.customPresets,
-        { name: name.trim(), windowWidth: width, windowCenter: level },
-      ],
+      customPresets: editingPreset
+        ? preferences.customPresets.map((p) => (p.name === editingPreset ? saved : p))
+        : [...preferences.customPresets, saved],
     });
+    setEditingPreset(null);
     setName('');
     setWw('');
     setWl('');
   };
 
+  const startEditPreset = (presetName: string) => {
+    const p = preferences.customPresets.find((x) => x.name === presetName);
+    if (!p) return;
+    setEditingPreset(presetName);
+    setName(p.name);
+    setWw(String(p.windowWidth));
+    setWl(String(p.windowCenter));
+    setError(null);
+  };
+
+  const cancelEditPreset = () => {
+    setEditingPreset(null);
+    setName('');
+    setWw('');
+    setWl('');
+    setError(null);
+  };
+
   const deletePreset = (presetName: string) => {
+    if (editingPreset === presetName) cancelEditPreset();
     onPreferencesChange({
       ...preferences,
       customPresets: preferences.customPresets.filter((p) => p.name !== presetName),
     });
   };
 
-  const addProtocol = () => {
+  const buildProtocol = (id: string): HangingProtocol | null => {
     const clean = protoName.trim();
     if (!clean) {
       setProtoError('Protocol name is required.');
-      return;
+      return null;
     }
     const modalities = protoModality
       .split(',')
@@ -132,8 +170,8 @@ export default function PreferencesPanel({
             : protoLayout === '2x3'
               ? 6
               : 9;
-    const protocol: HangingProtocol = {
-      id: `custom-${Date.now().toString(36)}`,
+    return {
+      id,
       name: clean,
       modality: modalities,
       layout: protoLayout,
@@ -142,6 +180,25 @@ export default function PreferencesPanel({
         viewportSlot: idx,
       })),
     };
+  };
+
+  const addProtocol = () => {
+    if (editingProtocol) {
+      const saved = buildProtocol(editingProtocol);
+      if (!saved) return;
+      setProtoError(null);
+      onPreferencesChange({
+        ...preferences,
+        customProtocols: preferences.customProtocols.map((p) =>
+          p.id === editingProtocol ? saved : p,
+        ),
+      });
+      setEditingProtocol(null);
+      setProtoName('');
+      return;
+    }
+    const protocol = buildProtocol(`custom-${Date.now().toString(36)}`);
+    if (!protocol) return;
     setProtoError(null);
     onPreferencesChange({
       ...preferences,
@@ -150,7 +207,35 @@ export default function PreferencesPanel({
     setProtoName('');
   };
 
+  const startEditProtocol = (id: string) => {
+    const p = preferences.customProtocols.find((x) => x.id === id);
+    if (!p) return;
+    setEditingProtocol(id);
+    setProtoName(p.name);
+    setProtoModality(p.modality.join(','));
+    if (p.layout !== 'custom') setProtoLayout(p.layout);
+    setProtoError(null);
+  };
+
+  const cancelEditProtocol = () => {
+    setEditingProtocol(null);
+    setProtoName('');
+    setProtoModality('CT');
+    setProtoLayout('1x2');
+    setProtoError(null);
+  };
+
+  const moveProtocol = (id: string, direction: -1 | 1) => {
+    const idx = preferences.customProtocols.findIndex((p) => p.id === id);
+    const target = idx + direction;
+    if (idx < 0 || target < 0 || target >= preferences.customProtocols.length) return;
+    const next = [...preferences.customProtocols];
+    [next[idx], next[target]] = [next[target], next[idx]];
+    onPreferencesChange({ ...preferences, customProtocols: next });
+  };
+
   const deleteProtocol = (id: string) => {
+    if (editingProtocol === id) cancelEditProtocol();
     onPreferencesChange({
       ...preferences,
       customProtocols: preferences.customProtocols.filter((p) => p.id !== id),
@@ -200,24 +285,24 @@ export default function PreferencesPanel({
   return (
     <div className="settings" data-testid="preferences-panel">
       <h2>
-        Preferences
+        {t(preferences.language, 'preferences')}
         <button
           type="button"
           className="mp-mini"
           onClick={onToggleOpen}
           aria-expanded={open}
           data-testid="toggle-preferences"
-          title={open ? 'Hide the Preferences panel (shortcut: P)' : 'Show the Preferences panel (shortcut: P)'}
+          title={open ? t(preferences.language, 'prefsHideTitle') : t(preferences.language, 'prefsShowTitle')}
           style={{ marginInlineStart: 8 }}
         >
-          {open ? 'Hide' : 'Show'}
+          {open ? t(preferences.language, 'prefsHide') : t(preferences.language, 'prefsShow')}
         </button>
       </h2>
       {open && (
         <>
-          <div className="mp-group-title">Appearance &amp; Language</div>
+          <div className="mp-group-title">{t(preferences.language, 'prefsAppearance')}</div>
           <div className="prefs-row">
-            <label htmlFor="pref-theme">Theme</label>
+            <label htmlFor="pref-theme">{t(preferences.language, 'prefsTheme')}</label>
             <select
               id="pref-theme"
               value={preferences.theme}
@@ -234,7 +319,7 @@ export default function PreferencesPanel({
             </select>
           </div>
           <div className="prefs-row">
-            <label htmlFor="pref-lang">Language</label>
+            <label htmlFor="pref-lang">{t(preferences.language, 'prefsLanguage')}</label>
             <select
               id="pref-lang"
               value={preferences.language}
@@ -257,10 +342,10 @@ export default function PreferencesPanel({
                 onPreferencesChange({ ...preferences, labelsVisible: e.target.checked })
               }
             />
-            {' '}Show tool labels next to toolbar icons
+            {' '}{t(preferences.language, 'prefsShowLabels')}
           </label>
 
-          <div className="mp-group-title">Viewport Overlays</div>
+          <div className="mp-group-title">{t(preferences.language, 'prefsOverlays')}</div>
           <div className="prefs-grid">
             {OVERLAY_FIELDS.map((field) => (
               <label key={field.key} className="prefs-row">
@@ -274,7 +359,7 @@ export default function PreferencesPanel({
             ))}
           </div>
 
-          <div className="mp-group-title">Toolbar Tools Visibility</div>
+          <div className="mp-group-title">{t(preferences.language, 'prefsToolbarVisibility')}</div>
           <div className="prefs-grid">
             {CUSTOMIZABLE_TOOLS.map((tool) => (
               <label key={tool.id} className="prefs-row">
@@ -288,7 +373,7 @@ export default function PreferencesPanel({
             ))}
           </div>
 
-          <div className="mp-group-title">Window Presets</div>
+          <div className="mp-group-title">{t(preferences.language, 'prefsWindowPresets')}</div>
           <div className="mp-storage">
             Built-in:{' '}
             {WINDOW_PRESETS.map((p) => `${p.name} (${p.windowWidth}/${p.windowCenter})`).join(', ')}
@@ -300,6 +385,14 @@ export default function PreferencesPanel({
                   <span className="ltr">
                     {p.name} ({p.windowWidth}/{p.windowCenter})
                   </span>
+                  <button
+                    type="button"
+                    className="mp-mini"
+                    onClick={() => startEditPreset(p.name)}
+                    title={`Edit the custom preset “${p.name}”`}
+                  >
+                    Edit
+                  </button>
                   <button
                     type="button"
                     className="mp-mini mp-danger"
@@ -337,9 +430,14 @@ export default function PreferencesPanel({
               onChange={(e) => setWl(e.target.value)}
               style={{ width: 64 }}
             />
-            <button type="button" onClick={addPreset} title="Add this window preset (saved on this device)">
-              Add preset
+            <button type="button" onClick={addPreset} title={editingPreset ? 'Save the edited window preset (saved on this device)' : 'Add this window preset (saved on this device)'}>
+              {editingPreset ? 'Save preset' : 'Add preset'}
             </button>
+            {editingPreset && (
+              <button type="button" className="mp-mini" onClick={cancelEditPreset}>
+                Cancel
+              </button>
+            )}
           </div>
           {error && (
             <div className="status error" role="alert">
@@ -347,14 +445,46 @@ export default function PreferencesPanel({
             </div>
           )}
 
-          <div className="mp-group-title">Custom Hanging Protocols</div>
+          <div className="mp-group-title">{t(preferences.language, 'prefsCustomProtocols')}</div>
+          <p className="panel-note">
+            Custom protocols are checked before built-ins, first match
+            wins for a modality — use ↑ ↓ to set priority.
+          </p>
           {preferences.customProtocols.length > 0 && (
             <ul className="mp-keylist">
-              {preferences.customProtocols.map((p) => (
+              {preferences.customProtocols.map((p, idx) => (
                 <li key={p.id} className="prefs-row">
                   <span>
                     {p.name} ({p.modality.join('/') || 'Any'}, {p.layout})
                   </span>
+                  <button
+                    type="button"
+                    className="mp-mini"
+                    disabled={idx === 0}
+                    onClick={() => moveProtocol(p.id, -1)}
+                    title="Move this protocol up (higher priority)"
+                    aria-label={`Move ${p.name} up`}
+                  >
+                    ↑
+                  </button>
+                  <button
+                    type="button"
+                    className="mp-mini"
+                    disabled={idx === preferences.customProtocols.length - 1}
+                    onClick={() => moveProtocol(p.id, 1)}
+                    title="Move this protocol down (lower priority)"
+                    aria-label={`Move ${p.name} down`}
+                  >
+                    ↓
+                  </button>
+                  <button
+                    type="button"
+                    className="mp-mini"
+                    onClick={() => startEditProtocol(p.id)}
+                    title={`Edit the custom protocol “${p.name}”`}
+                  >
+                    Edit
+                  </button>
                   <button
                     type="button"
                     className="mp-mini mp-danger"
@@ -395,9 +525,14 @@ export default function PreferencesPanel({
               <option value="2x3">2×3</option>
               <option value="3x3">3×3</option>
             </select>
-            <button type="button" onClick={addProtocol}>
-              Add
+            <button type="button" onClick={addProtocol} title={editingProtocol ? 'Save the edited hanging protocol' : 'Add this hanging protocol'}>
+              {editingProtocol ? 'Save' : 'Add'}
             </button>
+            {editingProtocol && (
+              <button type="button" className="mp-mini" onClick={cancelEditProtocol}>
+                Cancel
+              </button>
+            )}
           </div>
           {protoError && (
             <div className="status error" role="alert">
@@ -405,7 +540,23 @@ export default function PreferencesPanel({
             </div>
           )}
 
-          <div className="mp-group-title">Mouse Bindings</div>
+          <div className="mp-group-title">{t(preferences.language, 'prefsMouse')}</div>
+          <div className="prefs-row">
+            <label htmlFor="mouse-left">Left click (tool on launch)</label>
+            <select
+              id="mouse-left"
+              value={preferences.mouseBindings.left}
+              onChange={(e) =>
+                updateMouseBinding('left', e.target.value as MouseBindings['left'])
+              }
+            >
+              {CUSTOMIZABLE_TOOLS.map((tool) => (
+                <option key={tool.id} value={tool.id}>
+                  {tool.label}
+                </option>
+              ))}
+            </select>
+          </div>
           <div className="prefs-row">
             <label htmlFor="mouse-middle">Middle click</label>
             <select
@@ -449,7 +600,7 @@ export default function PreferencesPanel({
           </div>
 
           <div className="mp-group-title">
-            Keyboard Shortcuts
+            {t(preferences.language, 'prefsKeyboard')}
             {Object.keys(preferences.keyBindings).length > 0 && (
               <button
                 type="button"

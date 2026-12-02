@@ -1,0 +1,70 @@
+{
+  "results": [
+    {
+      "name": "MPR phase ready",
+      "ok": true,
+      "actual": "phase=ready"
+    },
+    {
+      "name": "crosshair at start (sphere centre)",
+      "ok": null,
+      "actual": "Crosshair: x=0.0, y=0.0, z=0.0 mm (LPS)"
+    },
+    {
+      "name": "crosshair at sphere centre (0,0,0)",
+      "ok": true,
+      "actual": "Crosshair: x=0.0, y=0.0, z=0.0 mm (LPS)"
+    },
+    {
+      "name": "crosshair after +30px click",
+      "ok": null,
+      "actual": "{\"x\":6.1,\"y\":-7.5,\"z\":0,\"text\":\"Crosshair: x=6.1, y=-7.5, z=0.0 mm (LPS)\"}"
+    },
+    {
+      "name": "crosshair after -30px click",
+      "ok": null,
+      "actual": "{\"x\":-7.3,\"y\":6,\"z\":0,\"text\":\"Crosshair: x=-7.3, y=6.0, z=0.0 mm (LPS)\"}"
+    },
+    {
+      "name": "calibration clicks move the crosshair in x",
+      "ok": true,
+      "actual": "expected AB = 19.02 mm"
+    },
+    {
+      "name": "MPR measure readout",
+      "ok": null,
+      "actual": "MPR Distance (axial): 19.05 mm (calibrated LPS)"
+    },
+    {
+      "name": "MPR distance matches crosshair-anchored expectation within 0.5 mm",
+      "ok": true,
+      "actual": "reported 19.05 vs expected 19.02"
+    },
+    {
+      "name": "crosshair does not move while measuring",
+      "ok": true,
+      "actual": "{\"x\":-7.3,\"y\":6,\"z\":0,\"text\":\"Crosshair: x=-7.3, y=6.0, z=0.0 mm (LPS)\"}"
+    },
+    {
+      "name": "calibrated scale",
+      "ok": null,
+      "actual": "0.2242 mm/px; +10 mm = 44.6 px"
+    },
+    {
+      "name": "MPR diameter readout",
+      "ok": null,
+      "actual": "MPR Distance (axial): 19.99 mm (calibrated LPS)"
+    },
+    {
+      "name": "MPR sphere diameter reads 20.00 mm within 0.5 mm",
+      "ok": true,
+      "actual": "reported 19.99"
+    },
+    {
+      "name": "no page errors",
+      "ok": true,
+      "actual": "none"
+    }
+  ],
+  "pageErrors": []
+}

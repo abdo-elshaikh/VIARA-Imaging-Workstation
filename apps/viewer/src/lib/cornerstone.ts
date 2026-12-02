@@ -21,6 +21,7 @@ import {
 } from '@cornerstonejs/tools';
 import { init as dicomImageLoaderInit } from '@cornerstonejs/dicom-image-loader';
 import { debugHandlesEnabled } from './entryTiming';
+import { installModalityLutDisplayHook } from './modalityLutDisplay';
 
 export const RENDERING_ENGINE_ID = 'viaraRenderingEngine';
 export const VIEWPORT_ID = 'viaraStackViewport';
@@ -63,6 +64,9 @@ export function ensureCornerstoneInitialized(): Promise<void> {
       // MprView never re-registers them.
       addTool(CrosshairsTool);
       addTool(TrackballRotateTool);
+      // RB-B-03: the Modality-LUT display hook must be installed before
+      // any image loads, so the first render already carries the LUT.
+      installModalityLutDisplayHook();
     })();
   }
   return initPromise;

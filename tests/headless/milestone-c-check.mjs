@@ -185,7 +185,16 @@ try {
   check('C6 angle at A = 90.0 deg', text.includes('90.0'), text.trim());
 
   // ---- point annotation + in-place edit ---------------------------------
+  // Phase 4 (harness navigation only — assertion unchanged): the Point
+  // tool moved into the "More tools" popover in the tabbed toolbar
+  // (Toolbar.tsx:341), so the button is hidden until the popover is
+  // opened. The point annotation itself lives in the inspector's
+  // Measure tab (not the default Info tab), so open that tab before
+  // reading the panel — same precedent as remediation-check R7.
+  await page.getByRole('button', { name: /More measurement and inspection tools/ }).click();
   await page.getByRole('button', { name: 'Point', exact: true }).click();
+  await page.getByRole('tab', { name: /Measure/ }).click();
+  await sleep(300);
   p = toCanvas(78, 78); await page.mouse.click(p.x, p.y);
   await sleep(400);
   const panel = page.locator('section[aria-label="Measurements and key images"]');
@@ -219,6 +228,11 @@ try {
   await page.locator('input[type=file]').first().setInputFiles(PHANTOM);
   await page.getByText('Slice 1 / 5').first().waitFor({ timeout: 30000 });
   await sleep(1200);
+  // Phase 4 (harness navigation only): reload resets the inspector to
+  // the default Info tab, so the Measure tab must be re-opened before
+  // the persisted panel content is readable.
+  await page.getByRole('tab', { name: /Measure/ }).click();
+  await sleep(300);
   panelText = await page.locator('section[aria-label="Measurements and key images"]').innerText();
   check('C1 measurement persists across reload (50.0 mm)', panelText.includes('50.0 mm'), panelText.slice(0, 200).replace(/\n/g, ' | '));
   check('C1 point label persists (Point A)', panelText.includes('Point A'), 'Point A present');
@@ -303,6 +317,12 @@ try {
   check('C6 ROI rect block area ~1024 mm^2 (±1%)', areaM2 && Math.abs(parseFloat(areaM2[1]) - 1024) / 1024 <= 0.01, text.trim());
 
   // ---- DICOMweb QIDO-RS against the mock server ---------------------------
+  // Phase 4 (harness navigation only): the DICOMweb panel and the
+  // Audit log live in the inspector's System tab (not the default Info
+  // tab); open it before filling the base URL. The audit-log checks
+  // below read body text, which only includes the active tab.
+  await page.getByRole('tab', { name: /System/ }).click();
+  await sleep(300);
   await page.locator('#dicomweb-base').fill('http://localhost:8043');
   await page.getByRole('button', { name: /Test connection/ }).click();
   await page.getByText(/Server reachable/).waitFor({ timeout: 20000 });

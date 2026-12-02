@@ -1,0 +1,30 @@
+{
+  "results": [
+    {
+      "name": "SEG phantom imports as Slice 1 / 24",
+      "ok": true,
+      "actual": "imported 24 files"
+    },
+    {
+      "name": "SEG threshold segment stats",
+      "ok": null,
+      "actual": "SEGMENTATION | Phantom^Volume · VIARA-VOL-001 |  | Segmentation overlay is a visual aid — not for diagnostic use. Segments are computed from the validated volume of the active series (rescaled HU values, never rescaled twice). |  | Lower (HU) | Upper (HU) | Threshold segment | Region grow from centre seed | New empty segment | Undo | Keep largest island | Export STL | Export DICOM SEG | BRUSH | Ra"
+    },
+    {
+      "name": "SEG export downloads a .dcm file",
+      "ok": true,
+      "actual": "/home/hatch/workspace/VIARA-Imaging-Workstation-github/completion/phase3/outputs/viara-seg-export.dcm 16886 bytes"
+    },
+    {
+      "name": "SEG download filename",
+      "ok": null,
+      "actual": "viara-seg-62320323.dcm"
+    },
+    {
+      "name": "SEG no page errors",
+      "ok": true,
+      "actual": "none"
+    }
+  ],
+  "pageErrors": []
+}

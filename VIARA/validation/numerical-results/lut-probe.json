@@ -1,0 +1,170 @@
+{
+  "results": [
+    {
+      "name": "VOI nonidentity status",
+      "ok": null,
+      "actual": "Slice 1 / 1 · WW 2000 / WL 1500"
+    },
+    {
+      "name": "VOI nonidentity metadata",
+      "ok": null,
+      "actual": "METADATA | Patient ID\tQUAL-001 | Patient Name\tQUAL^Phantom | Study UID\t1.2.826.0.1.3680043.8.498.42043380895177616466941847034231083912 | Series UID\t1.2.826.0.1.3680043.8.498.8079015001394710837911822049678865284 | SOP UID\t1.2.826.0.1.3680043.8.498.78195332816628956121789931030215462332 | Modality\tCT | Study Date\t— | Series Description\t— | Instance Number\t1 | Rows\t64 | Columns\t64 | Bits Stored\t8 | Photometric Interpretation\tMONOCHROME2 | Pixel Spacing\t1 \\ 1 mm | Image Position (Patient)\t0, 0, 0 | Image Orientation (Patient)\t1, 0, 0, 0, 1, 0 | Rescale Slope\t1 | Rescale Intercept\t0 | Slice Thickness\t1 | Window Center\t1500 | Window Width\t2000 | File\tlut-voi-nonidentity.dcm | VOI LUT Sequence (0028,3010) present and is not the identity mapping — the LUT is applied to the display and to probe/R"
+    },
+    {
+      "name": "VOI nonidentity messages",
+      "ok": null,
+      "actual": "{\"errors\":[\"VOI LUT Sequence (0028,3010) present and is not the identity mapping — the LUT is applied to the display and to probe/ROI values (display values 0–255); window width/level sets the LUT sampling range instead of mapping values directly\"],\"warnings\":[]}"
+    },
+    {
+      "name": "VOI nonidentity warns LUT applied to display+probe",
+      "ok": true,
+      "actual": "METADATA | Patient ID\tQUAL-001 | Patient Name\tQUAL^Phantom | Study UID\t1.2.826.0.1.3680043.8.498.42043380895177616466941847034231083912 | Series UID\t1.2.826.0.1.3680043.8.498.8079015001394710837911822049678865284 | SOP UID\t1.2.826.0.1.3680043.8.498.78195332816628956121789931030215462332 | Modality\tCT | Study Date\t— | Series Description\t— | Instance Number\t1 | Rows\t64 | Columns\t64 | Bits Stored\t8 |"
+    },
+    {
+      "name": "VOI nonidentity probe centre = 255.0 (LUT[0] clamp)",
+      "ok": true,
+      "actual": "{\"text\":\"(32,32) 255.0 gray\",\"row\":32,\"col\":32,\"value\":255,\"unit\":\"gray\"}"
+    },
+    {
+      "name": "VOI nonidentity no page errors",
+      "ok": true,
+      "actual": "none"
+    },
+    {
+      "name": "VOI identity metadata",
+      "ok": null,
+      "actual": "METADATA | Patient ID\tQUAL-001 | Patient Name\tQUAL^Phantom | Study UID\t1.2.826.0.1.3680043.8.498.74100939459026596710722241688803875284 | Series UID\t1.2.826.0.1.3680043.8.498.76427648967436742996946109531411127089 | SOP UID\t1.2.826.0.1.3680043.8.498.86958067684137677860375613409017543753 | Modality\tCT | Study Date\t— | Series Description\t— | Instance Number\t1 | Rows\t64 | Columns\t64 | Bits Stored\t8 "
+    },
+    {
+      "name": "VOI identity earns no VOI warning",
+      "ok": true,
+      "actual": "METADATA | Patient ID\tQUAL-001 | Patient Name\tQUAL^Phantom | Study UID\t1.2.826.0.1.3680043.8.498.74100939459026596710722241688803875284 | Series UID\t1.2.826.0.1.3680043.8.498.76427648967436742996946109531411127089 | SOP UID\t1.2.826.0.1.3680043.8.498.86958067684137677860375613409017543753 | Modality\t"
+    },
+    {
+      "name": "VOI identity probe centre = 0.0 gray (first entry 0)",
+      "ok": true,
+      "actual": "{\"text\":\"(32,32) 0.0 gray\",\"row\":32,\"col\":32,\"value\":0,\"unit\":\"gray\"}"
+    },
+    {
+      "name": "VOI identity no page errors",
+      "ok": true,
+      "actual": "none"
+    },
+    {
+      "name": "MOD nonidentity status",
+      "ok": null,
+      "actual": "Slice 1 / 1 · WW 2000 / WL 1500"
+    },
+    {
+      "name": "MOD nonidentity metadata",
+      "ok": null,
+      "actual": "METADATA | Patient ID\tQUAL-001 | Patient Name\tQUAL^Phantom | Study UID\t1.2.826.0.1.3680043.8.498.74904736325064071537016577713056878952 | Series UID\t1.2.826.0.1.3680043.8.498.54157274466411803925675032210845201688 | SOP UID\t1.2.826.0.1.3680043.8.498.60270033623958239723537430215415665041 | Modality\tCT | Study Date\t— | Series Description\t— | Instance Number\t1 | Rows\t64 | Columns\t64 | Bits Stored\t8 | Photometric Interpretation\tMONOCHROME2 | Pixel Spacing\t1 \\ 1 mm | Image Position (Patient)\t0, 0, 0 | Image Orientation (Patient)\t1, 0, 0, 0, 1, 0 | Rescale Slope\t1 | Rescale Intercept\t0 | Slice Thickness\t1 | Window Center\t1500 | Window Width\t2000 | File\tlut-modality-nonidentity.dcm | Modality LUT Sequence (0028,3000) present and is not the identity mapping — the LUT is applied to displayed and m"
+    },
+    {
+      "name": "MOD nonidentity messages",
+      "ok": null,
+      "actual": "{\"errors\":[\"Modality LUT Sequence (0028,3000) present and is not the identity mapping — the LUT is applied to displayed and measured values; when a non-identity stored rescale (slope/intercept) is present the rescale is used instead. 8-bit images whose LUT range exceeds 255 keep stored values on display (the probe still reports LUT-mapped values)\"],\"warnings\":[]}"
+    },
+    {
+      "name": "MOD nonidentity warns LUT applied to display+measurements",
+      "ok": true,
+      "actual": "METADATA | Patient ID\tQUAL-001 | Patient Name\tQUAL^Phantom | Study UID\t1.2.826.0.1.3680043.8.498.74904736325064071537016577713056878952 | Series UID\t1.2.826.0.1.3680043.8.498.54157274466411803925675032210845201688 | SOP UID\t1.2.826.0.1.3680043.8.498.60270033623958239723537430215415665041 | Modality\tCT | Study Date\t— | Series Description\t— | Instance Number\t1 | Rows\t64 | Columns\t64 | Bits Stored\t8 "
+    },
+    {
+      "name": "MOD nonidentity probe centre = 64.0 = LUT[32]",
+      "ok": true,
+      "actual": "{\"text\":\"(32,32) 64.0 HU\",\"row\":32,\"col\":32,\"value\":64,\"unit\":\"HU\"}"
+    },
+    {
+      "name": "MOD nonidentity Brain status WW 80 / WL 40",
+      "ok": true,
+      "actual": "Slice 1 / 1 · WW 80 / WL 40"
+    },
+    {
+      "name": "MOD nonidentity Brain probe still 64.0",
+      "ok": true,
+      "actual": "{\"text\":\"(32,32) 64.0 HU\",\"row\":32,\"col\":32,\"value\":64,\"unit\":\"HU\"}"
+    },
+    {
+      "name": "MOD nonidentity no page errors",
+      "ok": true,
+      "actual": "none"
+    },
+    {
+      "name": "MOD identity metadata",
+      "ok": null,
+      "actual": "METADATA | Patient ID\tQUAL-001 | Patient Name\tQUAL^Phantom | Study UID\t1.2.826.0.1.3680043.8.498.2496173543865227796126045654423345422 | Series UID\t1.2.826.0.1.3680043.8.498.23782393742536010556995632268567170543 | SOP UID\t1.2.826.0.1.3680043.8.498.1368608937834284367923806077756612023 | Modality\tCT | Study Date\t— | Series Description\t— | Instance Number\t1 | Rows\t64 | Columns\t64 | Bits Stored\t8 | "
+    },
+    {
+      "name": "MOD identity earns no Modality warning",
+      "ok": true,
+      "actual": "METADATA | Patient ID\tQUAL-001 | Patient Name\tQUAL^Phantom | Study UID\t1.2.826.0.1.3680043.8.498.2496173543865227796126045654423345422 | Series UID\t1.2.826.0.1.3680043.8.498.23782393742536010556995632268567170543 | SOP UID\t1.2.826.0.1.3680043.8.498.1368608937834284367923806077756612023 | Modality\tCT"
+    },
+    {
+      "name": "MOD identity probe centre = 32.0",
+      "ok": true,
+      "actual": "{\"text\":\"(32,32) 32.0 HU\",\"row\":32,\"col\":32,\"value\":32,\"unit\":\"HU\"}"
+    },
+    {
+      "name": "MOD identity Brain probe still 32.0",
+      "ok": true,
+      "actual": "{\"text\":\"(32,32) 32.0 HU\",\"row\":32,\"col\":32,\"value\":32,\"unit\":\"HU\"}"
+    },
+    {
+      "name": "MOD identity no page errors",
+      "ok": true,
+      "actual": "none"
+    },
+    {
+      "name": "RWVM linear metadata",
+      "ok": null,
+      "actual": "METADATA | Patient ID\tQUAL-001 | Patient Name\tQUAL^Phantom | Study UID\t1.2.826.0.1.3680043.8.498.6440935127166995778624696655509625566 | Series UID\t1.2.826.0.1.3680043.8.498.72504896174323102242185543138163984189 | SOP UID\t1.2.826.0.1.3680043.8.498.59742265428683733347655539187292501677 | Modality\tCT | Study Date\t— | Series Description\t— | Instance Number\t1 | Rows\t64 | Columns\t64 | Bits Stored\t16 | Photometric Interpretation\tMONOCHROME2 | Pixel Spacing\t1 \\ 1 mm | Image Position (Patient)\t0, 0, 0 | Image Orientation (Patient)\t1, 0, 0, 0, 1, 0 | Rescale Slope\t1 | Rescale Intercept\t0 | Slice Thickness\t1 | Window Center\t1500 | Window Width\t2000 | File\trb-rwvm-linear.dcm | Real World Value Mapping Sequence (0040,9096) present — its linear mapping (slope/intercept) is applied to probe and ROI va"
+    },
+    {
+      "name": "RWVM linear note names (0040,9096) and says applied",
+      "ok": true,
+      "actual": "METADATA | Patient ID\tQUAL-001 | Patient Name\tQUAL^Phantom | Study UID\t1.2.826.0.1.3680043.8.498.6440935127166995778624696655509625566 | Series UID\t1.2.826.0.1.3680043.8.498.72504896174323102242185543138163984189 | SOP UID\t1.2.826.0.1.3680043.8.498.59742265428683733347655539187292501677 | Modality\tCT | Study Date\t— | Series Description\t— | Instance Number\t1 | Rows\t64 | Columns\t64 | Bits Stored\t16 "
+    },
+    {
+      "name": "RWVM linear probe centre = 2170.0 HU (2*1080+10)",
+      "ok": true,
+      "actual": "{\"text\":\"(32,32) 2170.0 HU\",\"row\":32,\"col\":32,\"value\":2170,\"unit\":\"HU\"}"
+    },
+    {
+      "name": "RWVM linear no page errors",
+      "ok": true,
+      "actual": "none"
+    },
+    {
+      "name": "RWVM nonlinear outcome",
+      "ok": null,
+      "actual": "{\"rendered\":0,\"msgs\":{\"errors\":[\"Some files could not be imported: | rb-rwvm-nonlinear.dcm: Real World Value Mapping Sequence (0040,9096) in rb-rwvm-nonlinear.dcm uses an unsupported non-linear LUT — refused to prevent misleading measurements.\"],\"warnings\":[]}}"
+    },
+    {
+      "name": "RWVM nonlinear refused loudly, naming (0040,9096) + non-linear",
+      "ok": true,
+      "actual": "rendered=0 msgs={\"errors\":[\"Some files could not be imported: | rb-rwvm-nonlinear.dcm: Real World Value Mapping Sequence (0040,9096) in rb-rwvm-nonlinear.dcm uses an unsupported non-linear LUT — refused to prevent misleading measurements.\"],\"warnings\":[]}"
+    },
+    {
+      "name": "RWVM nonlinear no page errors",
+      "ok": true,
+      "actual": "none"
+    },
+    {
+      "name": "RWVM app-fixture metadata",
+      "ok": null,
+      "actual": "METADATA | Patient ID\tQUAL-001 | Patient Name\tQUAL^Phantom | Study UID\t1.2.826.0.1.3680043.8.498.52543367799331237197973846519275185786 | Series UID\t1.2.826.0.1.3680043.8.498.12140375033536883243813131977667453369 | SOP UID\t1.2.826.0.1.3680043.8.498.58603094284719097440612901529056036759 | Modality\tCT | Study Date\t— | Series Description\t— | Instance Number\t1 | Rows\t64 | Columns\t64 | Bits Stored\t8 | Photometric Interpretation\tMONOCHROME2 | Pixel Spacing\t1 \\ 1 mm | Image Position (Patient)\t0, 0, 0 | Image Orientation (Patient)\t1, 0, 0, 0, 1, 0 | Rescale Slope\t1 | Rescale Intercept\t0 | Slice Thic"
+    },
+    {
+      "name": "RWVM app fixture probe centre = 64.0 RWV (2*32+0, no units code)",
+      "ok": true,
+      "actual": "{\"text\":\"(32,32) 64.0 RWV\",\"row\":32,\"col\":32,\"value\":64,\"unit\":\"RWV\"}"
+    },
+    {
+      "name": "RWVM app fixture no page errors",
+      "ok": true,
+      "actual": "none"
+    }
+  ],
+  "pageErrors": []
+}

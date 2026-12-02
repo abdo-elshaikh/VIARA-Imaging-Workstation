@@ -21,6 +21,7 @@ import {
   mprOrientationLabels,
   mprPointForPlaneIndex,
   mprSampleForPoint,
+  mprWorldDistanceMm,
   planeCount,
   planeExtentMm,
   planeSpacingMm,
@@ -351,5 +352,15 @@ describe('Wave 1 — A3-06 acquisition tilt vs the world axes', () => {
   it('a zero / non-finite normal reports 0° (not tilted) rather than inventing a warning', () => {
     expect(acquisitionTilt([0, 0, 0]).tilted).toBe(false);
     expect(acquisitionTilt([NaN, 0, 1]).tilted).toBe(false);
+  });
+});
+
+describe('mprWorldDistanceMm (Phase 3 §11 — MPR-plane measurements)', () => {
+  it('is the exact Euclidean distance between two world points', () => {
+    // 3-4-5 triangle in the axial plane, plus a z component.
+    expect(mprWorldDistanceMm([0, 0, 0], [3, 4, 0])).toBeCloseTo(5, 12);
+    expect(mprWorldDistanceMm([1, 2, 3], [1, 2, 13])).toBeCloseTo(10, 12);
+    expect(mprWorldDistanceMm([-10, 0, 0], [10, 0, 0])).toBeCloseTo(20, 12);
+    expect(mprWorldDistanceMm([0, 0, 0], [0, 0, 0])).toBe(0);
   });
 });

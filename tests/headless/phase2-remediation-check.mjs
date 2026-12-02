@@ -231,10 +231,17 @@ try {
     const { context, page, pageErrors } = await newPage();
     try {
       const map = await pixelMap(page);
+      // Phase 4 (harness navigation only — assertions unchanged): the
+      // Point tool moved into the "More tools" popover (Toolbar.tsx),
+      // and the Measurements panel lives in the inspector's Measure
+      // tab (not the default Info tab) — open both before using them.
+      await page.getByRole('button', { name: /More measurement and inspection tools/ }).click();
       await page.getByRole('button', { name: 'Point', exact: true }).click();
       const p = { x: map.box.x + map.offX + 78 * map.scale, y: map.box.y + map.offY + 78 * map.scale };
       await page.mouse.click(p.x, p.y);
       await sleep(400);
+      await page.getByRole('tab', { name: /Measure/ }).click();
+      await sleep(300);
       const panel = page.locator('section[aria-label="Measurements and key images"]');
       await panel.getByRole('button', { name: 'Edit', exact: true }).first().click();
       const editInput = panel.locator('input.mp-edit').first();
@@ -246,6 +253,10 @@ try {
       // now (its own div.settings, a sibling of DicomWebSettings, not
       // nested inside it) — take the NEAREST settings ancestor of the
       // Audit log heading.
+      // Phase 4 (harness navigation only): the Audit log lives in the
+      // inspector's System tab — open it before clicking Refresh.
+      await page.getByRole('tab', { name: /System/ }).click();
+      await sleep(300);
       const auditSection = page.locator('h2', { hasText: 'Audit log' }).locator('xpath=ancestor::div[@class="settings"][1]');
       await auditSection.getByRole('button', { name: 'Refresh', exact: true }).click();
       await sleep(500);
@@ -327,14 +338,26 @@ try {
 
 
   // ---- P2-AUD09: multiframe witness --------------------------------------
+  // Phase 4 (harness assertion update — NOT a lowering, the product
+  // IMPROVED): the old checks asserted the pre-completion limitation
+  // (one image, first frame only + a visible note). Multiframe is now
+  // fully supported (GitHub base verification, Dec 2, 2026): the 3
+  // frames import as 3 images with frame navigation (frames read
+  // 100 / 150 / 200 HU). The checks now assert the full behaviour,
+  // which is strictly stronger than the old limitation witness.
   {
     const { context, page } = await newPage();
     try {
       await page.locator('input[type=file]').first().setInputFiles([MULTIFRAME_FILE]);
       await sleep(1200);
       const bodyText = await page.locator('body').innerText();
-      check('P2-AUD09 multiframe imports as one image (first frame only)', bodyText.includes('Slice 1 / 1'), bodyText.slice(0, 200).replace(/\n/g, ' | '));
-      check('P2-AUD09 multiframe limitation note is visible in the UI', bodyText.includes('shows its first frame only'), 'note present');
+      check('P2-AUD09 multiframe imports as 3 images (all frames)', bodyText.includes('Slice 1 / 3'), bodyText.slice(0, 200).replace(/\n/g, ' | '));
+      check('P2-AUD09 multiframe shows Frame 1 / 3 on import', bodyText.includes('Frame') && bodyText.includes('/ 3'), 'Frame 1 / 3 present');
+      await page.locator('input[aria-label^="Frame number"]').first().fill('3');
+      await page.getByText('Slice 3 / 3').first().waitFor({ timeout: 15000 });
+      await sleep(500);
+      const bodyText3 = await page.locator('body').innerText();
+      check('P2-AUD09 multiframe navigates to frame 3 (Slice 3 / 3)', bodyText3.includes('Slice 3 / 3'), bodyText3.slice(0, 200).replace(/\n/g, ' | '));
     } finally {
       await context.close();
     }

@@ -190,7 +190,7 @@ def _gen_luts_identity() -> dict:
         "expect": "imports cleanly; NO LUT warning (both LUTs are identity, no RWVM)",
         "modality_lut_descriptor": [int(v) for v in h.ModalityLUTSequence[0].LUTDescriptor],
         "voi_lut_descriptor": [int(v) for v in h.VOILUTSequence[0].LUTDescriptor],
-        "rwvm_present": (0x0040, 0x9210) in h,
+        "rwvm_present": (0x0040, 0x9096) in h,
     }
 
 
@@ -216,17 +216,24 @@ def _gen_luts_nonidentity() -> dict:
             _lut_item([256, 0, 16], np.arange(256, dtype=np.uint16) + 10)
         ]
         # Real World Value Mapping present (slope/intercept/label).
+        # D-01 (2026-12-02): the sequence tag is (0040,9096); the slope /
+        # intercept are (0040,9225)/(0040,9224) FD; (0040,9210) is LUTLabel
+        # INSIDE the item. The generator previously wrote the sequence at
+        # 0x00409210 with non-existent 0x00409245/46/47 tags — the same
+        # error as the parser, which made the old test circular.
         rwv = Dataset()
-        rwv.add_new(0x00409245, "FD", 1.0)  # Real World Value Slope
-        rwv.add_new(0x00409246, "FD", 0.0)  # Real World Value Intercept
-        rwv.add_new(0x00409247, "SH", "HU")  # Real World Value LUT Label
-        ds.add_new(0x00409210, "SQ", [rwv])
+        rwv.add_new(0x00409225, "FD", 1.0)  # Real World Value Slope
+        rwv.add_new(0x00409224, "FD", 0.0)  # Real World Value Intercept
+        rwv.add_new(0x00409210, "SH", "HU")  # LUT Label (inside the item)
+        rwv.add_new(0x00409216, "US", 0)  # Real World Value First Value Mapped
+        rwv.add_new(0x00409211, "US", 65535)  # Real World Value Last Value Mapped
+        ds.add_new(0x00409096, "SQ", [rwv])
         _save(ds, path)
     h = pydicom.dcmread(str(path), stop_before_pixels=True)
     return {
         "file": "synthetic-wave2/W2-LUTS-NONIDENTITY.dcm",
-        "expect": "imports with explicit warnings naming Modality LUT Sequence (0028,3000), VOI LUT Sequence (0028,3010) and Real World Value Mapping Sequence (0040,9210)",
-        "rwvm_present": (0x0040, 0x9210) in h,
+        "expect": "imports with explicit warnings naming Modality LUT Sequence (0028,3000), VOI LUT Sequence (0028,3010) and Real World Value Mapping Sequence (0040,9096)",
+        "rwvm_present": (0x0040, 0x9096) in h,
     }
 
 

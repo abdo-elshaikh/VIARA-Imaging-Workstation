@@ -1,23 +1,34 @@
-# FINAL PRODUCT ACCEPTANCE REPORT (§33) — VIARA Imaging Workstation
+# FINAL PRODUCT ACCEPTANCE REPORT — VIARA Imaging Workstation (Phase 5 rewrite)
 
-**Date:** 2026-12-01. **Auditor:** coordinator agent session (did not build the code, did
-not perform any earlier audit, remediation, or design refresh). Remediation was performed
-by separate agent sessions (Waves 1–6); verification was performed by five further
-independent agent sessions (Phase 22, V1–V5), none of which built the code, performed
-the audit, or implemented any remediation. **Verification is by independent agent
-sessions, not organizationally independent humans.**
-**Audited dist (final):** `apps/viewer/dist/assets/index-CcSV-hHD.js`,
-md5 `9e5b252fa7f0212a7f2cf33402992e58`; CSS `index-C-u6QcJy.css`,
-md5 `880f93baef5d295fca3f0b2bab5cce46`.
+**Date:** 2026-12-02 (Phase 5). **Rewritten by:** Phase 5 integration + packaging +
+delivery-tree agent (did not build this code and did not write the GitHub
+commits). This report REPLACES the Phase 22 body that previously stood here:
+that body named `index-CcSV-hHD.js` as the final dist, said the Windows
+installer did not exist and the OSV disposition was open, and contradicted the
+registers (RB-D §2.1, §2.4 C-6). The Phase 22 body is preserved in git history
+(`audit/FINAL_PRODUCT_ACCEPTANCE_REPORT.md` at `b4f5cfb` and earlier) — it is
+not reproduced here. **Verification is by independent agent sessions, not
+organizationally independent humans.**
+**Final dist:** `apps/viewer/dist/assets/index-CdvEGHc6.js`,
+md5 `7231b5c063e260d9b8057a8dadb8d4ec`,
+sha256 `4d5988a29bb478caf00ee703ef019af3a7b1fea1739390b5b94982caf1d965c6`;
+CSS `index-BOn7baKb.css`. Rebuilt byte-identical in Phase 5
+(`npm run build:verified`, mount gate PASS).
 **AppImage (final):** `apps/desktop/release/VIARA Desktop Workstation-0.1.0.AppImage`,
-128,667,808 bytes, md5 `2c8344d728a69a5d6dec4bddc57c67cc`.
+128,761,832 bytes, md5 `3cf57e84ba897685eb6928f80374a480`,
+sha256 `7165479f91cbe5b33f9b188eadd9fee870258819c4aae6e3289a9c807c464d18`,
+re-packed in Phase 5 from the final dist; embedded `viewer-dist/` byte-identical
+to `apps/viewer/dist/` (`diff -rq` clean). Both are gitignored build outputs,
+verified in this VM, not committed.
+**Baseline:** GitHub lineage, HEAD `a6ad804` + the uncommitted Phase 2–4 working
+tree. Git baseline in the manifest: `a6ad80423e821b877cd29ea8116d1c904c1448d6`.
 
-## Final release decision (§32): ENGINEERING_PROTOTYPE_ONLY
+## Final release decision: ENGINEERING_PROTOTYPE_ONLY
 
 **The release is NOT approved.** The product remains an **engineering prototype**,
 NOT_READY for clinical or diagnostic use, and NOT approved for production release.
 It may be used for: engineering evaluation, GPU-machine render testing with the
-verification ZIP, and the user's own Windows-installer build from the final source ZIP.
+verification ZIP, and the user's own Windows-installer build from the final source.
 It must NOT be used for: diagnosis, clinical decision-making, patient care, or
 production deployment to radiology centres.
 
@@ -25,254 +36,259 @@ production deployment to radiology centres.
 - Gate H FAIL (structural — no intended use, no ISO 14971 file, no IEC 62304 lifecycle,
   no IEC 62366-1 usability validation, no clinical validation, no regulatory
   authorisation). Gate H is not self-approvable by an AI agent.
-- B-16 Windows installer does not exist (REOPENED in Phase 22).
-- OSV vulnerability disposition open (3 CRITICAL dev, 6 HIGH incl. 5 prod HIGH).
+- B-16 Windows installer: built on the user's Windows host and recorded by hash
+  only (sha256 `e60f7e8a96036d0c14f75780d63dad55565db1a4a7fd99ed2cff3aedac218b47`,
+  124,125,634 bytes in the updated manifest) — the artifact is NOT IN REPO and
+  NOT VERIFIED from this VM. B-16 is NOT closed by Phase 5.
+- OSV vulnerability disposition: CLOSED in Phase 5 (viewer 0/261, desktop 0/266
+  after justified npm overrides + full packaging re-validation; see
+  `VIARA/validation/security/README.md`). This constraint no longer blocks.
 - Code signing BLOCKED (no certificate).
 - Live PACS / real backend gateway / real portal launch NOT_VERIFIED; GPU-machine
   render NOT_VERIFIED; real clinical series NOT_VERIFIED.
-- Gates: 2 PASS, 5 CONDITIONAL, 1 FAIL (see `FINAL_QUALITY_GATES.md`).
+- Gates: 2 PASS, 5 CONDITIONAL, 1 FAIL (see below).
 
 **What would change the decision:** all six blockers in `FINAL_RELEASE_BLOCKERS.md`
 (BL-01…BL-06) closed with human-qualified evidence where the blocker requires it —
-in particular a Windows installer built and tested on a Windows machine, the OSV
-disposition completed, a code-signing certificate, a live launch against the real
-VIARA backend with a real study, and the Gate H work (intended use, risk-management
-file, lifecycle, usability validation, clinical validation, regulatory authorisation).
+in particular a Windows installer built and tested on a Windows machine (and its
+artifact verified, not just its hash), a code-signing certificate, a live launch
+against the real VIARA backend with a real study, and the Gate H work (intended use,
+risk-management file, lifecycle, usability validation, clinical validation,
+regulatory authorisation).
 
-## Finding counts — actuals (§33)
+## Finding counts — reconciled (Phase 5 merge)
 
-### Audit findings (69 rows, `audit/REMEDIATION_REGISTER.csv`)
+### Audit findings (69 rows, `audit/MASTER_FINDINGS_REGISTER.csv` == `audit/REMEDIATION_REGISTER.csv`)
 
-| Severity | Total | FIXED_AND_VERIFIED | PARTIAL | ACCEPTED_WITH_DOCUMENTED_LIMITATION | OPEN |
-|---|---:|---:|---:|---:|---:|
-| P0 | 0 | 0 | 0 | 0 | 0 |
-| P1 | 5 | 5 | 0 | 0 | 0 |
-| P2 | 22 | 20 | 2 | 0 | 0 |
-| P3 | 42 | 37 | 4 | 1 | 0 |
-| **Total** | **69** | **62** | **6** | **1** | **0** |
+The RB-D C-1 divergence (MASTER 59 rows OPEN vs REMEDIATION IMPLEMENTED) is
+CLOSED by the Phase 5 merge (`completion/phase5/merge-registers.py`,
+mapping in `completion/phase5/registers-mapping.md`): the two registers now
+agree on all six `Current *` columns for all 69 rows. Baseline snapshot columns
+are preserved under renamed headers (`Baseline Implementation status` /
+`Baseline Final status`, still OPEN everywhere).
 
-All 5 P1s verified fixed (A2-01, A2-02, A3-01, A5-01, A5-02). The 6 PARTIALs: A3-11
-(storage-exhaustion NOT_VERIFIED), A6-04 (signing BLOCKED; checksums done),
-A4-15 (minimal preferences), A4-18 (viewport image area still ~250 px), A1-05
-(evidence register stale for the final dist), A5-06 (heap residual +1.0–3.4 MB/10
-cycles). The 1 ACCEPTED limitation: A1-02 (`App.tsx` 4,717 lines and growing).
-
-### Prior findings (65 rows / 47 distinct IDs, `audit/PRIOR_FINDINGS_STATUS.csv`)
-
-| Verdict | Rows |
+| Verdict (`Current Verification`) | Rows |
 |---|---:|
-| FIXED_AND_VERIFIED (re-probed in Phase 22) | 25 |
+| FIXED_AND_VERIFIED | 64 |
+| FIXED_AND_VERIFIED_FOR_WINDOWS_ENV_BOUNDARY_LINUX (B-16/Windows) | 1 |
+| VERIFIED_CLEAN_VIEWER_DEV_ONLY_DESKTOP (A6-06, pre-override; now 0/266 post-override) | 1 |
+| MITIGATED_IMPROVED (A1-02, `App.tsx` god component accepted with limitation) | 1 |
+| PARTIAL_QUOTA_NOT_INJECTABLE (A3-11, storage-exhaustion NOT_VERIFIED) | 1 |
+| PARTIAL_BLOCKED_NO_SIGNING_CERT (A6-04, signing BLOCKED) | 1 |
+| **Total** | **69** |
+
+All 5 P1s verified fixed (A2-01, A2-02, A3-01, A5-01, A5-02). The 2 PARTIALs:
+A3-11 (storage-exhaustion NOT_VERIFIED), A6-04 (signing BLOCKED; checksums done).
+The 1 accepted limitation: A1-02 (`App.tsx` 4,459 lines after the Phase 2 shell
+split + Phase 4 work — down from 4,717, target ≤3,900 NOT reached, T12 FAIL).
+A4-15 (preferences) and A4-18 (viewport area) are FIXED_AND_VERIFIED in the
+completion cycle; Phase 4 re-measured the redesigned UI (63 px chrome/slot,
+717 px 1×1 canvas @1400×900) with marginal misses on T1/T3/T4/T5/T6 — recorded
+in the redesign report, not re-opened as findings. A5-06 (heap residual) is
+FIXED_AND_VERIFIED: the Phase 3 leak fix holds (30-min soak +0.0061 MB/loop).
+
+### Prior findings (65 rows, `audit/PRIOR_FINDINGS_STATUS.csv`)
+
+| Verdict (`Current Verification`) | Rows |
+|---|---:|
+| FIXED_AND_VERIFIED (re-probed in Phase 22, plus PERF-006 ×2 fixed in Phase 3) | 29 |
 | CONFIRMED-FIXED (carried from prior verification; NOT re-probed in Phase 22) | 32 |
-| PARTIAL (PERF-006 ×2, SEC-06 ×3) | 5 |
-| REOPENED (B-16 ×2) | 2 |
+| PARTIAL (SEC-06 ×3, CSP in a running server NOT_VERIFIED) | 3 |
+| REOPENED (B-16 ×2 — Windows installer hash-only, artifact not verified here) | 2 |
 | NOT REPRODUCIBLE (V3-02) | 1 |
 
-## Waves completed
-
-| Wave | Scope | Result | Dist after |
-|---|---|---|---|
-| 1 — safety/integrity | 12 findings (5 P1s) | All FIXED | `index-C5IE8YRr.js` (5b5759f3…) |
-| 2 — core functionality | 21 findings + AUD-09 + DIC-03 | All FIXED; found + fixed zero-height comparison viewports | `index-B3-BnmVB.js` (672acd3f…) |
-| 3 — architecture/performance | 6 findings + PERF-004/006 | 5 FIXED, 1 ACCEPTED (A1-02); OSV scan done; caught + fixed an ABA cache-poisoning defect via the new A3-08 check | `index-DomK_zF5.js` (fd8f3232…) |
-| 4 — design/UX/docs | 24 findings + 4 priors | 22 FIXED, 2 PARTIAL; D1 misdiagnosis reverted byte-for-byte; D2 close-all-from-MPR defect fixed | `index-D8krKyTt.js` (00ade9dd…) |
-| 5 — release/delivery | A1-01, A6-04, A6-10, B-16 attempt, ZIP v9 | AppImage re-packed + extraction-verified; B-16 still failing (Wine, no 32-bit); ZIP v9 on disk only | dist unchanged |
-| 6 — stragglers | A6-03, A3-13, A5-06, A6-05, A6-07, A6-08 | 5 FIXED, 1 PARTIAL (A5-06) | `index-CcSV-hHD.js` (9e5b252f…) |
-| Phase 21 — final design polish | Fresh screenshots, polish review | NO FURTHER POLISH APPLIED (valid outcome) | dist unchanged |
-| Phase 22 — second independent verification | 5 fresh workstreams V1–V5 | 62 F&V, 6 PARTIAL, 1 ACCEPTED, 0 OPEN, 1 REOPENED (B-16) | dist unchanged |
-
-## Scorecard headline (§28)
-
-Overall **94.2** (baseline 0 — all 69 findings were OPEN at audit baseline).
-A2 DICOM engine **100.0** · A3 **95.8** · A5 **95.5** · A6 **95.5** · A4 **95.2** ·
-A1 **70.0** (weakest — god component not closed, evidence register stale).
-Full rubric, per-category detail, workflow verdicts (A PASS, B/C FAIL — not executed,
-D PASS with limitations, E PARTIAL, F PASS, G PASS with notes) and the not-verified
-list: `audit/FINAL_QUALITY_SCORECARD.md`.
-
-## Quality gates (§29)
+## Quality gates
 
 2 PASS (B DICOM/geometry/measurements, C Rendering/MPR), 5 CONDITIONAL (A requirements,
 D PACS integration, E security, F performance, G installation/delivery), 1 FAIL
-(H clinical/regulatory). Full evidence per gate: `audit/FINAL_QUALITY_GATES.md`.
+(H clinical/regulatory). Gate 4 (design/redesign, Phase 4 T1–T15) is CONDITIONAL —
+see the table below. Full Phase 22 gate evidence: `audit/FINAL_QUALITY_GATES.md`
+(Phase 22 numbers; the Phase 5 state is this report).
 
-## Deliverable files (this audit)
+### Phase 4 redesign targets T1–T15 (Gate 4 CONDITIONAL)
 
-- Registers: `audit/MASTER_FINDINGS_REGISTER.csv` (69),
-  `audit/REMEDIATION_REGISTER.csv` (69 — merged with Phase 22 verdicts),
-  `audit/PRIOR_FINDINGS_STATUS.csv` (65 — merged with Phase 22 verdicts),
-  `audit/FEATURE_PARITY_RECONCILIATION.csv`,
-  `audit/REQUIREMENTS_TRACEABILITY_MATRIX.csv` (94 rows),
-  `audit/DESIGN_ACCEPTANCE_MATRIX.csv`, `audit/EVIDENCE_REGISTER.csv`,
-  `audit/merge-phase22.py` (the merge script; pre-merge backups
-  `REMEDIATION_REGISTER.csv.pre-phase22.bak`,
-  `PRIOR_FINDINGS_STATUS.csv.pre-phase22.bak`).
-- Final decision docs: `audit/FINAL_QUALITY_SCORECARD.md`,
-  `audit/FINAL_QUALITY_GATES.md`, `audit/FINAL_RELEASE_BLOCKERS.md`,
-  `audit/FINAL_PRODUCT_ACCEPTANCE_REPORT.md` (this file).
-- Remediation evidence: `audit/remediation/wave1-safety-integrity.md`,
-  `wave2-core-functionality.md`, `wave3-architecture-performance.md`,
-  `wave4-design-ux.md`, `wave5-release-delivery.md`, `wave6-phase21.md`,
-  `osv-scan.mjs`, `osv-scan-results.json`.
-- Verification evidence: `audit/verification/v1-core-geometry-pixels.md`,
-  `v2-rendering-mpr-advanced.md`, `v3-identity-security-pacs.md`,
-  `v4-state-performance-e2e.md`, `v5-visual-design-installation.md`.
-- Audit workstream docs: `audit/00-BASELINE_ENVIRONMENT_REPORT.md`,
-  `audit/01-REQUIREMENTS_RECONCILIATION.md`,
-  `audit/02-FEATURE_PARITY_AUDIT.csv`,
-  `audit/03-MISSING_AND_INCOMPLETE_FEATURES.md`,
-  `audit/04-REFERENCE_PRODUCT_COMPARISON.md`,
-  `audit/34-EXPORT_AND_DATA_PERSISTENCE_AUDIT.md`,
-  `audit/38-INDEPENDENT_TEST_SUITE_AND_COVERAGE_AUDIT.md`,
-  `audit/39-COMPLETE_END_TO_END_ACCEPTANCE.md`,
-  `audit/40-CLINICAL_SAFETY_AND_RISK_REASSESSMENT.md`,
-  `audit/AUDIT_EXECUTION_STATE.md`, `audit/MERGE_NOTES.md`,
-  plus `audit/findings/`, `audit/architecture/`, `audit/baseline/`,
-  `audit/design/`, `audit/dicom/`, `audit/geometry/`, `audit/imaging/`,
-  `audit/installation/`, `audit/integration/`, `audit/performance/`,
-  `audit/security/`, `audit/usability/`, `audit/final/`.
-- Screenshots: `artifacts/audit/screenshots/before/` (26 W4 + w4-before-*),
-  `artifacts/audit/screenshots/after/` (w1-*, w2-*, w3-*, w4-*),
-  `artifacts/audit/screenshots/final/` (p21-*.png, 10 files),
-  `artifacts/audit/screenshots/verification/` (v22-*.png, 11 files).
-- New harnesses: `tests/headless/wave2-check.mjs` (62 legs),
-  `tests/headless/wave3-check.mjs` (9 legs), `tests/headless/wave4-check.mjs`
-  (59 legs); `scripts/generate-notice.mjs` (+ postbuild),
-  `scripts/generate-desktop-notice.mjs`, `scripts/check-compose-mounts.mjs`.
-- Packaged artifacts (on disk only — NOT uploaded; upload needs explicit user
-  approval): `artifacts/validation/VIARA-viewer-verification-v10.zip`,
-  `artifacts/validation/VIARA-Imaging-Workstation-source-final.zip`,
-  `artifacts/validation/CHECKSUMS-final.sha256` (hashes for the AppImage, ZIP v10,
-  final source ZIP, and nsis.7z — the authoritative hash record; the hashes are
-  recorded there rather than restated here, because this report is itself inside
-  the source ZIP).
+| # | Target | Measured after | Verdict |
+|---|---|---|---|
+| T1 | Header ≤ 40 px | 40 px @1280/1366; 41 px @≥1400 | FAIL (marginal, 1 px) |
+| T2 | Toolbar 44–56 px, single row, no wrap | 45–47 px, single row, no overflow | PASS |
+| T3 | Loaded-viewport chrome ≤ 54 px/slot | 63 px/slot (26 + 37) | FAIL (9 px over; real improvement 100→63) |
+| T4 | 1×1 canvas height @1400×900 ≥ 724 px | 717 px (+39) | FAIL (marginal, 7 px) |
+| T5 | 1×1 utilization @1400×900 ≥ 49 %win / ≥ 85 %center | 48.94 %win / 85.28 %center | FAIL (marginal — window leg 0.06 pp short) |
+| T6 | 2×2 canvas height @1400×900 ≥ 332 px | 324.5 px (+38) | FAIL (marginal, 7.5 px) |
+| T7 | WW/WL preset apply in 2 clicks | 3 clicks (structure verified, preset applies) | FAIL |
+| T8 | Patient viewport @1280×720 ≥ 380 px, no page scroll | 380 px; toolbar bottom 708.2 | PASS |
+| T9 | Patient toolbar @1280×720 ≤ 130 px | 104 px | PASS (390×844 still 462 px — disclosed mobile limitation) |
+| T10 | Patient header Import/Close hidden | hidden | PASS |
+| T11 | Scale-bar / status-pill collision gone | no overlap at any resolution | PASS |
+| T12 | App.tsx ≤ 3,900 lines | 4,459 lines | FAIL |
+| T13 | CPR distance, two-click calibrated | 5/5 headless PASS (10.18 / 3.61 mm vs 10.00 / 4.00 ±1.0) | PASS |
+| T14 | Full non-diagnostic notice in Patient Viewer (AR+EN) | visible banner + badge tooltip; RB-A2 dead-string finding closed | PASS |
+| T15 | No regressions | tsc 0; Vitest 835/835; mount gate PASS; harnesses 370/370 | PASS |
+
+The five marginal FAILs (T1, T3, T4, T5, T6) share one cause: the redesign
+delivered most of the planned chrome reduction but fell ~7–9 px short per slot.
+Closing them needs a further CSS pass (slot label 26 → ~20 px, bottom strip
+37 → ~28 px, header 41 → 38 px) — a follow-up decision, not a verification fix.
+The targets were NOT re-defined to match the measurements.
+
+## Scorecard headline
+
+Overall **94.2** (Phase 22; baseline 0 — all 69 findings were OPEN at audit
+baseline). A2 DICOM engine **100.0** · A3 **95.8** · A5 **95.5** · A6 **95.5** ·
+A4 **95.2** · A1 **70.0** (weakest — god component not closed, evidence register
+stale at that time). The score was NOT re-computed in Phases 2–5; the
+capabilities (Phase 3), redesign (Phase 4), and integration/packaging/delivery
+(Phase 5) work is recorded in `completion/phase3/capabilities-report.md`,
+`completion/phase4/redesign-report.md`, and `completion/phase5/delivery-report.md`,
+not folded into a new score. Full Phase 22 rubric: `audit/FINAL_QUALITY_SCORECARD.md`.
+
+## Work completed since Phase 22
+
+| Phase | Scope | Result | Dist after |
+|---|---|---|---|
+| Completion cycle (GitHub `c2c6c5f`) | Multiframe, DICOMDIR, oblique/CPR, SEG export, i18n, STOW-RS, gated capabilities, security upgrades (adm-zip/fflate/uuid/vite/vitest) | Vitest 723/723; Windows installer built on a Windows host (hash recorded); OSV viewer 0/261 | `index-DPA8G3Ny.js` / `index-Bk8yKaDq.js` |
+| RB-A2 delta re-baseline (`a6ad804`) | Brand palette, logo.png, Windows icon; tabbed inspector | Build/tests reproduce; brand verified; harness staleness documented; `nonDiagnosticBanner` dead string found (HIGH, pre-existing) | `index-Bk8yKaDq.js` (sha256 `7d5942f9…`) |
+| Phase 2 (App.tsx modularization) | Shell extraction (6 modules) | `App.tsx` 4,515 → 4,437 lines; tests green | — |
+| Phase 3 (capabilities) | D-01 RWVM tag, D-02/D-03 LUT split + Deflated, RB-B-03/04/05/07/08/09/10/11/12, leak P1, per-frame metadata, surface validation, MPR-plane measurement | Vitest 825/825; leak soak +0.0061 MB/loop; SEG pydicom round-trip exact | `index-BECxMu_r.js` |
+| Phase 4 (redesign + preferences + Patient Viewer) | Chrome reduction, resizable panels, shell split, mouse bindings, localization, patient improvements, CPR distance, harness modernization | Vitest 835/835; harnesses 370/370; T1–T15 table above (8 PASS, 7 FAIL) | `index-CdvEGHc6.js` (md5 `7231b5c0…`) |
+| Phase 5 (this report) | Mock DICOMweb integration, desktop OSV overrides, Linux re-pack, delivery tree | Integration 20 PASS / 2 NOT IMPLEMENTED; OSV 0/0; AppImage re-packed + verified; registers merged (divergence 59 → 0); delivery tree complete | `index-CdvEGHc6.js` (unchanged, rebuilt byte-identical) |
+
+## Deliverable files (Phase 5)
+
+- Delivery tree: `VIARA/` — `FINAL_ACCEPTANCE_REPORT.md` (this file),
+  `RELEASE_BLOCKERS.md`, `KNOWN_LIMITATIONS.md`, `release-manifest.json`,
+  `SHA256SUMS` (in-repo entries verify with `sha256sum -c`; external artifacts
+  in a separate marked section), `builds/web/` (final dist copy),
+  `builds/linux/` (AppImage + README), `documentation/` (viewer README,
+  desktop README, DICOM conformance statement),
+  `validation/` (datasets + `SHA256SUMS`, automated-tests, test-results,
+  numerical-results, performance, security, screenshots, registers).
+- Registers: `audit/*.csv` (7 files, merged — see `completion/phase5/registers-mapping.md`),
+  byte-identical copies in `VIARA/validation/registers/`.
+- Phase 5 evidence: `completion/phase5/delivery-report.md`,
+  `completion/phase5/probes/integration-probe.mjs`,
+  `completion/phase5/logs/` (build, Vitest, harness, packaging, OSV logs),
+  `completion/phase5/osv-scan-results.json` (0 hits) +
+  `osv-scan-pre-override.json` (19 hits).
 - Desktop: `apps/desktop/release/VIARA Desktop Workstation-0.1.0.AppImage`
-  (128,667,808 bytes, md5 `2c8344d728a69a5d6dec4bddc57c67cc` — re-packed from the
-  final dist, extraction-verified). The Windows installer does not exist
-  (B-16); `viara-desktop-0.1.0-x64.nsis.7z` is the NSIS intermediate, not an
-  installer.
-- Handover updated: `docs/delivery/handover.md` (v10 line + §2.2).
+  (128,761,832 bytes, md5 `3cf57e84ba897685eb6928f80374a480` — re-packed from
+  the final dist, extraction-verified). The Windows installer is hash-only
+  (see BL-02); `viara-desktop-0.1.0-x64.nsis.7z` is the NSIS intermediate,
+  not an installer.
+- Handover updated: `docs/delivery/upgrade-rollback.md` §4 (Phase 5 re-execution).
 
-## What was audited, tested, corrected — and what was not
+## What was verified (Phase 5, final dist)
 
-### Audited and tested (evidence reproduced independently in Phase 22)
-- Full source + architecture review (76 viewer files; `App.tsx` 4,717 lines,
-  58 useState at audit baseline); requirements/parity (94 rows); DICOM engine
-  (transfer syntaxes, pixel decoding vs pydicom 82/82, rescale, LUTs, functional
-  groups, identity, dedupe); rendering fidelity (flip/rotate pixel-exact,
-  MONOCHROME1 polarity, PNG export); geometry/measurements (distance 50.0 mm,
-  angle 90.0°, ROI 100/50/−1024 HU); MPR/volume/advanced (true reformats,
-  MIP 100.0 / MinIP −1024.0 / AvgIP −40.5 HU vs independent Python validator,
-  fusion, segmentation, registration); design/UX (full UI inventory, 26
-  before-screenshots, RTL); state/error handling; PACS/DICOMweb/VIARA integration
-  vs the mock gateway; performance/resources (eviction, heap, rapid-nav);
-  security/privacy/dependencies/SBOM (OSV scan reproduced); export/persistence
-  (incl. PNG tEXt/iTXt provenance); installation (AppImage extraction, smoke,
-  IPC, upgrade/rollback on the Wave 5 pack); test suite (Vitest 678/678 + component
-  tests with mutation proof); end-to-end workflows A, D, E, F, G (B/C not executed
-  — no datasets); clinical risk/safety (hazards HAZ-01–HAZ-20, Gate H FAIL).
-- Regression on the exact final dist, re-run by V4: Vitest 678/678; modes 25/25;
-  C 33/33; D 19/19; E 34/34; F 37/37; flip-rotate 35/35; import-integrity 16/16;
-  remediation 26/26; phase2 33/33; wave2 62/62; wave3 9/9; wave4 59/59; Wave 1
-  probe 17/18 (0 failed, 1 info); cache-eviction 7/7.
+- `npx tsc -b`: **0 errors**. Vitest: **52 files / 835 tests PASS**.
+  `npm run build:verified`: mount gate **PASS** (phantom imported, frame 1 → 3,
+  prefetch settled, 0 page errors); rebuild byte-identical to the Phase 4 dist.
+- Headless harnesses re-run in Phase 5: modes-check **25/25**,
+  milestone-f-check **37/37**, remediation-check **26/26** (all PASS).
+  Phase 4 final sweep (same dist): **370/370** across 11 harnesses.
+- Python validators (Phase 5 re-run): geometry **47/47**, volume **36/36**,
+  large-series **15/15**, comparison **10/10**.
+- Mock DICOMweb integration (Phase 5 probe, `completion/phase5/logs/integration-probe.json`):
+  QIDO-RS study/series/instance search PASS; WADO-RS instance + frame retrieve
+  byte-identical to the source files PASS; scoped launch (no/wrong/expired token
+  → 401, out-of-scope → 403, bare browse → empty list) PASS; renewal
+  (`POST /viewer-renew` → renewed token authorises QIDO) PASS; STOW-RS POST
+  returns 200 but the mock discards the body — stored instances NOT retrievable
+  (**NOT IMPLEMENTED**); mock QIDO carries no IssuerOfPatientID — B-13 proven at
+  app level (sync.ts `canCompare` + milestone-f-check 37/37 + fixtures carrying
+  `VIARA-HOSP-A`), not over the mock wire (**NOT IMPLEMENTED** in the mock).
+- Native DIMSE (C-ECHO/C-FIND/C-MOVE/C-GET/C-STORE): no such capability exists
+  in the tree (grep over `apps/viewer/src` + `apps/desktop/src`); the boundary
+  is stated in code (`DIMSE_ARCHITECTURAL_BOUNDARY`, `dicomweb.ts`) and the
+  conformance statement. DICOMweb-only by design.
+- Workstation independence: verified by code inspection — the viewer talks to
+  VIARA only through defined launch/auth contracts (launch token + DICOMweb
+  gateway); no direct RIS database access, no shared-code coupling with
+  `references/VIARA-RCMS/` (never run, built, or imported).
+- Desktop packaging (Phase 5, after the OSV overrides): `pack:linux` exit 0,
+  `dist:linux` exit 0, AppImage smoke exit 0 (mounted, 0 page errors, IPC abuse
+  probes all rejected, navigation probes denied), IPC **15/15**, navigation
+  **7/7**, desktop mount PASS, upgrade 0.1.0 → 0.1.1 → 0.1.0 PASS with
+  preferences preserved, uninstall (delete the AppImage) leaves
+  `~/.config/viara-desktop/preferences.json` intact.
+- Security (Phase 5): OSV viewer **0/261**, desktop **0/266** — **0 hits total**
+  after npm overrides (`minimatch@11.0.8`, `tar@8.0.2`) + full packaging
+  re-validation. Pre-override the desktop had 19 hits (16 new tar advisories
+  appeared in OSV in one day); the call sites were re-probed from the installed
+  `node_modules/` before deciding.
+- Numerical headline values (re-confirmed): distance **50.0 mm**, angle **90.0°**,
+  ROI **100/50/−1024 HU**, MIP **100** / MinIP **−1024** / AvgIP **−40.5 HU**,
+  CPR distance 10.18 / 3.61 mm, MPR distance 19.05 mm, sphere mesh volume
+  0.47% error, leak soak +0.0061 MB/loop. Full tables:
+  `VIARA/validation/numerical-results/README.md`.
 
-### Corrected (69 findings: 62 verified fixed, 6 partial, 1 accepted limitation)
-- See the scorecard and the merged registers for the per-finding record. The
-  headline corrections: all 5 P1s; patient-identity and token-handling holes;
-  JPEG Lossless / MONOCHROME1 / PNG-export defects; MPR cross-check made
-  independent of the implementation under test; comparison viewports that rendered
-  at zero height; an ABA cache-poisoning defect caught by the new A3-08 check;
-  error boundary, import progress/cancel, context-loss handling, DICOMweb retry;
-  desktop navigation deny-by-default; PNG provenance chunks; IPC validation;
-  UID validation; design/UX across all 21 A4 findings (19 verified, 2 partial).
+## NOT verified / NOT done (stated plainly)
 
-### NOT audited / NOT tested / NOT corrected (stated plainly)
 - No live-server work of any kind: deployment on viara.tailcdb840.ts.net is PAUSED
   by the user (2026-12-01 13:05 EET). No files were changed on the server at any
-  point in this audit; no SSH writes; no production changes; no attacks. Read-only
-  probes done before this audit (gateway 401, viewer-session 403 CSRF) were cited,
-  not re-run against production.
+  point; no SSH writes; no production changes. Read-only probes done before
+  (gateway 401, viewer-session 403 CSRF) were cited, not re-run against production.
 - No VIARA-RCMS code was run, built, installed, tested, or imported — plain file
-  reading only.
+  reading only (and not needed in Phase 5).
 - No patient data anywhere. Synthetic datasets only.
 - NOT_VERIFIED: GPU-machine render; live PACS / real backend gateway / real portal
   launch; Docker deployment run; CSP enforcement in a running server; memory at
-  scale; real clinical series; Windows/macOS installers and upgrade/rollback end
-  to end (upgrade/rollback re-run by Wave 5 on the Wave 5 pack, not re-run by V5
-  on the final pack); JPEG 2000/LS/RLE in the main decode path beyond flat-pattern
-  decodes; multiframe expansion; patient-mode launch against the real VIARA portal;
-  native file dialogs on a real machine; WebGL context loss at runtime (synthetic
-  only); workflows B (MRI) and C (X-ray) — no datasets exist; storage-exhaustion /
-  interrupted-save; A2-04 LUT application (warn only); A3-02 staff auto-fetch
-  (deliberately not wired); 3840×2160 / ultrawide layouts; DSF 1.75.
-- The D-transient (bundler emits a bad build ~1 in 5) did not recur in Waves 1–6
-  or Phase 22, but the standing rule remains: always mount-check the exact dist
-  before shipping (`scripts/mount-gate.mjs`).
-- This audit was performed by agent sessions, not by organizationally independent
-  humans and not by qualified clinical reviewers. That is a limitation of the
-  verification itself and is disclosed here, not hidden.
+  scale; real clinical series; Windows installer artifact (hash only) and
+  Windows/macOS upgrade/rollback end to end; native file dialogs on a real machine;
+  desktop DICOM import via the native file dialog in the packaged app (viewer-level
+  import is verified by the mount gate + IPC 15/15; the dialog click itself needs
+  a human); WebGL context loss at runtime (synthetic only); workflows B (MRI) and
+  C (X-ray) — no datasets exist; storage-exhaustion / interrupted-save (A3-11);
+  3840×2160 2×2 backing-store observation; patient mobile toolbar 390×844 (462 px,
+  below the fold — viewport itself visible); CPR Dijkstra fallback headless leg
+  (unit-forced only); STOW-RS persistence against a real PACS (mock discards);
+  STOW-RS has no UI entry point in the app (client library only).
+- File associations: the AppImage declares NO `MimeType=` entry and the shell
+  handles no file argument — `.dcm` files open from inside the app only.
+- The D-transient (bundler emits a bad build ~1 in 5) did not recur in Phases 2–5,
+  but the standing rule remains: always mount-check the exact dist before shipping.
+- This verification was performed by agent sessions, not by organizationally
+  independent humans and not by qualified clinical reviewers. That is a limitation
+  of the verification itself and is disclosed here, not hidden.
 
 ## Exact commands to reproduce the key verifications
 
 ```bash
-cd ~/workspace/VIARA-Imaging-Workstation
-md5sum apps/viewer/dist/assets/index-CcSV-hHD.js apps/viewer/dist/assets/index-C-u6QcJy.css
-# expect 9e5b252fa7f0212a7f2cf33402992e58  880f93baef5d295fca3f0b2bab5cce46
-cd apps/viewer && npx tsc -b && npm test   # expect 678/678, 36 files
-cd ~/workspace/VIARA-Imaging-Workstation
+cd ~/workspace/VIARA-Imaging-Workstation-github
+md5sum apps/viewer/dist/assets/index-CdvEGHc6.js
+# expect 7231b5c063e260d9b8057a8dadb8d4ec
+cd apps/viewer && npx tsc -b && npm test   # expect 0 errors; 835/835, 52 files
+cd ~/workspace/VIARA-Imaging-Workstation-github
 datasets/.venv/bin/python datasets/validate_geometry.py    # expect 47/47
 datasets/.venv/bin/python datasets/validate_volume.py      # expect 36/36
 datasets/.venv/bin/python datasets/validate_large_series.py # expect 15/15
 datasets/.venv/bin/python datasets/validate_comparison.py  # expect 10/10
 # Headless checks (each under its own flock; never nest flock):
-TMPDIR=~/workspace/.verify-tmp/v22 flock -w 1800 ~/workspace/.verify-tmp/headless.lock node tests/headless/modes-check.mjs            # 25/25
-TMPDIR=~/workspace/.verify-tmp/v22 flock -w 1800 ~/workspace/.verify-tmp/headless.lock node tests/headless/milestone-c-check.mjs      # 33/33
-TMPDIR=~/workspace/.verify-tmp/v22 flock -w 1800 ~/workspace/.verify-tmp/headless.lock node tests/headless/milestone-d-probe.mjs      # 19/19
-TMPDIR=~/workspace/.verify-tmp/v22 flock -w 1800 ~/workspace/.verify-tmp/headless.lock node tests/headless/milestone-e-check.mjs      # 34/34
-TMPDIR=~/workspace/.verify-tmp/v22 flock -w 1800 ~/workspace/.verify-tmp/headless.lock node tests/headless/milestone-f-check.mjs      # 37/37
-TMPDIR=~/workspace/.verify-tmp/v22 flock -w 1800 ~/workspace/.verify-tmp/headless.lock node tests/headless/flip-rotate-pixel-diff.mjs # 35/35
-TMPDIR=~/workspace/.verify-tmp/v22 flock -w 1800 ~/workspace/.verify-tmp/headless.lock node tests/headless/import-integrity-check.mjs # 16/16
-TMPDIR=~/workspace/.verify-tmp/v22 flock -w 1800 ~/workspace/.verify-tmp/headless.lock node tests/headless/remediation-check.mjs      # 26/26
-TMPDIR=~/workspace/.verify-tmp/v22 flock -w 1800 ~/workspace/.verify-tmp/headless.lock node tests/headless/phase2-remediation-check.mjs # 33/33
-TMPDIR=~/workspace/.verify-tmp/v22 flock -w 1800 ~/workspace/.verify-tmp/headless.lock node tests/headless/wave2-check.mjs            # 62/62
-TMPDIR=~/workspace/.verify-tmp/v22 flock -w 1800 ~/workspace/.verify-tmp/headless.lock node tests/headless/wave3-check.mjs            # 9/9
-TMPDIR=~/workspace/.verify-tmp/v22 flock -w 1800 ~/workspace/.verify-tmp/headless.lock node tests/headless/wave4-check.mjs            # 59/59
-TMPDIR=~/workspace/.verify-tmp/v22 flock -w 1800 ~/workspace/.verify-tmp/headless.lock node tests/headless/cache-eviction-check.mjs   # 7/7
-TMPDIR=~/workspace/.verify-tmp/wave1 flock -w 1800 ~/workspace/.verify-tmp/headless.lock node ~/workspace/.verify-tmp/wave1/wave1-probe.mjs # 17/18, 0 failed, 1 info
-# Packaged artifacts (on disk only):
-unzip -t artifacts/validation/VIARA-viewer-verification-v10.zip   # clean, 334 files
-sha256sum -c artifacts/validation/CHECKSUMS-final.sha256           # all entries OK
-# Mount gate on the extracted v10 copy:
-node scripts/mount-gate.mjs --skip-build --dist <extracted>/VIARA-viewer-verification/viewer-dist  # mounted:true, 0 page errors
-# Rebuild only via:
-cd apps/viewer && npm run build:verified
+TMPDIR=~/workspace/.verify-tmp/phase5 flock -w 1800 ~/workspace/.verify-tmp/headless.lock node tests/headless/modes-check.mjs            # 25/25
+TMPDIR=~/workspace/.verify-tmp/phase5 flock -w 1800 ~/workspace/.verify-tmp/headless.lock node tests/headless/milestone-f-check.mjs      # 37/37
+TMPDIR=~/workspace/.verify-tmp/phase5 flock -w 1800 ~/workspace/.verify-tmp/headless.lock node tests/headless/remediation-check.mjs      # 26/26
+# Integration probe (no browser):
+node completion/phase5/probes/integration-probe.mjs   # 20 PASS, 2 NOT IMPLEMENTED
+# OSV scan:
+node completion/phase5/osv-scan-phase5.mjs            # viewer 0/261, desktop 0/266
+# Delivery tree:
+cd VIARA && sha256sum -c SHA256SUMS                   # in-repo entries all OK
+cd ../VIARA/validation/datasets && sha256sum -c SHA256SUMS  # 767 entries OK
+# Desktop pack (from the final dist):
+cd ../../apps/desktop && npm run dist:linux           # AppImage in release/
+# AppImage smoke (headless, Xvfb):
+TMPDIR=~/workspace/.verify-tmp/phase5 VIARA_DESKTOP_SMOKE_TEST=1 ELECTRON_DISABLE_SANDBOX=1 xvfb-run -a \
+  ./release/"VIARA Desktop Workstation-0.1.0.AppImage" --appimage-extract-and-run  # exit 0, mounted:true
 ```
-
-## Product Completion & Architectural Reconciliation Addendum (v0.1.0 Completion Cycle)
-
-- **Verified Final Viewer Bundle:** `apps/viewer/dist/assets/index-DPA8G3Ny.js` (`CSS index-_TAA6-hR.css`); `npm run build:verified` (`mounted: true`, `rootChildren: 1`, `pageErrors: []`).
-- **Verified Windows Desktop Installer:** `apps/desktop/release/VIARA Desktop Workstation-0.1.0-setup.exe` (123,867,371 bytes) packaged natively via `electron-builder --win nsis`; `VIARA Desktop Workstation.exe` smoke test exit 0; `test:ipc-validation` **15/15 PASS**; `test:navigation-policy` **7/7 PASS**.
-- **Linux AppImage Host Boundary:** This Windows 11 host has no WSL Linux distribution (`execvpe(bash) failed`), so rebuilding the Linux `AppImage` against `index-DPA8G3Ny.js` requires running `npm run dist:linux` on a Linux host/container (stale pre-completion `AppImage` removed from final Linux release folder).
-- **Test & Ground-Truth Verification (post-final edit):**
-  - `apps/viewer` TypeScript (`npx tsc -b`): **0 errors**.
-  - `apps/viewer` Vitest (`npm test`): **43/43 files passed, 723/723 tests passed** (includes qualified DICOM syntaxes, LUTs, DICOMDIR, measurements, preferences, shortcuts, hanging protocols, oblique/double-oblique MPR, Catmull-Rom/Bishop-frame CPR & Dijkstra vessel centerline, multilabel/connected-component segmentation, watertight STL & binary DICOM SEG export, Horn/Kabsch SVD + affine registration, 4-mode fusion, STOW-RS DICOMweb, clinical gates, and extracted UI components).
-  - Python Ground-Truth Validators: `validate_geometry.py` **47/47 PASS**, `validate_volume.py` **36/36 PASS**, `validate_comparison.py` **10/10 PASS**, `validate_large_series.py` **15/15 PASS** (108/108 total), plus `pydicom.dcmread` round-trip check of generated Binary DICOM SEG.
-  - OSV Dependency Scan (`audit/remediation/osv-scan.mjs`): `apps/viewer` **0/261 vulnerabilities**; `apps/desktop` 2 dev-only build-tool packages inside `electron-builder` (`minimatch@10.2.6` MODERATE ×2, `tar@7.5.24` HIGH).
-  - Multi-Resolution Chromium 1255 Visual & Functional Verification (`artifacts/validation/ui_and_functional_metrics.json`):
-    - Desktop `1280x720`, `1366x768`, `1440x900`, `1920x1080`, `2560x1440`, `3840x2160`: topbar `40px`, single-row toolbar `44px`, statusbar `24px`, `clippedButtons: 0`, `overflowX: 0`, `pageErrors: []`. `2x2` cell min-height at `1440x900` increased to `294.5px` (baseline `252.4px`).
-    - Mobile Patient Viewer (`390x844`): `overflowX: 0` (`scrollW: 390, innerW: 390`), `pageErrors: []`.
-    - Functional checks: Enhanced MR 4-frame navigation, US 6-frame cine, DICOMDIR bundle import (3 slices), Pixel Probe (`(128,128) -1024.0 HU`), calibrated 50mm Scale Indicator, interactive Oblique/CPR pane, Arabic RTL (`appDir: "rtl"`, viewport `canvasDir: "ltr"`), and 5-cycle `Close all` Chromium JS heap `[23.4, 23.67, 23.91, 24.12, 24.32]` MB (`pageErrors: []`).
-  - Scale Benchmark (`artifacts/validation/performance_benchmark.json`): `50` (`19.57 ms`, `2554.9 img/s`), `200` (`70.01 ms`), `500` (`168.94 ms`), `1000` (`294.82 ms`), `2000` (`624.72 ms`), `5000` (`1224.78 ms`, `4082.4 img/s`, `+5.70 MB` heap delta).
-- **Clinical Capability Boundary (`clinicalGates.ts`):** `pet-suv`, `deformable-registration`, and `mammography-diagnostic` remain explicitly disabled (`DISABLED_UNQUALIFIED`).
-- **Release Decision:** **`ENGINEERING_PROTOTYPE_ONLY` (Gate H FAIL)**. Not cleared for clinical diagnosis or patient care without formal regulatory authorization, ISO 14971 risk management, IEC 62304/62366-1 lifecycle artifacts, live PACS integration, and physical GPU/clinical validation.
 
 ## Coordinator's closing note
 
-The audit did what it set out to do: it found real defects (including two the
-remediation waves found themselves — zero-height comparison viewports and an ABA
-cache-poisoning bug), fixed 62 of 69 findings with independent re-verification,
-and refused to claim what it could not test. The honest result is a strong
-engineering prototype (scorecard 94.2, all P1s verified fixed, all headline numbers
-reproduced from scratch) that is still NOT a releasable medical product — because
-of Gate H, the missing Windows installer, the undispositioned vulnerabilities, the
-missing signature, and everything that still needs a live server, a GPU machine,
-and real clinical data. Nothing in this report upgrades that status.
+The Phase 5 rewrite closes the reconciliation gap the completion cycle left
+open: the registers now agree (59-row divergence → 0), the acceptance body
+names one final dist instead of two, the OSV disposition is closed by evidence
+rather than by a waiver (0 hits after justified overrides and a full packaging
+re-validation), and the Linux AppImage is re-packed from the final dist in this
+VM and verified end to end. What has not changed is the decision: this is still
+an engineering prototype, not a releasable medical product — because of Gate H,
+the unverified Windows installer artifact, the missing signature, and everything
+that still needs a live server, a GPU machine, and real clinical data. Nothing
+in this report upgrades that status.

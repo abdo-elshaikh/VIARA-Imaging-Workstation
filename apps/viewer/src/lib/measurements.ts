@@ -159,6 +159,18 @@ export interface RoiRegion {
 }
 
 /**
+ * RB-B-09 (Phase 3): optional per-pixel exclusion for ROI stats —
+ * a pixel is dropped from the statistics when the predicate returns
+ * true (it is not counted in `count`). The Viewport passes a
+ * predicate that marks DICOM pixel-padding pixels (reconstructed
+ * stored values checked against the image's Pixel Padding Value /
+ * Range Limit), so padding never drags the ROI min/mean. The
+ * predicate receives the pixel's row/col; the caller owns the
+ * value lookup (the stats functions only see the measured values).
+ */
+export type RoiExclusion = (row: number, col: number) => boolean;
+
+/**
  * ROI statistics. The value fields are `number | null`: they are null
  * exactly when `count === 0` (empty region — see the file header).
  * A non-empty region always has finite numbers in every field.
@@ -214,7 +226,8 @@ export function angleDegrees(
  *
  * Empty region: returns `{ count: 0, min: null, max: null, mean: null,
  * stddev: null, median: null }` — never throws, never fake zeros
- * (see the file header).
+ * (see the file header). The same empty result is returned when every
+ * pixel in the region is excluded (RB-B-09).
  *
  * @throws RangeError when `values.length !== rows * cols`, or when
  * rows/cols are not positive integers.
@@ -224,6 +237,7 @@ export function computeRoiStats(
   rows: number,
   cols: number,
   region: RoiRegion,
+  exclude?: RoiExclusion,
 ): RoiStats {
   if (
     !Number.isInteger(rows) ||
@@ -256,7 +270,7 @@ export function computeRoiStats(
         } else {
           inside = Math.abs(r - cr) <= ry && Math.abs(c - cc) <= rx;
         }
-        if (inside) {
+        if (inside && !exclude?.(r, c)) {
           const v = values[r * cols + c];
           if (Number.isFinite(v)) {
             included.push(v);
@@ -492,6 +506,7 @@ export function computePolygonRoiStats(
   rows: number,
   cols: number,
   points: readonly PixelCoord[],
+  exclude?: RoiExclusion,
 ): RoiStats {
   if (!Number.isInteger(rows) || !Number.isInteger(cols) || rows <= 0 || cols <= 0) {
     throw new RangeError(`computePolygonRoiStats: invalid rows=${rows} cols=${cols}`);
@@ -520,7 +535,7 @@ export function computePolygonRoiStats(
   const included: number[] = [];
   for (let r = rStart; r <= rEnd; r++) {
     for (let c = cStart; c <= cEnd; c++) {
-      if (pointInPolygon(r, c, points)) {
+      if (pointInPolygon(r, c, points) && !exclude?.(r, c)) {
         const v = values[r * cols + c];
         if (Number.isFinite(v)) included.push(v);
       }

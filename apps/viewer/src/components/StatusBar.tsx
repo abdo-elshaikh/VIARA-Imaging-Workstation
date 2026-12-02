@@ -3,6 +3,7 @@
  */
 
 import type { ParsedDicom } from '../lib/dicom';
+import { t, type UiLanguage } from '../lib/i18n';
 import { calibrationStatus } from '../lib/geometry';
 
 interface Props {
@@ -11,6 +12,8 @@ interface Props {
   activeTool: string;
   viewMode: string;
   studyCount: number;
+  /** UI language for chrome labels (Phase 4 §12); defaults to English. */
+  language?: UiLanguage;
 }
 
 export default function StatusBar({
@@ -19,6 +22,7 @@ export default function StatusBar({
   activeTool,
   viewMode,
   studyCount,
+  language = 'en',
 }: Props) {
   const calib = activeImage
     ? activeImage.geometry
@@ -27,25 +31,25 @@ export default function StatusBar({
     : null;
 
   return (
-    <footer className="workstation-statusbar" role="status" aria-label="Workstation status bar">
+    <footer className="workstation-statusbar" role="status" aria-label={t(language, 'sbAria')}>
       <span className="sb-item">
-        Tool: <strong>{activeTool}</strong>
+        {t(language, 'sbTool')} <strong>{activeTool}</strong>
       </span>
       <span className="sb-sep" />
       <span className="sb-item">
-        Mode: <strong>{viewMode.toUpperCase()}</strong>
+        {t(language, 'sbMode')} <strong>{viewMode.toUpperCase()}</strong>
       </span>
       <span className="sb-sep" />
       <span className="sb-item">
-        Studies: <strong>{studyCount}</strong>
+        {t(language, 'sbStudies')} <strong>{studyCount}</strong>
       </span>
       {activeImage && calib && (
         <>
           <span className="sb-sep" />
           <span className={`sb-item ${calib.calibrated ? 'sb-cal' : 'sb-uncal'}`}>
             {calib.calibrated
-              ? `Calibrated (${activeImage.geometry!.pixelSpacing[0].toFixed(2)}×${activeImage.geometry!.pixelSpacing[1].toFixed(2)} mm)`
-              : 'Uncalibrated (px only)'}
+              ? `${t(language, 'sbCalibrated')} (${activeImage.geometry!.pixelSpacing[0].toFixed(2)}×${activeImage.geometry!.pixelSpacing[1].toFixed(2)} mm)`
+              : t(language, 'sbUncalibrated')}
           </span>
           {activeImage.transferSyntaxUID && (
             <>
@@ -57,7 +61,7 @@ export default function StatusBar({
       )}
       <span className="spacer" />
       <span className="sb-item ltr">
-        {cacheStatus || 'Cache 0.0 MB / 512 MB · 0 images'}
+        {cacheStatus || t(language, 'sbCacheDefault')}
       </span>
     </footer>
   );

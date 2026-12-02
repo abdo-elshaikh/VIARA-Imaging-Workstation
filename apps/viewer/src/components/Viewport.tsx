@@ -89,10 +89,9 @@ import {
   type PixelCoord,
   type Vec3,
 } from '../lib/geometry';
-import { decodedPixelCountError } from '../lib/dicom';
+import { decodedPixelCountErrorForDicom } from '../lib/dicom';
 import {
   angleDegrees,
-  applyRescale,
   bidirectionalDimensions,
   cobbAngleDegrees,
   cobbAnglePixels,
@@ -112,11 +111,16 @@ import {
   type RoiMeasurement,
   type TextAnnotation,
 } from '../lib/measurements';
-import { applyModalityLut } from '../lib/lut';
+import { isModalityLutApplied } from '../lib/modalityLutDisplay';
+import { isPixelPadding, transformMeasuredValue } from '../lib/lut';
 import {
   DEFAULT_OVERLAY_CONFIG,
   type OverlayConfig,
 } from '../lib/preferences';
+import {
+  DEFAULT_MOUSE_BINDINGS,
+  type MouseBindings,
+} from '../lib/shortcuts';
 import { voiRange } from '../lib/windowing';
 import {
   ANNOTATION_COLORS,
@@ -255,6 +259,14 @@ interface Props {
   readOnlyHint?: boolean;
   /** Configurable overlay flags (preferences.overlays). */
   overlays?: OverlayConfig;
+  /**
+   * Phase 4 (§12) — mouse button / wheel assignments from preferences.
+   * The ToolGroup merges bindings additively, so the effect below
+   * resets stale bindings before re-applying; the defaults match the
+   * pre-Phase-4 hardcoded bindings (wheel = stack scroll, right =
+   * pan, middle = zoom).
+   */
+  mouseBindings?: MouseBindings;
   /** Fullscreen state for this viewport slot. */
   fullscreen?: boolean;
   /** Toggle fullscreen maximization for this viewport. */
@@ -287,23 +299,30 @@ const ROI_TOOLS: ActiveTool[] = ['roiEllipse', 'roiRect'];
  * unsupported transfer syntax) would otherwise present as loaded
  * with a black viewport. Verify the image at `start` actually
  * decoded: it must be in the image cache with non-empty pixel data,
- * AND the decoded pixel count must be exactly what the header
- * promises (rows x columns x components). The loader's own length
+ * AND the decoded pixel count must be exactly what the DICOM header
+ * promises (rows x columns x SamplesPerPixel). The loader's own length
  * check is tautological (it sets `pixelDataLength` FROM the decoded
  * array), so a decoder that returns a wrong-length array — JPEG
  * Lossless 4.57 returned 3x the pixels — passed it and rendered a
- * silent black viewport. Returns an explicit error message, or null
- * when the frame decoded exactly as promised. A failed load leaves
- * nothing cached (or an empty entry) — that is an error too.
+ * silent black viewport. RB-B-05: the check must use the HEADER's
+ * SamplesPerPixel, not the loader's component count — the loader
+ * reported 3 components for the mismatched JPEG, so the old
+ * loader-count check passed 64x64x3=12,288. Returns an explicit error
+ * message, or null when the frame decoded exactly as promised. A failed
+ * load leaves nothing cached (or an empty entry) — that is an error too.
  */
-function stackStartDecodeError(ids: string[], start: number): string | null {
+function stackStartDecodeError(images: ParsedDicom[], start: number): string | null {
   try {
-    const img = cache.getImage(ids[start]);
+    const parsed = images[start];
+    if (!parsed) return 'the image failed to load (nothing was cached for it)';
+    const img = cache.getImage(parsed.imageId);
     if (!img) return 'the image failed to load (nothing was cached for it)';
     const px = img.getPixelData();
-    return decodedPixelCountError(
+    return decodedPixelCountErrorForDicom(
       img.rows,
       img.columns,
+      parsed.samplesPerPixel,
+      parsed.photometricInterpretation,
       img.numberOfComponents,
       px ? px.length : undefined,
     );
@@ -337,11 +356,13 @@ export default function Viewport({
   segmentOverlays,
   readOnlyHint = false,
   overlays = DEFAULT_OVERLAY_CONFIG,
+  mouseBindings = DEFAULT_MOUSE_BINDINGS,
   fullscreen = false,
   onToggleFullscreen,
 }: Props) {
   const elementRef = useRef<HTMLDivElement>(null);
   const viewportRef = useRef<StackViewport | null>(null);
+  const columnRef = useRef<HTMLDivElement | null>(null);
   const [initError, setInitError] = useState<string | null>(null);
   // A2-01: the onRendered handler (registered once at mount) needs
   // to know whether the current init error is a decode error, so it
@@ -352,6 +373,13 @@ export default function Viewport({
     initErrorRef.current = initError;
   }, [initError]);
   const [renderTick, setRenderTick] = useState(0);
+  /**
+   * Phase 4 (§12) — the tool group is created asynchronously inside
+   * the setup effect's `.then()`; this sequence flips once it exists
+   * so the mouse-bindings effect below re-runs at the right moment
+   * instead of no-op-ing at mount.
+   */
+  const [toolGroupSeq, setToolGroupSeq] = useState(0);
   const [dropHighlight, setDropHighlight] = useState(false);
   /**
    * A5-08 — true while the WebGL context is lost: the viewport may
@@ -541,6 +569,10 @@ export default function Viewport({
           return;
         }
         toolGroup.addViewport(viewportId, RENDERING_ENGINE_ID);
+        // Phase 4 (§12): the group now exists — wake the
+        // mouse-bindings effect so the user's preferences (not the
+        // setup effect's hardcoded defaults) are what is bound.
+        setToolGroupSeq((s) => s + 1);
 
         const onRendered = () => {
           const vp = viewportRef.current;
@@ -563,7 +595,7 @@ export default function Viewport({
           // validate — never a spurious error on an empty viewport.
           const ids = imagesRef.current.map((i) => i.imageId);
           if (idx < 0 || idx >= ids.length) return;
-          const decodeError = stackStartDecodeError(ids, idx);
+          const decodeError = stackStartDecodeError(imagesRef.current, idx);
           if (decodeError) {
             setInitError(`Could not load this image: it failed to decode — ${decodeError}`);
           } else if (
@@ -632,7 +664,7 @@ export default function Viewport({
               // decode — verify before presenting the stack as loaded.
               // A2-01: the check is a pixel-count validation, so a
               // decoder that returns a wrong-length array is caught.
-              const decodeError = stackStartDecodeError(ids, start);
+              const decodeError = stackStartDecodeError(imagesRef.current, start);
               if (decodeError) {
                 setInitError(
                   `Could not load stack: the first image failed to decode — ${decodeError}`,
@@ -791,7 +823,7 @@ export default function Viewport({
         // the stack as loaded.
         // A2-01: the check is a pixel-count validation, so a decoder
         // that returns a wrong-length array is caught.
-        const decodeError = stackStartDecodeError(imageIds, start);
+        const decodeError = stackStartDecodeError(imagesRef.current, start);
         if (decodeError) {
           setInitError(
             `Could not load stack: the first image failed to decode — ${decodeError}`,
@@ -880,6 +912,70 @@ export default function Viewport({
       bindings: [{ mouseButton: ToolsEnums.MouseBindings.Primary }],
     });
   }, [activeTool, toolGroupId]);
+
+  // ---- mouse binding customization (Phase 4 §12) -------------------------
+  // Cornerstone merges bindings additively (setToolActive keeps the
+  // tool's previous bindings), so a changed preference must first
+  // drop every drag tool's bindings and then re-apply the wanted set:
+  // Primary = the active drag tool (click tools have none, as above),
+  // Auxiliary (middle) / Secondary (right) / Wheel from preferences.
+  // 'contextmenu' on the right button binds NO tool there, so the
+  // right-click opens the viewport context menu instead of panning.
+  // This effect is declared after the primary-tool effect and shares
+  // its activeTool dependency, so it always runs after it and the two
+  // can never disagree about the Primary binding.
+  useEffect(() => {
+    const toolGroup = ToolGroupManager.getToolGroup(toolGroupId);
+    if (!toolGroup) return;
+    const toolFor = (t: 'pan' | 'zoom' | 'windowlevel'): string =>
+      t === 'pan'
+        ? PanTool.toolName
+        : t === 'zoom'
+          ? ZoomTool.toolName
+          : WindowLevelTool.toolName;
+    for (const name of [
+      ...PRIMARY_TOOLS,
+      StackScrollTool.toolName,
+    ]) {
+      toolGroup.setToolPassive(name, { removeAllBindings: true });
+    }
+    const primaryName =
+      activeTool === 'zoom'
+        ? ZoomTool.toolName
+        : activeTool === 'pan'
+          ? PanTool.toolName
+          : activeTool === 'windowlevel'
+            ? WindowLevelTool.toolName
+            : null;
+    if (primaryName) {
+      toolGroup.setToolActive(primaryName, {
+        bindings: [{ mouseButton: ToolsEnums.MouseBindings.Primary }],
+      });
+    }
+    toolGroup.setToolActive(toolFor(mouseBindings.middle), {
+      bindings: [{ mouseButton: ToolsEnums.MouseBindings.Auxiliary }],
+    });
+    if (mouseBindings.right !== 'contextmenu') {
+      toolGroup.setToolActive(toolFor(mouseBindings.right), {
+        bindings: [{ mouseButton: ToolsEnums.MouseBindings.Secondary }],
+      });
+    }
+    toolGroup.setToolActive(
+      mouseBindings.wheel === 'zoom' ? ZoomTool.toolName : StackScrollTool.toolName,
+      {
+        bindings: [{ mouseButton: ToolsEnums.MouseBindings.Wheel }],
+      },
+    );
+    // `ready` is in the deps on purpose: the tool group is created by
+    // the setup effect when `ready` flips true, so this effect's mount
+    // run (before the tool group exists) is a no-op — it must re-run
+    // once the tool group is actually there, or the defaults from the
+    // setup effect would silently win over the preferences.
+    // `toolGroupSeq` is the actual trigger: the setup effect creates
+    // the tool group inside an async `.then()` (after
+    // ensureCornerstoneInitialized resolves), so `ready` alone is not
+    // enough — the sequence flips only once the group exists.
+  }, [mouseBindings, activeTool, toolGroupId, ready, toolGroupSeq]);
 
   // ---- cine (per viewport, adjustable fps; stops when cinePlaying flips) ---
   useEffect(() => {
@@ -1089,12 +1185,17 @@ export default function Viewport({
    * the loader applied the modality LUT); the viewport fallback comes
    * from the same pre-scaled pipeline. When slope==1 and intercept==0
    * there is no scaling record and rescale is the identity anyway.
+   * `modalityLutApplied` reports whether the display hook
+   * (lib/modalityLutDisplay.ts) already applied a Modality LUT in place
+   * to this exact pixel array — the probe/ROI code must not apply it
+   * a second time.
    */
   const currentPixelData = (): {
     values: ArrayLike<number>;
     rows: number;
     cols: number;
     alreadyRescaled: boolean;
+    modalityLutApplied: boolean;
   } | null => {
     const vp = viewportRef.current;
     const img = currentImage;
@@ -1108,11 +1209,13 @@ export default function Viewport({
             preScale?: { scalingParameters?: unknown };
           }
         ).preScale;
+        const values = cached.getPixelData();
         return {
-          values: cached.getPixelData(),
+          values,
           rows: cached.rows,
           cols: cached.columns,
           alreadyRescaled: !!preScale?.scalingParameters,
+          modalityLutApplied: isModalityLutApplied(values),
         };
       }
     } catch {
@@ -1136,12 +1239,100 @@ export default function Viewport({
           // modality LUT; when slope==1 and intercept==0 there is no
           // scaling record and rescale is the identity anyway.
           alreadyRescaled: !!data.preScale?.scalingParameters,
+          modalityLutApplied: isModalityLutApplied(data.scalarData),
         };
       }
     } catch {
       /* no pixel data available */
     }
     return null;
+  };
+
+  /**
+   * Measured values for the current slice — the SAME transformed values
+   * the display shows (D-02 / RB-B-03 / D-01): one shared transform
+   * (`transformMeasuredValue` in lib/lut.ts) for the probe and every ROI
+   * finish path. Fast path: when the pixels are already modality values
+   * and no RWVM/VOI step applies, the cached array is returned as-is.
+   */
+  const measuredValuesForCurrentSlice = (): {
+    values: ArrayLike<number>;
+    rows: number;
+    cols: number;
+    unit: string;
+  } | null => {
+    const px = currentPixelData();
+    const img = currentImage;
+    if (!px || !img) return null;
+    const input = {
+      alreadyRescaled: px.alreadyRescaled,
+      modalityLutApplied: px.modalityLutApplied,
+      modalityLut: img.modalityLut ?? null,
+      voiLut: img.voiLut ?? null,
+      rwvmInfo: img.rwvmInfo,
+      rescaleSlope: img.rescaleSlope,
+      rescaleIntercept: img.rescaleIntercept,
+      modality: img.modality,
+      voiRange: voiRange(voi.windowWidth, voi.windowCenter),
+    };
+    if (px.values.length === 0) {
+      return { values: px.values, rows: px.rows, cols: px.cols, unit: 'val' };
+    }
+    const first = transformMeasuredValue(px.values[0]!, input);
+    if (
+      first.transform === 'modality' &&
+      (px.alreadyRescaled || px.modalityLutApplied)
+    ) {
+      return { values: px.values, rows: px.rows, cols: px.cols, unit: first.unit };
+    }
+    const out = new Float32Array(px.values.length);
+    let unit = first.unit;
+    for (let i = 0; i < px.values.length; i++) {
+      const m = transformMeasuredValue(px.values[i]!, input);
+      out[i] = m.value;
+      unit = m.unit;
+    }
+    return { values: out, rows: px.rows, cols: px.cols, unit };
+  };
+
+  /**
+   * RB-B-09 (Phase 3): pixel-padding exclusion for ROI stats. Padding
+   * is defined on STORED values, while ROI stats run on measured
+   * (transformed) values — so the predicate reconstructs the stored
+   * value per pixel: the raw array already holds stored values when
+   * the loader did not rescale; when it did, the rescale is inverted
+   * (slope !== 0) and rounded. Returns null — no exclusion — when the
+   * image has no Pixel Padding Value/Range, or when the stored values
+   * are unrecoverable (a Modality LUT was applied in place to this
+   * array, so the raw values are LUT outputs, not stored values).
+   * The returned counter counts how many pixels the predicate
+   * excluded inside the region it was called for.
+   */
+  const paddingExclusionForCurrentSlice = (): {
+    exclude: (row: number, col: number) => boolean;
+    excludedCount: { n: number };
+  } | null => {
+    const px = currentPixelData();
+    const img = currentImage;
+    const padding = img?.pixelPadding;
+    if (!px || !img || !padding) return null;
+    if (px.modalityLutApplied) return null;
+    const { values, cols } = px;
+    const slope = img.rescaleSlope ?? 1;
+    const intercept = img.rescaleIntercept ?? 0;
+    const counter = { n: 0 };
+    const exclude = (row: number, col: number): boolean => {
+      const raw = values[row * cols + col]!;
+      const stored = px.alreadyRescaled
+        ? slope !== 0
+          ? Math.round((raw - intercept) / slope)
+          : NaN
+        : raw;
+      const hit = Number.isFinite(stored) && isPixelPadding(stored, padding);
+      if (hit) counter.n += 1;
+      return hit;
+    };
+    return { exclude, excludedCount: counter };
   };
 
   const addMeasurement = (m: NewMeasurement) => {
@@ -1201,25 +1392,21 @@ export default function Viewport({
     const ry = (row1 - row0) / 2;
     const areaPx =
       shape === 'ellipse' ? Math.PI * rx * ry : (col1 - col0) * (row1 - row0);
-    const px = currentPixelData();
+    const px = measuredValuesForCurrentSlice();
     if (!px) {
       setRoiNotice('ROI not saved: decoded pixel data was unavailable for this slice.');
       return;
     }
-    // Stats are computed on the DICOM-rescaled values (see applyRescale
-    // in measurements.ts): for CT that is HU, not stored pixel values.
-    // The loader pre-scales the pixel data (modality LUT) before the
-    // app sees it — see the header comment — so rescale is applied
-    // here ONLY when the image's preScale record says the loader did
-    // not scale it. Applying it unconditionally double-subtracts the
-    // intercept (defect found 2026-12-01: HU-100 block read −924).
-    const slope = currentImage?.rescaleSlope ?? 1;
-    const intercept = currentImage?.rescaleIntercept ?? 0;
-    const values = px.alreadyRescaled
-      ? px.values
-      : currentImage?.modalityLut
-        ? applyModalityLut(px.values, currentImage.modalityLut)
-        : applyRescale(px.values, slope, intercept);
+    // Stats are computed on the measured values — the SAME transformed
+    // values the display shows (D-02 / RB-B-03 / D-01): modality values
+    // (rescale or Modality LUT), real-world values when a linear RWVM is
+    // present, display values when a VOI LUT is present. See
+    // measuredValuesForCurrentSlice / transformMeasuredValue.
+    // RB-B-09: DICOM pixel-padding pixels are excluded from the stats
+    // (the predicate reconstructs stored values; see
+    // paddingExclusionForCurrentSlice).
+    const values = px.values;
+    const paddingExclusion = paddingExclusionForCurrentSlice();
     let stats;
     try {
       stats = computeRoiStats(values, px.rows, px.cols, {
@@ -1227,7 +1414,7 @@ export default function Viewport({
         center,
         rx,
         ry,
-      });
+      }, paddingExclusion?.exclude);
     } catch (err) {
       setRoiNotice(
         `ROI not saved: ${err instanceof Error ? err.message : String(err)}`,
@@ -1261,6 +1448,12 @@ export default function Viewport({
       areaPx,
       areaMm2: geom && calib.calibrated ? roiAreaMm2(geom, areaPx) : null,
     });
+    // RB-B-09: say so when padding pixels were excluded, so the stats
+    // are not mistaken for whole-region stats.
+    if (paddingExclusion && paddingExclusion.excludedCount.n > 0) {
+      const n = paddingExclusion.excludedCount.n;
+      setRoiNotice(`${n} padding pixel${n === 1 ? '' : 's'} excluded from the ROI statistics.`);
+    }
   };
 
   const finishCobb = (a1: PixelCoord, b1: PixelCoord, a2: PixelCoord, b2: PixelCoord) => {
@@ -1309,19 +1502,16 @@ export default function Viewport({
     const base = measurementBase();
     if (!base || points.length < 3) return;
     const geom = currentImage?.geometry ?? null;
-    const px = currentPixelData();
+    const px = measuredValuesForCurrentSlice();
     if (!px) {
       setRoiNotice('ROI not saved: decoded pixel data was unavailable for this slice.');
       return;
     }
-    const slope = currentImage?.rescaleSlope ?? 1;
-    const intercept = currentImage?.rescaleIntercept ?? 0;
-    const values = px.alreadyRescaled
-      ? px.values
-      : currentImage?.modalityLut
-        ? applyModalityLut(px.values, currentImage.modalityLut)
-        : applyRescale(px.values, slope, intercept);
-    const stats = computePolygonRoiStats(values, px.rows, px.cols, points);
+    // Same shared transform as finishRoi (see there).
+    // RB-B-09: pixel-padding pixels are excluded from the stats.
+    const values = px.values;
+    const paddingExclusion = paddingExclusionForCurrentSlice();
+    const stats = computePolygonRoiStats(values, px.rows, px.cols, points, paddingExclusion?.exclude);
     if (
       stats.count === 0 ||
       stats.min === null ||
@@ -1350,6 +1540,11 @@ export default function Viewport({
       perimeterPx,
       perimeterMm: geom && calib.calibrated ? polygonPerimeterMm(geom, points) : null,
     });
+    // RB-B-09: say so when padding pixels were excluded (see finishRoi).
+    if (paddingExclusion && paddingExclusion.excludedCount.n > 0) {
+      const n = paddingExclusion.excludedCount.n;
+      setRoiNotice(`${n} padding pixel${n === 1 ? '' : 's'} excluded from the ROI statistics.`);
+    }
   };
 
   const finishPoint = (point: PixelCoord) => {
@@ -1384,15 +1579,21 @@ export default function Viewport({
       return;
     }
     const raw = px.values[row * px.cols + col] ?? 0;
-    const slope = currentImage?.rescaleSlope ?? 1;
-    const intercept = currentImage?.rescaleIntercept ?? 0;
-    let value = raw;
-    if (!px.alreadyRescaled) {
-      value = currentImage?.modalityLut
-        ? (applyModalityLut([raw], currentImage.modalityLut)[0] ?? raw)
-        : raw * slope + intercept;
-    }
-    const unit = currentImage?.modality === 'CT' ? 'HU' : 'val';
+    // One shared transform (D-02 / RB-B-03 / D-01): the probe reads the
+    // SAME transformed values the display shows — modality values, or
+    // real-world values when a linear RWVM is present, or display values
+    // when a VOI LUT is present.
+    const { value, unit } = transformMeasuredValue(raw, {
+      alreadyRescaled: px.alreadyRescaled,
+      modalityLutApplied: px.modalityLutApplied,
+      modalityLut: currentImage?.modalityLut ?? null,
+      voiLut: currentImage?.voiLut ?? null,
+      rwvmInfo: currentImage?.rwvmInfo,
+      rescaleSlope: currentImage?.rescaleSlope,
+      rescaleIntercept: currentImage?.rescaleIntercept,
+      modality: currentImage?.modality,
+      voiRange: voiRange(voi.windowWidth, voi.windowCenter),
+    });
     const patient =
       currentImage?.geometry && calib.calibrated
         ? pixelToPatient(currentImage.geometry, { row, col })
@@ -1439,6 +1640,77 @@ export default function Viewport({
       lensSize,
     );
   }, [activeTool, magnifyPos, renderTick]);
+
+  /**
+   * Phase 4 (§13) — pinch-to-zoom (touch, two fingers). Cornerstone
+   * binds mouse buttons + wheel only; there is no touch/pinch binding,
+   * so a two-finger pinch did nothing (headless baseline: zoom 1 -> 1).
+   * A native capture-phase pointer listener on the viewport COLUMN
+   * intercepts ONLY the two-pointer gesture: stopPropagation() at the
+   * column (an ancestor of the Cornerstone element) keeps the second
+   * finger's events from ever reaching Cornerstone's drag tools or
+   * React's pointer handlers, and the zoom is driven directly through
+   * StackViewport.setZoom(). Single-finger events pass through
+   * untouched, so mouse tools and single-touch drags are unaffected.
+   * (touch-action: none on .viewport-element keeps the browser from
+   * swallowing the gesture as a page pinch/scroll.)
+   */
+  useEffect(() => {
+    const column = columnRef.current;
+    if (!column) return;
+    const pointers = new Map<number, { x: number; y: number }>();
+    let startDist = 0;
+    let startZoom = 1;
+    let pinching = false;
+    const distance = () => {
+      const [a, b] = [...pointers.values()];
+      if (!a || !b) return 0;
+      return Math.hypot(a.x - b.x, a.y - b.y);
+    };
+    const onDown = (e: PointerEvent) => {
+      if (e.pointerType !== 'touch') return;
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pointers.size === 2) {
+        const vp = viewportRef.current;
+        startDist = distance();
+        startZoom = typeof vp?.getZoom === 'function' ? vp.getZoom() : 1;
+        pinching = startDist > 0;
+        if (pinching) {
+          e.stopPropagation();
+          e.preventDefault();
+        }
+      }
+    };
+    const onMove = (e: PointerEvent) => {
+      if (e.pointerType !== 'touch' || !pointers.has(e.pointerId)) return;
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pinching && pointers.size === 2) {
+        e.stopPropagation();
+        e.preventDefault();
+        const vp = viewportRef.current;
+        const d = distance();
+        if (vp && startDist > 0 && d > 0) {
+          vp.setZoom(startZoom * (d / startDist));
+          vp.render();
+        }
+      }
+    };
+    const onUp = (e: PointerEvent) => {
+      if (e.pointerType !== 'touch') return;
+      pointers.delete(e.pointerId);
+      if (pointers.size < 2) pinching = false;
+    };
+    column.addEventListener('pointerdown', onDown, true);
+    column.addEventListener('pointermove', onMove, true);
+    column.addEventListener('pointerup', onUp, true);
+    column.addEventListener('pointercancel', onUp, true);
+    return () => {
+      column.removeEventListener('pointerdown', onDown, true);
+      column.removeEventListener('pointermove', onMove, true);
+      column.removeEventListener('pointerup', onUp, true);
+      column.removeEventListener('pointercancel', onUp, true);
+    };
+  }, []);
 
   const handlePointerDown = (e: React.PointerEvent) => {
     onActivate();
@@ -1990,6 +2262,7 @@ export default function Viewport({
 
   return (
     <div
+      ref={columnRef}
       className={`viewport-column${active ? ' viewport-active' : ''}`}
       onClick={onActivate}
       onDragOver={(e) => {
@@ -2163,7 +2436,7 @@ export default function Viewport({
             style={{
               position: 'absolute',
               left: 12,
-              bottom: 38,
+              bottom: 8,
               pointerEvents: 'none',
               color: '#e6edf3',
               fontSize: 10,
@@ -2257,9 +2530,16 @@ export default function Viewport({
           </div>
         )}
       </div>
+      {/* Phase 4 (T3): ONE combined bottom strip — the old framebar
+          (39 px) + measure-readout (32 px) stacked to 71 px of chrome
+          under every loaded viewport. The frame controls, the live
+          measurement/tool hint, the uncalibrated notice and the Key
+          image button now share a single ~28 px row; the readout text
+          truncates instead of pushing the frame controls. All
+          aria-labels, testids and callbacks are unchanged. */}
       {imageIds.length > 0 && (
-      <div className="viewport-framebar">
-        <label>
+      <div className="viewport-framebar measure-readout viewport-bottombar">
+        <label className="vb-frame">
           Frame
           <input
             type="range"
@@ -2278,7 +2558,7 @@ export default function Viewport({
             onClick={(e) => e.stopPropagation()}
           />
         </label>
-        <label>
+        <label className="vb-framenum">
           <input
             type="number"
             min={1}
@@ -2311,28 +2591,23 @@ export default function Viewport({
           />
           <span className="ltr">/ {imageIds.length}</span>
         </label>
-        <span className="frame-hint">Frame {imageIds.length === 0 ? '—' : clampedIndex + 1} / {imageIds.length}</span>
         {frameRangeNotice && (
           <span className="frame-range-notice" role="status">
             {frameRangeNotice}
           </span>
         )}
-      </div>
-      )}
-      {imageIds.length > 0 && (
-      <div className="measure-readout">
-        {roiNotice ? (
-          <span className="uncalibrated">{roiNotice}</span>
-        ) : latestSummary() ? (
-          <span>
+        <span className="vb-readout">
+          {roiNotice ? (
+            <span className="uncalibrated">{roiNotice}</span>
+          ) : latestSummary() ? (
             <span className="value ltr">{latestSummary()}</span>
-          </span>
-        ) : (
-          <span className="hint">{toolHint()}</span>
-        )}
-        {!calib.calibrated && currentImage && (
-          <span className="uncalibrated">uncalibrated — pixels only</span>
-        )}
+          ) : (
+            <span className="hint">{toolHint()}</span>
+          )}
+          {!calib.calibrated && currentImage && (
+            <span className="uncalibrated"> · uncalibrated — pixels only</span>
+          )}
+        </span>
         {onBookmarkKeyImage && currentImage && (
           <button
             className="key-image-btn"
@@ -2347,7 +2622,7 @@ export default function Viewport({
                 : 'Bookmark this frame as a key image'
             }
           >
-<Icon name={isKeyImage ? 'starFilled' : 'star'} />
+            <Icon name={isKeyImage ? 'starFilled' : 'star'} />
             <span>Key image</span>
           </button>
         )}

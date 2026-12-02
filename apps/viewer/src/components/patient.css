@@ -1,4 +1,19 @@
-/* patient.css — Responsive, accessible, high-contrast Patient Viewer shell (V8-02, V8-07, V8-08). */
+/* patient.css — Responsive, accessible, high-contrast Patient Viewer shell (V8-02, V8-07, V8-08).
+ *
+ * Phase 4 (§13) CSS CONSOLIDATION — this file is now the SINGLE source
+ * of truth for the Patient Viewer shell. It used to be split with
+ * index.css: both files defined the same .patient-* selectors, and
+ * index.css won every conflict (main.tsx imports App — hence
+ * PatientView → patient.css — BEFORE './index.css', so index.css lands
+ * later in the built bundle; verified in dist: patient.css rules at
+ * offset ~0, index.css rules at ~29000, and computed display:flex on
+ * .patient-view + 320px viewport height). The winning index.css
+ * declarations have been ported here VERBATIM (same values, same
+ * computed layout — verified by patient-probe before/after), and the
+ * index.css duplicates were deleted. Do not re-add .patient-* rules
+ * to index.css. Non-conflicting patient.css extras (brand tokens,
+ * signature seam, touch-action, media queries) are kept.
+ */
 
 .patient-view {
   --pv-bg: #061511;
@@ -16,15 +31,15 @@
   min-block-size: 0;
   inline-size: 100%;
   max-inline-size: 100vw;
-  overflow-x: hidden;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  align-content: start;
-  gap: 12px;
-  padding: clamp(10px, 2.5vw, 24px);
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  padding: 12px 16px;
   padding-block-end: max(16px, env(safe-area-inset-bottom));
+  overflow: auto;
   background: var(--pv-bg);
   color: var(--pv-text);
+  font-size: 17px;
   box-sizing: border-box;
 }
 
@@ -41,21 +56,29 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 14px;
-  padding: 12px 14px 10px;
+  gap: 10px;
+  padding: 10px 14px 8px;
   border: 1px solid var(--pv-edge);
   border-radius: 10px;
   background: var(--pv-signature) top / 100% 3px no-repeat, var(--pv-surface);
 }
 
 .patient-header h1 {
-  font-size: clamp(16px, 3.6vw, 22px);
+  /* Phase 4 (§13/T8) — nowrap: the bilingual title wrapped to two
+     lines (46px) and inflated the header to 70px; one line at 19px
+     keeps the header to a single row. */
+  font-size: 19px;
+  line-height: 1.3;
+  white-space: nowrap;
+  font-weight: 650;
+  letter-spacing: 0.01em;
   margin: 0;
   color: var(--pv-text);
 }
 
 .patient-header .mode-label {
-  padding: 3px 10px;
+  padding: 2px 10px;
+  line-height: 1.4;
   border-radius: 999px;
   background: rgba(118, 229, 203, 0.14);
   border: 1px solid var(--pv-accent);
@@ -65,8 +88,9 @@
 }
 
 .patient-study-label {
-  color: var(--pv-muted);
-  font-size: 13px;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1.2;
   margin-inline-start: auto;
   overflow-wrap: anywhere;
 }
@@ -82,39 +106,68 @@
   line-height: 1.5;
 }
 
+/* Phase 4 (§12/T14) — the full non-diagnostic notice, always visible
+   in Patient Viewer (AR + EN). Amber warning treatment, same tokens
+   as the session note so it reads as a safety banner, not body text. */
+.patient-notice {
+  margin: 0;
+  padding: 7px 12px;
+  border: 1px solid #8a6d1b;
+  border-radius: 8px;
+  background: #2b2418;
+  color: #ffe7b4;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.5;
+  text-align: center;
+}
+
 .patient-refusal {
   padding: 12px 14px;
-  border: 1px solid #f85149;
-  border-radius: 10px;
+  border: 1px solid var(--warn);
+  border-radius: 8px;
   background: #2c1417;
-  color: #ffdcd9;
+  color: var(--warn);
+  font-size: 16px;
+  overflow-wrap: anywhere;
   display: grid;
   gap: 6px;
 }
 
 .patient-loading {
   padding: 12px 14px;
-  border: 1px solid var(--pv-edge);
-  border-radius: 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
   background: var(--pv-surface);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
+  font-size: 16px;
 }
 
 .patient-viewport {
+  /* Definite height + flex column: the .viewport-column inside is
+     flex:1/min-height:0 and the Cornerstone element is height:100%,
+     so the chain needs a sized parent — a bare min-height on this
+     container left the element at 0 px tall (image set, canvas black).
+     Found by the M-g headless probe, 2026-12-01.
+     Phase 4 (§13/T8): the fixed 420px height is replaced by a
+     flexible fill — clamp(380px, 56vh, 660px) as the flex basis,
+     flex:1 to absorb free space on tall windows, min 380px so the
+     viewport never shrinks below the T8 floor when the page scrolls. */
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  min-block-size: 240px;
-  block-size: clamp(240px, 52vh, 660px);
-  border: 1px solid var(--pv-edge);
-  border-radius: 12px;
-  background: #000;
+  flex: 1 1 auto;
+  height: clamp(380px, 56vh, 660px);
+  min-height: 380px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
   overflow: hidden;
+  background: #000;
   touch-action: none;
 }
 
@@ -129,6 +182,7 @@
   min-inline-size: 0;
   inline-size: 100%;
   flex: 1;
+  min-height: 0;
   border: 0;
 }
 
@@ -141,7 +195,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   padding: 10px 12px;
   border: 1px solid var(--pv-edge);
   border-radius: 10px;
@@ -152,21 +206,32 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  min-block-size: 40px;
+  gap: 10px;
+  min-height: 48px;
   min-inline-size: 44px;
-  padding: 6px 12px;
+  padding: 10px 16px;
   border: 1px solid var(--pv-edge);
-  border-radius: 8px;
+  border-radius: 10px;
   background: #172733;
   color: var(--pv-text);
-  font-size: 13px;
+  font-size: 17px;
   font-weight: 500;
   cursor: pointer;
+  white-space: nowrap;
+}
+
+.patient-btn .icon {
+  color: var(--accent);
+}
+
+.patient-btn:disabled .icon {
+  color: var(--muted);
 }
 
 .patient-btn-large {
-  min-block-size: 44px;
+  min-height: 56px;
+  padding: 12px 20px;
+  font-size: 18px;
 }
 
 .patient-btn:hover:not(:disabled) {
@@ -186,34 +251,35 @@
 }
 
 .patient-frame-count {
-  font-size: 13px;
+  font-size: 17px;
   color: var(--pv-text);
   padding-inline: 6px;
 }
 
 .patient-sep {
-  inline-size: 1px;
+  width: 1px;
   block-size: 24px;
-  background: var(--pv-edge);
+  align-self: stretch;
+  background: var(--border);
 }
 
 .patient-voi {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: 6px;
-  font-size: 12px;
+  gap: 8px;
+  font-size: 16px;
   color: var(--pv-muted);
   min-inline-size: 0;
 }
 
 .patient-voi input[type='range'] {
-  inline-size: clamp(72px, 14vw, 140px);
+  width: 160px;
   accent-color: var(--pv-accent);
 }
 
 .patient-toolbar select {
+  min-width: 170px;
   min-block-size: 40px;
-  min-inline-size: 150px;
   max-inline-size: 100%;
   padding: 6px 10px;
   border: 1px solid var(--pv-edge);
@@ -240,13 +306,29 @@
 }
 
 .patient-key-images,
-.patient-report,
+.patient-report {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: flex-start;
+}
+
 .patient-restricted-note {
   display: grid;
   gap: 8px;
+  color: var(--muted);
+  font-size: 14px;
 }
 
-.patient-key-images ul,
+.patient-key-images ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
 .patient-report > div {
   margin: 0;
   padding: 10px 14px;
@@ -254,6 +336,62 @@
   border-radius: 10px;
   background: var(--pv-surface);
   list-style: none;
+  color: var(--pv-text);
+}
+
+/* Phase 4 (§13/T9) — desktop toolbar density. The large 56px buttons
+   wrapped to 5 rows (194px) at 1280x720. Scoped to .patient-toolbar
+   only (key-images/report buttons below keep their 56px targets):
+   48px buttons + 8px gaps/padding → 2 rows = 120px, so viewport
+   (380) + toolbar (120) fit in 720px without scrolling. The WW/WL
+   sliders narrow to 120px so the navigation row fits on one line. */
+@media (min-width: 641px) {
+  .patient-toolbar {
+    gap: 6px;
+    padding: 6px 12px;
+  }
+  .patient-toolbar .patient-btn-large {
+    min-height: 44px;
+    padding: 6px 12px;
+    font-size: 15px;
+  }
+  .patient-toolbar .patient-voi input[type='range'] {
+    width: 120px;
+  }
+}
+
+/* Phase 4 (§13) — study information + series selector. Same surface
+   tokens as the session note; the select is a plain native control so
+   it stays usable with keyboard and screen readers. */
+.patient-study-info {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 7px 12px;
+  border: 1px solid var(--pv-edge);
+  border-radius: 8px;
+  background: var(--pv-surface);
+  color: var(--pv-text);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.patient-series-select {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-inline-start: auto;
+  color: var(--pv-muted);
+}
+
+.patient-series-select select {
+  min-block-size: 32px;
+  max-inline-size: 100%;
+  padding: 6px 10px;
+  border: 1px solid var(--pv-edge);
+  border-radius: 8px;
+  background: #172733;
   color: var(--pv-text);
 }
 

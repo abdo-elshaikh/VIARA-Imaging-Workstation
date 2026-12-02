@@ -10,6 +10,7 @@
  */
 import { describe, expect, it, vi } from 'vitest';
 import {
+  clearMetadataCache,
   fileManagerIndexForImageId,
   purgeLoaderCaches,
   removeFileManagerEntries,
@@ -49,6 +50,43 @@ describe('removeFileManagerEntries (PERF-006)', () => {
     expect(removeFileManagerEntries([], fileManager)).toBe(0);
     expect(removeFileManagerEntries(['wadouri:https://x/y'], fileManager)).toBe(0);
     expect(fileManager.remove).not.toHaveBeenCalled();
+  });
+});
+
+describe('clearMetadataCache (Phase 3 — leak P1, RB-C)', () => {
+  it('clears the whole metadata cache when no imageIds are given (close-all)', () => {
+    const utils = { clearCacheData: vi.fn(), clearTypedCacheData: vi.fn() };
+    clearMetadataCache([], utils);
+    expect(utils.clearCacheData).toHaveBeenCalledTimes(1);
+    expect(utils.clearTypedCacheData).not.toHaveBeenCalled();
+  });
+
+  it('clears only the given imageIds per-image (close-study) — naturalized, exact id plus base id for frame ids', () => {
+    const utils = { clearCacheData: vi.fn(), clearTypedCacheData: vi.fn() };
+    clearMetadataCache(
+      ['dicomfile:3', 'dicomfile:7?frame=2', 'wadouri:https://x/y'],
+      utils,
+    );
+    expect(utils.clearCacheData).not.toHaveBeenCalled();
+    expect(utils.clearTypedCacheData).toHaveBeenCalledWith('naturalized', 'dicomfile:3');
+    expect(utils.clearTypedCacheData).toHaveBeenCalledWith('naturalized', 'dicomfile:7?frame=2');
+    expect(utils.clearTypedCacheData).toHaveBeenCalledWith('naturalized', 'dicomfile:7');
+    expect(utils.clearTypedCacheData).toHaveBeenCalledWith('naturalized', 'wadouri:https://x/y');
+    expect(utils.clearTypedCacheData).toHaveBeenCalledTimes(4);
+  });
+
+  it('deduplicates ids and survives a throwing utility (best-effort)', () => {
+    const utils = {
+      clearCacheData: vi.fn(),
+      clearTypedCacheData: vi.fn(() => {
+        throw new Error('boom');
+      }),
+    };
+    expect(() =>
+      clearMetadataCache(['dicomfile:3', 'dicomfile:3', 'dicomfile:3?frame=1'], utils),
+    ).not.toThrow();
+    // dicomfile:3, dicomfile:3?frame=1, base dicomfile:3 (deduped) = 2 calls
+    expect(utils.clearTypedCacheData).toHaveBeenCalledTimes(2);
   });
 });
 

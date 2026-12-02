@@ -786,6 +786,20 @@ export function obliqueAngleDegrees(
 }
 
 /**
+ * Phase 3 (§11, MPR-plane measurements): calibrated patient-space
+ * distance between two WORLD points (mm) — the straight-line
+ * Euclidean distance in LPS patient space. Used by the MPR measure
+ * mode, which reads world points from
+ * `VolumeViewport.canvasToWorld`. Unlike `obliqueDistanceMm` (pixel
+ * coords on a resliced plane) this takes world points directly, so it
+ * is exact for any viewport orientation, including the three
+ * orthogonal MPR panes.
+ */
+export function mprWorldDistanceMm(a: Vec3, b: Vec3): number {
+  return Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+}
+
+/**
  * Compute the reference intersection line (in target pixel coordinates)
  * where another plane cuts across `targetGeom`, or null if parallel.
  */

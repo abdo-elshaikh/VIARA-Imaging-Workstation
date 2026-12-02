@@ -250,23 +250,31 @@ try {
   }
 
   // ---- W4-03 A4-08: compare default with one study -------------------
+  // Phase 4 (harness update — the requirement is unchanged, the UI
+  // changed): with one study the CompareBar renders its COMPACT
+  // variant — there are NO Current/Prior selects at all (self-
+  // comparison is impossible by construction, stronger than a
+  // defaulted empty option) and the note is a <p class="panel-note">,
+  // not .empty-note. The checks now assert the compact UI: no prior
+  // select exists, Compare is disabled with the same title, and the
+  // visible note names the second study.
   {
     const cmp = await page.evaluate(() => {
       const pri = document.querySelector('select[aria-label="Prior study for comparison"]');
       const btn = [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Compare');
+      const note = document.querySelector('.comparison-picker .panel-note');
       return {
-        priorValue: pri ? pri.value : null,
-        priorText: pri ? pri.options[pri.selectedIndex]?.textContent : null,
+        priorSelectExists: !!pri,
         compareDisabled: btn ? btn.disabled : null,
         compareTitle: btn ? btn.getAttribute('title') : null,
-        emptyNote: !!document.querySelector('.comparison-picker .empty-note'),
+        noteText: note ? note.textContent.trim() : null,
       };
     });
     info('W4-03 A4-08 one-study compare state', JSON.stringify(cmp));
-    check('W4-03 A4-08 Prior defaults to the empty option (no self-comparison)', cmp.priorValue === '', `prior value='${cmp.priorValue}' text='${cmp.priorText}'`);
+    check('W4-03 A4-08 no Prior select with one study (no self-comparison possible)', cmp.priorSelectExists === false, `prior select exists=${cmp.priorSelectExists}`);
     check('W4-03 A4-08 Compare disabled with one study', cmp.compareDisabled === true, `disabled=${cmp.compareDisabled}`);
     check('W4-03 A4-08 Compare title explains why it is disabled', typeof cmp.compareTitle === 'string' && cmp.compareTitle.includes('second study'), `title='${cmp.compareTitle}'`);
-    check('W4-03 A4-08 visible note names the second study', cmp.emptyNote === true, `empty note present=${cmp.emptyNote}`);
+    check('W4-03 A4-08 visible note names the second study', typeof cmp.noteText === 'string' && cmp.noteText.includes('second study'), `note='${cmp.noteText}'`);
     await page.screenshot({ path: path.join(ARTIFACTS, 'w4-compare-1-study.png') });
   }
 
@@ -278,6 +286,9 @@ try {
   // method is defined on it), so switch back first.
   let distanceReadout = null;
   {
+    // Phase 4 (harness navigation only): the layout buttons moved into
+    // the "Choose viewport layout" popover (Toolbar.tsx).
+    await page.getByRole('button', { name: 'Choose viewport layout', exact: true }).click();
     await page.getByRole('button', { name: '1×1', exact: true }).click();
     await sleep(500);
     await page.locator('input[aria-label^="Frame number"]').first().fill('3');
@@ -305,7 +316,7 @@ try {
     const { a: A, b: B, scale } = best;
     const offX = A.cx - 78 * scale; const offY = A.cy - 128 * scale;
     const toCanvas = (row, col) => ({ x: box.x + offX + col * scale, y: box.y + offY + row * scale });
-    await page.getByRole('button', { name: 'Measure', exact: true }).click();
+    await page.locator('.toolbar').getByRole('button', { name: 'Measure', exact: true }).click();
     let p = toCanvas(128, 78); await page.mouse.click(p.x, p.y);
     p = toCanvas(128, 178); await page.mouse.click(p.x, p.y);
     await sleep(400);
@@ -409,30 +420,31 @@ try {
   }
 
   // ---- W4-11 A4-14: audit log is a top-level inspector section --------
+  // Phase 4 (harness update — the requirement is unchanged, the DOM
+  // hierarchy changed): the tabbed inspector nests each tab's sections
+  // in an .inspector-pane div, so the Audit log .settings block is now
+  // a direct child of the System tab's .inspector-pane (itself a child
+  // of .inspector), not a direct child of .inspector. The requirement
+  // — a top-level inspector section, NOT inside the DICOMweb panel —
+  // is asserted in its new form: found, inside the inspector via the
+  // tab pane, and not inside DICOMweb.
   {
     const placement = await page.evaluate(() => {
       const h2 = [...document.querySelectorAll('h2')].find((h) => h.textContent.trim() === 'Audit log');
       const settings = h2?.closest('.settings');
       const parent = settings?.parentElement;
-      // The DICOMweb panel is itself a .settings div; the audit log
-      // must NOT sit inside it.
-      let ancestor = settings?.parentElement;
-      let insideDicomweb = false;
-      while (ancestor) {
-        if (ancestor.querySelector && ancestor.querySelector('h2')?.textContent?.includes('DICOMweb')) { /* not decisive */ }
-        ancestor = ancestor.parentElement;
-      }
       const dicomwebSettings = [...document.querySelectorAll('.settings')].find((s) => s.querySelector('h2')?.textContent?.includes('DICOMweb'));
-      insideDicomweb = !!(dicomwebSettings && dicomwebSettings.contains(settings));
+      const insideDicomweb = !!(dicomwebSettings && dicomwebSettings.contains(settings));
       return {
         found: !!h2,
         parentClass: parent?.className || null,
-        parentIsInspector: parent?.classList?.contains('inspector') ?? false,
+        parentIsTabPane: parent?.classList?.contains('inspector-pane') ?? false,
+        grandparentIsInspector: parent?.parentElement?.classList?.contains('inspector') ?? false,
         insideDicomweb,
       };
     });
     info('W4-11 A4-14 audit log placement', JSON.stringify(placement));
-    check('W4-11 A4-14 Audit log section exists in the inspector', placement.found && placement.parentIsInspector, JSON.stringify(placement));
+    check('W4-11 A4-14 Audit log section exists in the inspector', placement.found && placement.parentIsTabPane && placement.grandparentIsInspector, JSON.stringify(placement));
     check('W4-11 A4-14 Audit log is NOT inside the DICOMweb panel', placement.insideDicomweb === false, `insideDicomweb=${placement.insideDicomweb}`);
   }
 
@@ -441,8 +453,11 @@ try {
     const titles = await page.evaluate(() => {
       // Exact titles as written in the components (A4-13). The Compare
       // title at this point is the disabled reason (one study only).
+      // Phase 4: the Compare title is now "Import a second study of
+      // the same patient to enable side-by-side comparison"
+      // (CompareBar.tsx:52) — the old wording is retired.
       const wanted = [
-        'Select two different studies of the same patient — import a second study to compare',
+        'Import a second study of the same patient to enable side-by-side comparison',
         'Refresh the audit log from this device',
         'Export the audit log as JSON (download)',
         'Clear the local audit log — deletes all events stored on this device',
@@ -482,6 +497,10 @@ try {
 
   // ---- W4-14 A4-15: preferences — custom preset + persistence ---------
   {
+    // Phase 4 (harness navigation only): the Preferences panel lives
+    // in the inspector's System tab — open it before using the form.
+    await page.getByRole('tab', { name: /System/ }).click();
+    await sleep(300);
     const panel = page.locator('[data-testid="preferences-panel"]');
     await panel.scrollIntoViewIfNeeded().catch(() => {});
     await page.getByLabel('New preset name').fill('W4Test');
@@ -569,6 +588,11 @@ try {
     await page.locator('input[type=file]').first().setInputFiles([...CMP_CURRENT, ...CMP_PRIOR]);
     await page.getByText('Slice 1 / 3').first().waitFor({ timeout: 60000 });
     await sleep(800);
+    // Phase 4 (harness navigation only): the Registration panel (with
+    // the Source/Target series selects) lives in the inspector's
+    // "3D / Seg" (Advanced) tab — open it before selecting.
+    await page.getByRole('tab', { name: /3D \/ Seg/ }).click();
+    await sleep(300);
     await page.locator('select[aria-label="Source series"]').selectOption({ index: 1 });
     await sleep(300);
     await page.locator('select[aria-label="Target series"]').selectOption({ index: 2 });
@@ -650,6 +674,9 @@ try {
     // 2x2 at 1280. Measure .viewport-column (one per slot): the
     // .viewport-element class is on BOTH the wrap's outer div and the
     // inner Cornerstone element, so it matches 8 nodes for 4 slots.
+    // Phase 4 (harness navigation only): layout buttons are in the
+    // "Choose viewport layout" popover.
+    await p1280.getByRole('button', { name: 'Choose viewport layout', exact: true }).click();
     await p1280.getByRole('button', { name: '2×2', exact: true }).click();
     await sleep(600);
     const cells1280 = await p1280.locator('.viewport-column').evaluateAll((els) => els.map((e) => +e.getBoundingClientRect().height.toFixed(1)));
@@ -667,6 +694,9 @@ try {
     await p.goto('http://localhost:4173/', { waitUntil: 'domcontentloaded' });
     await p.getByText('Viewer ready', { exact: false }).first().waitFor({ timeout: 30000 });
     await importFiles(p, PHANTOM, 'Slice 1 / 5');
+    // Phase 4 (harness navigation only): layout buttons are in the
+    // "Choose viewport layout" popover.
+    await p.getByRole('button', { name: 'Choose viewport layout', exact: true }).click();
     await p.getByRole('button', { name: '2×2', exact: true }).click();
     await sleep(600);
     const cells = await p.locator('.viewport-column').evaluateAll((els) => els.map((e) => +e.getBoundingClientRect().height.toFixed(1)));

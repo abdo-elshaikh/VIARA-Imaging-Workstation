@@ -1421,6 +1421,7 @@
   "comparison": {
     "patient_id": "VIARA-CMP-001",
     "patient_name": "Phantom^Comparison",
+    "issuer_of_patient_id": "VIARA-HOSP-A",
     "current": {
       "study_instance_uid": "1.2.826.0.1.3680043.8.498.66935906374440902170174507792457977756",
       "series_instance_uid": "1.2.826.0.1.3680043.8.498.93158444935424952700048644365300872175",
@@ -2362,7 +2363,7 @@
     },
     "luts_nonidentity": {
       "file": "synthetic-wave2/W2-LUTS-NONIDENTITY.dcm",
-      "expect": "imports with explicit warnings naming Modality LUT Sequence (0028,3000), VOI LUT Sequence (0028,3010) and Real World Value Mapping Sequence (0040,9210)",
+      "expect": "imports with explicit warnings naming Modality LUT Sequence (0028,3000), VOI LUT Sequence (0028,3010) and Real World Value Mapping Sequence (0040,9096)",
       "rwvm_present": true
     },
     "enhanced_fg": {

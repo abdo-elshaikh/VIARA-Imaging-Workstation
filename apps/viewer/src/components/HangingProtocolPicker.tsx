@@ -1,4 +1,5 @@
 import type { HangingProtocol } from '../lib/hanging';
+import { t, type UiLanguage } from '../lib/i18n';
 
 interface Props {
   currentProtocolId: string;
@@ -14,6 +15,8 @@ interface Props {
    * happened to be the modality default.
    */
   isOverride?: boolean;
+  /** UI language for chrome labels (Phase 4 §12); defaults to English. */
+  language?: UiLanguage;
 }
 
 /**
@@ -30,13 +33,25 @@ export default function HangingProtocolPicker({
   onSelect,
   disabled = false,
   isOverride = false,
+  language = 'en',
 }: Props) {
+  // Phase 4 (§13) — protocol-select clipping re-check: the toolbar caps
+  // this select at max-width 116px (96px at ≤1366px) BY DESIGN so the
+  // single-row toolbar survives long names — a long custom protocol
+  // name is therefore truncated in the CLOSED select. The full name
+  // stays readable: the dropdown list shows it, and this title tooltip
+  // carries the exact selected protocol (name + layout) on hover.
+  const currentProtocol = protocols.find((p) => p.id === currentProtocolId);
+  const currentProtocolTitle = currentProtocol
+    ? `${currentProtocol.name} (${currentProtocol.layout})`
+    : t(language, 'protocolTitle');
   return (
-    <span className="toolbar-group" aria-label="Hanging protocol">
-      <label title="Hanging protocol: viewport layout and display sets for this study">
-        <span className="protocol-text-label">Protocol</span>
+    <span className="toolbar-group" aria-label={t(language, 'protocolGroup')}>
+      <label title={t(language, 'protocolTitle')}>
+        <span className="protocol-text-label">{t(language, 'protocolLabel')}</span>
         <select
-          aria-label="Hanging protocol"
+          aria-label={t(language, 'protocolGroup')}
+          title={currentProtocolTitle}
           value={currentProtocolId}
           disabled={disabled}
           onChange={(e) => {
@@ -52,8 +67,8 @@ export default function HangingProtocolPicker({
       </label>
       {/* A4-01: gated on a real override — see the isOverride prop. */}
       {isOverride && (
-        <span className="protocol-override-note" title="A protocol picked here overrides the modality default for this session only">
-          session override
+        <span className="protocol-override-note" title={t(language, 'protocolOverrideTitle')}>
+          {t(language, 'protocolOverride')}
         </span>
       )}
     </span>

@@ -1,0 +1,716 @@
+{
+  "check": "cache-eviction",
+  "dataset": "synthetic-scale-series (260 x 1024x1024x2 B = 520 MB decoded)",
+  "budgetMB": 512,
+  "importMs": 3168,
+  "evictionAtSlice": 258,
+  "evictionSample": {
+    "slice": 258,
+    "mb": 512,
+    "count": 256,
+    "raw": "Cache 512.0 MB / 512 MB · 256 images (tracked this session) · heap 779.1 MB",
+    "heapMB": 779,
+    "plateauCount": 256
+  },
+  "maxCount": 256,
+  "maxMB": 512,
+  "pageErrors": [],
+  "consoleErrors": [],
+  "samples": [
+    {
+      "slice": 1,
+      "mb": 2,
+      "count": 1,
+      "raw": "Cache 2.0 MB / 512 MB · 1 images (tracked this session) · heap 156.6 MB",
+      "heapMB": null
+    },
+    {
+      "slice": 4,
+      "mb": 8,
+      "count": 4,
+      "raw": "Cache 8.0 MB / 512 MB · 4 images (tracked this session) · heap 184.3 MB",
+      "heapMB": 44
+    },
+    {
+      "slice": 7,
+      "mb": 14,
+      "count": 7,
+      "raw": "Cache 14.0 MB / 512 MB · 7 images (tracked this session) · heap 58.5 MB",
+      "heapMB": 76
+    },
+    {
+      "slice": 10,
+      "mb": 20,
+      "count": 10,
+      "raw": "Cache 20.0 MB / 512 MB · 10 images (tracked this session) · heap 90.3 MB",
+      "heapMB": 94
+    },
+    {
+      "slice": 13,
+      "mb": 26,
+      "count": 13,
+      "raw": "Cache 26.0 MB / 512 MB · 13 images (tracked this session) · heap 53.9 MB",
+      "heapMB": 71
+    },
+    {
+      "slice": 16,
+      "mb": 32,
+      "count": 16,
+      "raw": "Cache 32.0 MB / 512 MB · 16 images (tracked this session) · heap 85.4 MB",
+      "heapMB": 103
+    },
+    {
+      "slice": 19,
+      "mb": 38,
+      "count": 19,
+      "raw": "Cache 38.0 MB / 512 MB · 19 images (tracked this session) · heap 99.5 MB",
+      "heapMB": 86
+    },
+    {
+      "slice": 22,
+      "mb": 44,
+      "count": 22,
+      "raw": "Cache 44.0 MB / 512 MB · 22 images (tracked this session) · heap 100.9 MB",
+      "heapMB": 118
+    },
+    {
+      "slice": 25,
+      "mb": 50,
+      "count": 25,
+      "raw": "Cache 50.0 MB / 512 MB · 25 images (tracked this session) · heap 132.1 MB",
+      "heapMB": 90
+    },
+    {
+      "slice": 28,
+      "mb": 56,
+      "count": 28,
+      "raw": "Cache 56.0 MB / 512 MB · 28 images (tracked this session) · heap 104.4 MB",
+      "heapMB": 122
+    },
+    {
+      "slice": 31,
+      "mb": 62,
+      "count": 31,
+      "raw": "Cache 62.0 MB / 512 MB · 31 images (tracked this session) · heap 135.4 MB",
+      "heapMB": 153
+    },
+    {
+      "slice": 34,
+      "mb": 68,
+      "count": 34,
+      "raw": "Cache 68.0 MB / 512 MB · 34 images (tracked this session) · heap 118.7 MB",
+      "heapMB": 136
+    },
+    {
+      "slice": 37,
+      "mb": 74,
+      "count": 37,
+      "raw": "Cache 74.0 MB / 512 MB · 37 images (tracked this session) · heap 149.8 MB",
+      "heapMB": 167
+    },
+    {
+      "slice": 40,
+      "mb": 80,
+      "count": 40,
+      "raw": "Cache 80.0 MB / 512 MB · 40 images (tracked this session) · heap 126.6 MB",
+      "heapMB": 144
+    },
+    {
+      "slice": 43,
+      "mb": 86,
+      "count": 43,
+      "raw": "Cache 86.0 MB / 512 MB · 43 images (tracked this session) · heap 157.7 MB",
+      "heapMB": 175
+    },
+    {
+      "slice": 46,
+      "mb": 92,
+      "count": 46,
+      "raw": "Cache 92.0 MB / 512 MB · 46 images (tracked this session) · heap 188.7 MB",
+      "heapMB": 159
+    },
+    {
+      "slice": 49,
+      "mb": 98,
+      "count": 49,
+      "raw": "Cache 98.0 MB / 512 MB · 49 images (tracked this session) · heap 172.8 MB",
+      "heapMB": 190
+    },
+    {
+      "slice": 52,
+      "mb": 104,
+      "count": 52,
+      "raw": "Cache 104.0 MB / 512 MB · 52 images (tracked this session) · heap 203.7 MB",
+      "heapMB": 221
+    },
+    {
+      "slice": 55,
+      "mb": 110,
+      "count": 55,
+      "raw": "Cache 110.0 MB / 512 MB · 55 images (tracked this session) · heap 170.9 MB",
+      "heapMB": 188
+    },
+    {
+      "slice": 58,
+      "mb": 116,
+      "count": 58,
+      "raw": "Cache 116.0 MB / 512 MB · 58 images (tracked this session) · heap 201.9 MB",
+      "heapMB": 219
+    },
+    {
+      "slice": 61,
+      "mb": 122,
+      "count": 61,
+      "raw": "Cache 122.0 MB / 512 MB · 61 images (tracked this session) · heap 182.8 MB",
+      "heapMB": 200
+    },
+    {
+      "slice": 64,
+      "mb": 128,
+      "count": 64,
+      "raw": "Cache 128.0 MB / 512 MB · 64 images (tracked this session) · heap 213.9 MB",
+      "heapMB": 231
+    },
+    {
+      "slice": 67,
+      "mb": 134,
+      "count": 67,
+      "raw": "Cache 134.0 MB / 512 MB · 67 images (tracked this session) · heap 244.8 MB",
+      "heapMB": 213
+    },
+    {
+      "slice": 70,
+      "mb": 140,
+      "count": 70,
+      "raw": "Cache 140.0 MB / 512 MB · 70 images (tracked this session) · heap 227.0 MB",
+      "heapMB": 244
+    },
+    {
+      "slice": 73,
+      "mb": 146,
+      "count": 73,
+      "raw": "Cache 146.0 MB / 512 MB · 73 images (tracked this session) · heap 257.9 MB",
+      "heapMB": 275
+    },
+    {
+      "slice": 76,
+      "mb": 152,
+      "count": 76,
+      "raw": "Cache 152.0 MB / 512 MB · 76 images (tracked this session) · heap 222.9 MB",
+      "heapMB": 240
+    },
+    {
+      "slice": 79,
+      "mb": 158,
+      "count": 79,
+      "raw": "Cache 158.0 MB / 512 MB · 79 images (tracked this session) · heap 253.9 MB",
+      "heapMB": 271
+    },
+    {
+      "slice": 82,
+      "mb": 164,
+      "count": 82,
+      "raw": "Cache 164.0 MB / 512 MB · 82 images (tracked this session) · heap 284.8 MB",
+      "heapMB": 255
+    },
+    {
+      "slice": 85,
+      "mb": 170,
+      "count": 85,
+      "raw": "Cache 170.0 MB / 512 MB · 85 images (tracked this session) · heap 269.2 MB",
+      "heapMB": 286
+    },
+    {
+      "slice": 88,
+      "mb": 176,
+      "count": 88,
+      "raw": "Cache 176.0 MB / 512 MB · 88 images (tracked this session) · heap 300.1 MB",
+      "heapMB": 317
+    },
+    {
+      "slice": 91,
+      "mb": 182,
+      "count": 91,
+      "raw": "Cache 182.0 MB / 512 MB · 91 images (tracked this session) · heap 263.1 MB",
+      "heapMB": 280
+    },
+    {
+      "slice": 94,
+      "mb": 188,
+      "count": 94,
+      "raw": "Cache 188.0 MB / 512 MB · 94 images (tracked this session) · heap 293.8 MB",
+      "heapMB": 311
+    },
+    {
+      "slice": 97,
+      "mb": 194,
+      "count": 97,
+      "raw": "Cache 194.0 MB / 512 MB · 97 images (tracked this session) · heap 324.5 MB",
+      "heapMB": 295
+    },
+    {
+      "slice": 100,
+      "mb": 200,
+      "count": 100,
+      "raw": "Cache 200.0 MB / 512 MB · 100 images (tracked this session) · heap 309.1 MB",
+      "heapMB": 326
+    },
+    {
+      "slice": 103,
+      "mb": 206,
+      "count": 103,
+      "raw": "Cache 206.0 MB / 512 MB · 103 images (tracked this session) · heap 339.8 MB",
+      "heapMB": 357
+    },
+    {
+      "slice": 106,
+      "mb": 212,
+      "count": 106,
+      "raw": "Cache 212.0 MB / 512 MB · 106 images (tracked this session) · heap 303.2 MB",
+      "heapMB": 320
+    },
+    {
+      "slice": 109,
+      "mb": 218,
+      "count": 109,
+      "raw": "Cache 218.0 MB / 512 MB · 109 images (tracked this session) · heap 334.2 MB",
+      "heapMB": 351
+    },
+    {
+      "slice": 112,
+      "mb": 224,
+      "count": 112,
+      "raw": "Cache 224.0 MB / 512 MB · 112 images (tracked this session) · heap 365.1 MB",
+      "heapMB": 336
+    },
+    {
+      "slice": 115,
+      "mb": 230,
+      "count": 115,
+      "raw": "Cache 230.0 MB / 512 MB · 115 images (tracked this session) · heap 349.4 MB",
+      "heapMB": 367
+    },
+    {
+      "slice": 118,
+      "mb": 236,
+      "count": 118,
+      "raw": "Cache 236.0 MB / 512 MB · 118 images (tracked this session) · heap 380.3 MB",
+      "heapMB": 397
+    },
+    {
+      "slice": 121,
+      "mb": 242,
+      "count": 121,
+      "raw": "Cache 242.0 MB / 512 MB · 121 images (tracked this session) · heap 343.3 MB",
+      "heapMB": 361
+    },
+    {
+      "slice": 124,
+      "mb": 248,
+      "count": 124,
+      "raw": "Cache 248.0 MB / 512 MB · 124 images (tracked this session) · heap 374.3 MB",
+      "heapMB": 391
+    },
+    {
+      "slice": 127,
+      "mb": 254,
+      "count": 127,
+      "raw": "Cache 254.0 MB / 512 MB · 127 images (tracked this session) · heap 405.2 MB",
+      "heapMB": 374
+    },
+    {
+      "slice": 130,
+      "mb": 260,
+      "count": 130,
+      "raw": "Cache 260.0 MB / 512 MB · 130 images (tracked this session) · heap 387.4 MB",
+      "heapMB": 405
+    },
+    {
+      "slice": 133,
+      "mb": 266,
+      "count": 133,
+      "raw": "Cache 266.0 MB / 512 MB · 133 images (tracked this session) · heap 418.3 MB",
+      "heapMB": 435
+    },
+    {
+      "slice": 136,
+      "mb": 272,
+      "count": 136,
+      "raw": "Cache 272.0 MB / 512 MB · 136 images (tracked this session) · heap 383.4 MB",
+      "heapMB": 401
+    },
+    {
+      "slice": 139,
+      "mb": 278,
+      "count": 139,
+      "raw": "Cache 278.0 MB / 512 MB · 139 images (tracked this session) · heap 414.4 MB",
+      "heapMB": 432
+    },
+    {
+      "slice": 142,
+      "mb": 284,
+      "count": 142,
+      "raw": "Cache 284.0 MB / 512 MB · 142 images (tracked this session) · heap 445.3 MB",
+      "heapMB": 416
+    },
+    {
+      "slice": 145,
+      "mb": 290,
+      "count": 145,
+      "raw": "Cache 290.0 MB / 512 MB · 145 images (tracked this session) · heap 429.5 MB",
+      "heapMB": 447
+    },
+    {
+      "slice": 148,
+      "mb": 296,
+      "count": 148,
+      "raw": "Cache 296.0 MB / 512 MB · 148 images (tracked this session) · heap 460.4 MB",
+      "heapMB": 477
+    },
+    {
+      "slice": 151,
+      "mb": 302,
+      "count": 151,
+      "raw": "Cache 302.0 MB / 512 MB · 151 images (tracked this session) · heap 423.5 MB",
+      "heapMB": 441
+    },
+    {
+      "slice": 154,
+      "mb": 308,
+      "count": 154,
+      "raw": "Cache 308.0 MB / 512 MB · 154 images (tracked this session) · heap 454.6 MB",
+      "heapMB": 472
+    },
+    {
+      "slice": 157,
+      "mb": 314,
+      "count": 157,
+      "raw": "Cache 314.0 MB / 512 MB · 157 images (tracked this session) · heap 485.5 MB",
+      "heapMB": 444
+    },
+    {
+      "slice": 160,
+      "mb": 320,
+      "count": 160,
+      "raw": "Cache 320.0 MB / 512 MB · 160 images (tracked this session) · heap 457.4 MB",
+      "heapMB": 475
+    },
+    {
+      "slice": 163,
+      "mb": 326,
+      "count": 163,
+      "raw": "Cache 326.0 MB / 512 MB · 163 images (tracked this session) · heap 488.3 MB",
+      "heapMB": 505
+    },
+    {
+      "slice": 166,
+      "mb": 332,
+      "count": 166,
+      "raw": "Cache 332.0 MB / 512 MB · 166 images (tracked this session) · heap 463.6 MB",
+      "heapMB": 481
+    },
+    {
+      "slice": 169,
+      "mb": 338,
+      "count": 169,
+      "raw": "Cache 338.0 MB / 512 MB · 169 images (tracked this session) · heap 494.6 MB",
+      "heapMB": 512
+    },
+    {
+      "slice": 172,
+      "mb": 344,
+      "count": 172,
+      "raw": "Cache 344.0 MB / 512 MB · 172 images (tracked this session) · heap 525.5 MB",
+      "heapMB": 496
+    },
+    {
+      "slice": 175,
+      "mb": 350,
+      "count": 175,
+      "raw": "Cache 350.0 MB / 512 MB · 175 images (tracked this session) · heap 509.9 MB",
+      "heapMB": 527
+    },
+    {
+      "slice": 178,
+      "mb": 356,
+      "count": 178,
+      "raw": "Cache 356.0 MB / 512 MB · 178 images (tracked this session) · heap 540.6 MB",
+      "heapMB": 558
+    },
+    {
+      "slice": 181,
+      "mb": 362,
+      "count": 181,
+      "raw": "Cache 362.0 MB / 512 MB · 181 images (tracked this session) · heap 507.9 MB",
+      "heapMB": 525
+    },
+    {
+      "slice": 184,
+      "mb": 368,
+      "count": 184,
+      "raw": "Cache 368.0 MB / 512 MB · 184 images (tracked this session) · heap 538.9 MB",
+      "heapMB": 556
+    },
+    {
+      "slice": 187,
+      "mb": 374,
+      "count": 187,
+      "raw": "Cache 374.0 MB / 512 MB · 187 images (tracked this session) · heap 569.8 MB",
+      "heapMB": 536
+    },
+    {
+      "slice": 190,
+      "mb": 380,
+      "count": 190,
+      "raw": "Cache 380.0 MB / 512 MB · 190 images (tracked this session) · heap 550.0 MB",
+      "heapMB": 567
+    },
+    {
+      "slice": 193,
+      "mb": 386,
+      "count": 193,
+      "raw": "Cache 386.0 MB / 512 MB · 193 images (tracked this session) · heap 580.9 MB",
+      "heapMB": 598
+    },
+    {
+      "slice": 196,
+      "mb": 392,
+      "count": 196,
+      "raw": "Cache 392.0 MB / 512 MB · 196 images (tracked this session) · heap 548.0 MB",
+      "heapMB": 565
+    },
+    {
+      "slice": 199,
+      "mb": 398,
+      "count": 199,
+      "raw": "Cache 398.0 MB / 512 MB · 199 images (tracked this session) · heap 578.8 MB",
+      "heapMB": 596
+    },
+    {
+      "slice": 202,
+      "mb": 404,
+      "count": 202,
+      "raw": "Cache 404.0 MB / 512 MB · 202 images (tracked this session) · heap 609.5 MB",
+      "heapMB": 564
+    },
+    {
+      "slice": 205,
+      "mb": 410,
+      "count": 205,
+      "raw": "Cache 410.0 MB / 512 MB · 205 images (tracked this session) · heap 577.8 MB",
+      "heapMB": 595
+    },
+    {
+      "slice": 208,
+      "mb": 416,
+      "count": 208,
+      "raw": "Cache 416.0 MB / 512 MB · 208 images (tracked this session) · heap 608.4 MB",
+      "heapMB": 625
+    },
+    {
+      "slice": 211,
+      "mb": 422,
+      "count": 211,
+      "raw": "Cache 422.0 MB / 512 MB · 211 images (tracked this session) · heap 588.1 MB",
+      "heapMB": 605
+    },
+    {
+      "slice": 214,
+      "mb": 428,
+      "count": 214,
+      "raw": "Cache 428.0 MB / 512 MB · 214 images (tracked this session) · heap 619.1 MB",
+      "heapMB": 636
+    },
+    {
+      "slice": 217,
+      "mb": 434,
+      "count": 217,
+      "raw": "Cache 434.0 MB / 512 MB · 217 images (tracked this session) · heap 650.0 MB",
+      "heapMB": 614
+    },
+    {
+      "slice": 220,
+      "mb": 440,
+      "count": 220,
+      "raw": "Cache 440.0 MB / 512 MB · 220 images (tracked this session) · heap 628.1 MB",
+      "heapMB": 645
+    },
+    {
+      "slice": 223,
+      "mb": 446,
+      "count": 223,
+      "raw": "Cache 446.0 MB / 512 MB · 223 images (tracked this session) · heap 659.1 MB",
+      "heapMB": 676
+    },
+    {
+      "slice": 226,
+      "mb": 452,
+      "count": 226,
+      "raw": "Cache 452.0 MB / 512 MB · 226 images (tracked this session) · heap 640.3 MB",
+      "heapMB": 641
+    },
+    {
+      "slice": 229,
+      "mb": 458,
+      "count": 229,
+      "raw": "Cache 458.0 MB / 512 MB · 229 images (tracked this session) · heap 654.4 MB",
+      "heapMB": 672
+    },
+    {
+      "slice": 232,
+      "mb": 464,
+      "count": 232,
+      "raw": "Cache 464.0 MB / 512 MB · 232 images (tracked this session) · heap 685.3 MB",
+      "heapMB": 682
+    },
+    {
+      "slice": 235,
+      "mb": 470,
+      "count": 235,
+      "raw": "Cache 470.0 MB / 512 MB · 235 images (tracked this session) · heap 695.6 MB",
+      "heapMB": 652
+    },
+    {
+      "slice": 238,
+      "mb": 476,
+      "count": 238,
+      "raw": "Cache 476.0 MB / 512 MB · 238 images (tracked this session) · heap 666.0 MB",
+      "heapMB": 683
+    },
+    {
+      "slice": 241,
+      "mb": 482,
+      "count": 241,
+      "raw": "Cache 482.0 MB / 512 MB · 241 images (tracked this session) · heap 696.9 MB",
+      "heapMB": 714
+    },
+    {
+      "slice": 244,
+      "mb": 488,
+      "count": 244,
+      "raw": "Cache 488.0 MB / 512 MB · 244 images (tracked this session) · heap 725.0 MB",
+      "heapMB": 688
+    },
+    {
+      "slice": 247,
+      "mb": 494,
+      "count": 247,
+      "raw": "Cache 494.0 MB / 512 MB · 247 images (tracked this session) · heap 702.3 MB",
+      "heapMB": 719
+    },
+    {
+      "slice": 250,
+      "mb": 500,
+      "count": 250,
+      "raw": "Cache 500.0 MB / 512 MB · 250 images (tracked this session) · heap 733.1 MB",
+      "heapMB": 750
+    },
+    {
+      "slice": 251,
+      "mb": 502,
+      "count": 251,
+      "raw": "Cache 502.0 MB / 512 MB · 251 images (tracked this session) · heap 740.4 MB",
+      "heapMB": 696
+    },
+    {
+      "slice": 252,
+      "mb": 504,
+      "count": 252,
+      "raw": "Cache 504.0 MB / 512 MB · 252 images (tracked this session) · heap 706.0 MB",
+      "heapMB": 719
+    },
+    {
+      "slice": 253,
+      "mb": 506,
+      "count": 253,
+      "raw": "Cache 506.0 MB / 512 MB · 253 images (tracked this session) · heap 728.4 MB",
+      "heapMB": 741
+    },
+    {
+      "slice": 254,
+      "mb": 508,
+      "count": 254,
+      "raw": "Cache 508.0 MB / 512 MB · 254 images (tracked this session) · heap 750.6 MB",
+      "heapMB": 763
+    },
+    {
+      "slice": 255,
+      "mb": 510,
+      "count": 255,
+      "raw": "Cache 510.0 MB / 512 MB · 255 images (tracked this session) · heap 747.1 MB",
+      "heapMB": 713
+    },
+    {
+      "slice": 256,
+      "mb": 512,
+      "count": 256,
+      "raw": "Cache 512.0 MB / 512 MB · 256 images (tracked this session) · heap 722.1 MB",
+      "heapMB": 735
+    },
+    {
+      "slice": 257,
+      "mb": 512,
+      "count": 256,
+      "raw": "Cache 512.0 MB / 512 MB · 256 images (tracked this session) · heap 744.5 MB",
+      "heapMB": 757
+    },
+    {
+      "slice": 258,
+      "mb": 512,
+      "count": 256,
+      "raw": "Cache 512.0 MB / 512 MB · 256 images (tracked this session) · heap 779.1 MB",
+      "heapMB": 779
+    },
+    {
+      "slice": 259,
+      "mb": 512,
+      "count": 256,
+      "raw": "Cache 512.0 MB / 512 MB · 256 images (tracked this session) · heap 763.2 MB",
+      "heapMB": 768
+    },
+    {
+      "slice": 260,
+      "mb": 512,
+      "count": 256,
+      "raw": "Cache 512.0 MB / 512 MB · 256 images (tracked this session) · heap 728.7 MB",
+      "heapMB": 729
+    }
+  ],
+  "results": [
+    {
+      "name": "E0 app mounts (Viewer ready)",
+      "ok": true,
+      "actual": "VIARA Imaging Workstation"
+    },
+    {
+      "name": "E1 scale series imports (Slice 1 / 260)",
+      "ok": true,
+      "actual": "260 files in 3168 ms"
+    },
+    {
+      "name": "E1 cache counts the initially shown image after import",
+      "ok": true,
+      "actual": "Cache 2.0 MB / 512 MB · 1 images (tracked this session) · heap 156.6 MB"
+    },
+    {
+      "name": "E2 eviction fired: count plateaus at 256 / 512.0 MB while slices advance",
+      "ok": true,
+      "actual": "plateau 256 images / 512.0 MB across advancing slices, confirmed at slice 258 (Cache 512.0 MB / 512 MB · 256 images (tracked this session) · heap 779.1 MB)"
+    },
+    {
+      "name": "E2 cache never exceeded the 512 MB budget",
+      "ok": true,
+      "actual": "max 512 MB"
+    },
+    {
+      "name": "E3 viewport still renders after eviction (final slice visible)",
+      "ok": true,
+      "actual": "Slice 260 / 260 · WW 400 / WL 40"
+    },
+    {
+      "name": "E3 zero page errors and zero non-VR-warning console errors through the eviction run",
+      "ok": true,
+      "actual": "no page errors; known dicom-parser VR warnings excluded: 0 (PERF-011)"
+    }
+  ]
+}

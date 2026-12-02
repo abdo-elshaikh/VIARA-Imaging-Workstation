@@ -141,7 +141,7 @@ describe('Toolbar — A3-10', () => {
     const measure = h.container.querySelector('button[aria-label="Measure"]') as HTMLButtonElement;
     expect(measure.disabled).toBe(true);
     expect(measure.title).toBe(
-      'Measurements are not available on MPR planes — use the stack view to measure.',
+      'Stack measurement tools are not available on MPR planes — use the MPR Measure toggle for distances on reformatted planes, or the stack view for full measurements.',
     );
     const zoom = h.container.querySelector('button[aria-label="Zoom"]') as HTMLButtonElement;
     expect(zoom.disabled).toBe(false);

@@ -144,6 +144,69 @@ describe('angleDegrees', () => {
   });
 });
 
+describe('computeRoiStats — padding exclusion (RB-B-09)', () => {
+  // Mirrors the real fixture (datasets/synthetic-qualified-suite/
+  // signed-16bit-padding.dcm): 64x64, padding -2000, ring -1000,
+  // centre 100 — scaled down to 5x5 here for exact hand-checks.
+  //   -2000 -2000 -1000 -2000 -2000
+  //   -2000 -1000 -1000 -1000 -2000
+  //   -1000 -1000   100 -1000 -1000
+  //   -2000 -1000 -1000 -1000 -2000
+  //   -2000 -2000 -1000 -2000 -2000
+  const PADDED_5X5 = [
+    -2000, -2000, -1000, -2000, -2000,
+    -2000, -1000, -1000, -1000, -2000,
+    -1000, -1000, 100, -1000, -1000,
+    -2000, -1000, -1000, -1000, -2000,
+    -2000, -2000, -1000, -2000, -2000,
+  ];
+  const isPadding = (row: number, col: number) => PADDED_5X5[row * 5 + col] === -2000;
+  const fullRect = { kind: 'rect' as const, center: { row: 2, col: 2 }, rx: 2, ry: 2 };
+
+  it('without an exclusion the padding pixels drag the min to -2000', () => {
+    const stats = computeRoiStats(PADDED_5X5, 5, 5, fullRect);
+    expect(stats.count).toBe(25);
+    expect(stats.min).toBe(-2000);
+  });
+
+  it('with an exclusion the padding pixels are not counted: min is the -1000 ring', () => {
+    const stats = computeRoiStats(PADDED_5X5, 5, 5, fullRect, isPadding);
+    expect(stats.count).toBe(13); // 12 ring pixels at -1000 + centre 100
+    expect(stats.min).toBe(-1000);
+    expect(stats.max).toBe(100);
+    expect(stats.mean).toBeCloseTo((-1000 * 12 + 100) / 13, 10);
+  });
+
+  it('an all-padding region excludes to an empty region (never fake zeros)', () => {
+    const stats = computeRoiStats(PADDED_5X5, 5, 5, {
+      kind: 'rect',
+      center: { row: 0, col: 0 },
+      rx: 0,
+      ry: 0,
+    }, isPadding);
+    expect(stats.count).toBe(0);
+    expect(stats.min).toBeNull();
+    expect(stats.mean).toBeNull();
+  });
+
+  it('computePolygonRoiStats honours the same exclusion', () => {
+    const poly = [
+      { row: 0, col: 0 },
+      { row: 0, col: 4 },
+      { row: 4, col: 4 },
+      { row: 4, col: 0 },
+    ];
+    const without = computePolygonRoiStats(PADDED_5X5, 5, 5, poly);
+    expect(without.min).toBe(-2000);
+    // Ray casting includes rows 0..3, cols 0..3 (16 pixels); 5 of
+    // them are padding — (0,0), (0,1), (0,3), (1,0), (3,0) — so 11
+    // remain, min the -1000 ring.
+    const stats = computePolygonRoiStats(PADDED_5X5, 5, 5, poly, isPadding);
+    expect(stats.count).toBe(11);
+    expect(stats.min).toBe(-1000);
+  });
+});
+
 describe('computeRoiStats', () => {
   it('uniform array: mean/min/max exact, stddev 0', () => {
     const values = new Array(16).fill(7); // 4x4, all 7

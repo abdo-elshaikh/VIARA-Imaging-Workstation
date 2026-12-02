@@ -143,13 +143,24 @@ input:focus, select:focus { outline: 1px solid var(--accent); }
 
 .app { display: flex; flex-direction: column; height: 100%; }
 
+/* Phase 4 — design-system chrome tokens. The shell chrome heights are
+   single-sourced here so header / toolbar / status bar / viewport strips
+   stay consistent; components must not hard-code competing heights. */
+:root {
+  --chrome-header: 38px;
+  --chrome-toolbar: 44px;
+  --chrome-statusbar: 26px;
+  --viewport-slot-label: 20px;
+  --viewport-bottombar: 28px;
+}
+
 .topbar {
   flex: 0 0 auto;
   position: relative;
   z-index: 20;
   display: flex; align-items: center; gap: 8px;
-  min-height: 40px;
-  padding: 5px 12px 4px;
+  min-height: var(--chrome-header);
+  padding: 4px 12px 3px;
   background: var(--brand-signature) top / 100% 2px no-repeat, var(--panel);
   border-bottom: 1px solid var(--border);
   box-shadow: var(--shadow);
@@ -220,6 +231,21 @@ input:focus, select:focus { outline: 1px solid var(--accent); }
 }
 .main.dragging { outline: 2px dashed var(--accent); outline-offset: -2px; }
 
+/* Phase 4 (§10) — drag handles between the side panels and the
+   workspace. 4 px wide, transparent until hovered/dragged, keyboard
+   operable (Left/Right arrows resize by 8 px). */
+.panel-resizer {
+  min-height: 0;
+  width: 4px;
+  margin: 0 -2px;
+  background: transparent;
+  cursor: col-resize;
+  touch-action: none;
+  z-index: 5;
+}
+.panel-resizer:hover, .panel-resizer.dragging { background: var(--accent); }
+.panel-resizer:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
 .sidebar {
   border-inline-end: 1px solid var(--border);
   background: var(--panel);
@@ -282,8 +308,8 @@ input:focus, select:focus { outline: 1px solid var(--accent); }
 .viewport-column[data-drop-highlight="true"] { border-color: var(--ok); }
 .viewport-slot-label {
   display: flex; gap: 6px; align-items: center;
-  min-height: 22px; padding: 2px 6px; background: var(--panel); color: var(--muted);
-  font-size: 11.5px; border-bottom: 1px solid var(--border);
+  min-height: var(--viewport-slot-label); padding: 1px 6px; background: var(--panel); color: var(--muted);
+  font-size: 11px; border-bottom: 1px solid var(--border);
   white-space: nowrap; overflow: hidden;
 }
 .viewport-slot-label > span { white-space: nowrap; flex-shrink: 0; }
@@ -317,7 +343,7 @@ input:focus, select:focus { outline: 1px solid var(--accent); }
   flex: 1; position: relative; min-height: 0;
   background: #000;
 }
-.viewport-element { width: 100%; height: 100%; position: relative; }
+.viewport-element { width: 100%; height: 100%; position: relative; touch-action: none; }
 .viewport-element canvas { display: block; }
 .measure-overlay { position: absolute; inset: 0; pointer-events: none; }
 .orientation-marker {
@@ -328,8 +354,14 @@ input:focus, select:focus { outline: 1px solid var(--accent); }
 .om-bottom { bottom: 6px; left: 50%; transform: translateX(-50%); }
 .om-left { left: 8px; top: 50%; transform: translateY(-50%); }
 .om-right { right: 8px; top: 50%; transform: translateY(-50%); }
+/* Phase 4 (T11): the status pill used to sit at the viewport's
+   bottom-left corner, where it overlapped the calibrated scale-bar
+   label ("50 mm" was clipped). It now sits at the top-left corner
+   (free of anatomy markers: orientation letters are top-center /
+   mid-left / mid-right / bottom-center) and the scale bar owns the
+   bottom-left corner. */
 .viewport-status {
-  position: absolute; left: 8px; bottom: 8px; z-index: 3;
+  position: absolute; left: 8px; top: 8px; z-index: 3;
   background: rgba(5, 8, 12, 0.76); color: var(--text);
   font-size: 12px; font-variant-numeric: tabular-nums;
   padding: 4px 8px; border-radius: 4px; pointer-events: none;
@@ -383,6 +415,35 @@ input:focus, select:focus { outline: 1px solid var(--accent); }
 .measure-readout .uncalibrated { color: var(--warn); font-weight: 600; }
 .measure-readout .value { font-weight: 700; }
 .measure-readout .hint { color: var(--muted); font-size: 12px; }
+
+/* Phase 4 (T3) — the merged bottom strip. The div carries the legacy
+   `.viewport-framebar` + `.measure-readout` classes as well (headless
+   harnesses read the readout text and click Key image inside it), so
+   this rule is defined AFTER both and wins on the properties it sets:
+   one ~28 px row holding the frame slider, the frame number, the live
+   measurement/tool hint and the Key image button. */
+.viewport-bottombar {
+  min-height: var(--viewport-bottombar);
+  padding: 1px 8px;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: nowrap;
+  overflow: hidden;
+}
+.viewport-bottombar .vb-frame { display: inline-flex; align-items: center; gap: 5px; flex: none; }
+.viewport-bottombar .vb-frame input[type="range"] { width: 100px; }
+.viewport-bottombar .vb-framenum { display: inline-flex; align-items: center; gap: 4px; flex: none; }
+.viewport-bottombar .vb-framenum input[type="number"] { width: 48px; }
+.viewport-bottombar .vb-readout {
+  flex: 1 1 auto; min-width: 0; display: inline-flex; align-items: center; gap: 8px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.viewport-bottombar .vb-readout .value,
+.viewport-bottombar .vb-readout .hint,
+.viewport-bottombar .vb-readout .uncalibrated {
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.viewport-bottombar .key-image-btn { flex: none; }
 
 .inspector {
   border-inline-start: 1px solid var(--border);
@@ -635,40 +696,6 @@ input:focus, select:focus { outline: 1px solid var(--accent); }
 /* Three-mode phase — mode label, entry states, Patient Viewer */
 .mode-label { color: var(--accent); background: var(--accent-soft); font-size: 12px; font-weight: 650; letter-spacing: 0.02em; white-space: nowrap; border: 1px solid var(--accent-border); border-radius: 999px; padding: 3px 10px; }
 .entry-state { padding: 8px 2px; }
-.patient-view { display: flex; flex-direction: column; gap: 14px; padding: 16px; overflow: auto; font-size: 17px; }
-.patient-header { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
-.patient-header h1 { font-size: 22px; font-weight: 650; letter-spacing: 0.01em; margin: 0; }
-.patient-study-label { color: var(--muted); font-size: 15px; }
-.patient-viewport {
-  /* Definite height + flex column: the .viewport-column inside is
-     flex:1/min-height:0 and the Cornerstone element is height:100%,
-     so the chain needs a sized parent — a bare min-height on this
-     container left the element at 0 px tall (image set, canvas black).
-     Found by the M-g headless probe, 2026-12-01. */
-  display: flex; flex-direction: column;
-  height: 420px; min-height: 320px;
-  border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: #000;
-}
-.patient-viewport .viewport-column { flex: 1; min-height: 0; }
-.patient-toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
-/* V4-02: the preset select was 170 px wide but rendered the bilingual
-   placeholder "Preset… / إعداد جاهز…" clipped at both ends — the select
-   is min-width: 170 px so it can grow past its inline width; the
-   placeholder text was also shortened to "Preset / إعداد". */
-.patient-toolbar select { min-width: 170px; }
-.patient-btn { min-height: 48px; padding: 10px 16px; font-size: 17px; gap: 10px; border-radius: 10px; white-space: nowrap; }
-.patient-btn .icon { color: var(--accent); }
-.patient-btn:disabled .icon { color: var(--muted); }
-.patient-btn-large { min-height: 56px; padding: 12px 20px; font-size: 18px; }
-.patient-refusal { padding: 12px 14px; border: 1px solid var(--warn); border-radius: 8px; color: var(--warn); font-size: 16px; overflow-wrap: anywhere; }
-.patient-frame-count { font-size: 17px; }
-.patient-sep { width: 1px; align-self: stretch; background: var(--border); }
-.patient-voi { display: flex; align-items: center; gap: 8px; font-size: 16px; }
-.patient-voi input[type="range"] { width: 160px; accent-color: var(--accent); }
-.patient-key-images, .patient-report { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
-.patient-key-images ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-.patient-restricted-note { color: var(--muted); font-size: 14px; }
-.patient-loading { padding: 12px 14px; border: 1px solid var(--border); border-radius: 8px; font-size: 16px; }
 
 /* Wave 4 — viewport context menu (A4-07) + Preferences panel (A4-15) */
 .context-menu-backdrop { position: fixed; inset: 0; z-index: 40; }

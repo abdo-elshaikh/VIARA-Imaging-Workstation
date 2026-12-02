@@ -1,0 +1,65 @@
+{
+  "results": [
+    {
+      "name": "DEFLATED-16 metadata",
+      "ok": null,
+      "actual": "METADATA | Patient ID\tQUAL-001 | Patient Name\tQUAL^Phantom | Study UID\t1.2.826.0.1.3680043.8.498.65529395230722559373165132278529880405 | Series UID\t1.2.826.0.1.3680043.8.498.21137769296794070425221531927767234384 | SOP UID\t1.2.826.0.1.3680043.8.498.18969981966594693942839755438881631522 | Modality\tCT | Study Date\t— | Series Description\t— | Instance Number\t1 | Rows\t64 | Columns\t64 | Bits Stored\t16 | Photometric Interpretation\tMONOCHROME2 | Pixel Spacing\t1 \\ 1 mm | Image Position (Patient)\t0, 0, 0 | Image Orientation (Patient)\t1, 0, 0, 0, 1, 0 | Rescale Slope\t1 | Rescale Intercept\t0 | Slice Thickness\t1 | Window Center\t1500 | Window Width\t2000 | File\tts-deflated-16.dcm | Deflated transfer syntax (1.2.840.10008.1.2.1.99) — the dataset was inflated in the app to Explicit VR Little Endian (1.2.840.10008.1.2.1) for display; pixel values are unchanged."
+    },
+    {
+      "name": "DEFLATED-16 probe",
+      "ok": null,
+      "actual": "{\"text\":\"(32,32) 1080.0 HU\",\"value\":1080,\"unit\":\"HU\"}"
+    },
+    {
+      "name": "DEFLATED-16 renders Slice 1 / 1",
+      "ok": true,
+      "actual": "rendered"
+    },
+    {
+      "name": "DEFLATED-16 centre probe = 1080",
+      "ok": true,
+      "actual": "{\"text\":\"(32,32) 1080.0 HU\",\"value\":1080,\"unit\":\"HU\"}"
+    },
+    {
+      "name": "DEFLATED-16 note says Deflated + inflated",
+      "ok": true,
+      "actual": "note present"
+    },
+    {
+      "name": "DEFLATED-16 no page errors",
+      "ok": true,
+      "actual": "none"
+    },
+    {
+      "name": "DEFLATED-W2 metadata",
+      "ok": null,
+      "actual": "METADATA | Patient ID\tVIARA-W2-001 | Patient Name\tW2^Fixture | Study UID\t1.2.826.0.1.3680043.8.498.51359723659142832076847155734449795267 | Series UID\t1.2.826.0.1.3680043.8.498.82992737555493260027592014888931446686 | SOP UID\t1.2.826.0.1.3680043.8.498.59056266415893531776214682819464618469 | Modality\tCT | Study Date\t20260101 | Series Description\t— | Instance Number\t1 | Rows\t64 | Columns\t64 | Bits Stored\t16 | Photometric Interpretation\tMONOCHROME2 | Pixel Spacing\t1 \\ 1 mm | Image Position (Patient)\t0, 0, 0 | Image Orientation (Patient)\t1, 0, 0, 0, 1, 0 | Rescale Slope\t1 | Rescale Intercept\t0 | Slice Thickness\t— | Window Center\t40 | Window Width\t400 | File\tW2-DEFLATED.dcm | Deflated transfer syntax (1.2.840.10008.1.2.1.99) — the dataset was inflated in the app to Explicit VR Little Endian (1.2.840.10008.1.2.1) for display; pixel values are unchanged."
+    },
+    {
+      "name": "DEFLATED-W2 probe",
+      "ok": null,
+      "actual": "{\"text\":\"(32,32) 3000.0 HU\",\"value\":3000,\"unit\":\"HU\"}"
+    },
+    {
+      "name": "DEFLATED-W2 renders Slice 1 / 1",
+      "ok": true,
+      "actual": "rendered"
+    },
+    {
+      "name": "DEFLATED-W2 centre probe = 3000",
+      "ok": true,
+      "actual": "{\"text\":\"(32,32) 3000.0 HU\",\"value\":3000,\"unit\":\"HU\"}"
+    },
+    {
+      "name": "DEFLATED-W2 note says Deflated + inflated",
+      "ok": true,
+      "actual": "note present"
+    },
+    {
+      "name": "DEFLATED-W2 no page errors",
+      "ok": true,
+      "actual": "none"
+    }
+  ],
+  "pageErrors": []
+}

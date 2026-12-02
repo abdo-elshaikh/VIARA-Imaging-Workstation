@@ -120,3 +120,64 @@ describe('validateCustomPreset', () => {
     expect(validateCustomPreset(prefs, 'Custom', 500, Number.NaN)).toMatch(/must be a number/);
   });
 });
+
+describe('Phase 4 (§12) — workspace persistence + left mouse binding', () => {
+  it('round-trips a stored workspace (layout, grid, collapsed panels, widths)', () => {
+    const base = defaultPreferences();
+    const prefs = {
+      ...base,
+      workspace: {
+        layout: '2x2' as const,
+        customGrid: { rows: 2, cols: 3 },
+        studiesCollapsed: true,
+        inspectorCollapsed: false,
+        sidebarWidthPx: 300,
+        inspectorWidthPx: 200,
+      },
+    };
+    savePreferences(prefs);
+    expect(loadPreferences().workspace).toEqual(prefs.workspace);
+  });
+
+  it('falls back per-field on an invalid stored workspace', () => {
+    localStorage.setItem(
+      PREFERENCES_STORAGE_KEY,
+      JSON.stringify({
+        version: 1,
+        workspace: {
+          layout: '9x9',
+          customGrid: { rows: 99, cols: 'x' },
+          studiesCollapsed: 'yes',
+          sidebarWidthPx: 99999,
+          inspectorWidthPx: 'wide',
+        },
+      }),
+    );
+    const ws = loadPreferences().workspace;
+    expect(ws.layout).toBe('1x1');
+    expect(ws.customGrid).toEqual({ rows: 4, cols: 2 });
+    expect(ws.studiesCollapsed).toBe(false);
+    expect(ws.sidebarWidthPx).toBe(420);
+    expect(ws.inspectorWidthPx).toBeNull();
+  });
+
+  it('keeps a valid stored left-click binding', () => {
+    const base = defaultPreferences();
+    savePreferences({
+      ...base,
+      mouseBindings: { ...base.mouseBindings, left: 'zoom' as const },
+    });
+    expect(loadPreferences().mouseBindings.left).toBe('zoom');
+  });
+
+  it('falls back to windowlevel for an unknown stored left-click binding', () => {
+    localStorage.setItem(
+      PREFERENCES_STORAGE_KEY,
+      JSON.stringify({
+        version: 1,
+        mouseBindings: { left: 'not-a-tool', middle: 'pan', right: 'contextmenu', wheel: 'stack' },
+      }),
+    );
+    expect(loadPreferences().mouseBindings.left).toBe('windowlevel');
+  });
+});

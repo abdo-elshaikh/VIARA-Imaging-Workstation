@@ -217,4 +217,59 @@ describe('PatientView — A3-10', () => {
     expect(container.textContent).not.toContain('viewport-stub');
     document.body.removeChild(container);
   });
+
+  it('Phase 4 (§12/T14) — the full non-diagnostic notice is visible in AR + EN', () => {
+    const { container } = renderPatientView();
+    const notice = container.querySelector('[data-testid="patient-non-diagnostic-notice"]');
+    expect(notice).not.toBeNull();
+    expect(notice?.textContent).toContain('ENGINEERING PROTOTYPE — NOT FOR DIAGNOSTIC OR CLINICAL USE');
+    expect(notice?.textContent).toContain('نموذج هندسي أولي — غير مخصص للتشخيص أو الاستخدام السريري');
+    document.body.removeChild(container);
+  });
+
+  it('Phase 4 (§13) — study info + series selector list the launched study only', () => {
+    const onSeriesChange = vi.fn();
+    const h = renderPatientView({
+      studyInfo: { modality: 'CT', studyDate: null, seriesCount: 2, totalImages: 6 },
+      seriesOptions: [
+        { uid: '1.2.main', label: 'Main series · 5 images', frames: 5 },
+        { uid: '1.2.oblique', label: 'Oblique · 1 images', frames: 1 },
+      ],
+      activeSeriesUID: '1.2.main',
+      onSeriesChange,
+    });
+    const info = h.container.querySelector('[data-testid="patient-study-info"]');
+    expect(info?.textContent).toContain('CT');
+    expect(info?.textContent).toContain('2 series');
+    expect(info?.textContent).toContain('6 images');
+    const select = h.container.querySelector(
+      '[data-testid="patient-series-select"]',
+    ) as HTMLSelectElement;
+    expect(select).not.toBeNull();
+    expect(select.options.length).toBe(2);
+    expect(select.value).toBe('1.2.main');
+    const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')?.set;
+    act(() => {
+      setter?.call(select, '1.2.oblique');
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(onSeriesChange).toHaveBeenCalledTimes(1);
+    expect(onSeriesChange).toHaveBeenCalledWith('1.2.oblique');
+    document.body.removeChild(h.container);
+  });
+
+  it('Phase 4 (§13) — series selector is disabled for a single-series study', () => {
+    const h = renderPatientView({
+      studyInfo: { modality: 'CT', studyDate: null, seriesCount: 1, totalImages: 5 },
+      seriesOptions: [{ uid: '1.2.main', label: 'Main series · 5 images', frames: 5 }],
+      activeSeriesUID: '1.2.main',
+      onSeriesChange: vi.fn(),
+    });
+    const select = h.container.querySelector(
+      '[data-testid="patient-series-select"]',
+    ) as HTMLSelectElement;
+    expect(select).not.toBeNull();
+    expect(select.disabled).toBe(true);
+    document.body.removeChild(h.container);
+  });
 });

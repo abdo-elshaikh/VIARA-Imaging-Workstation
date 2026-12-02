@@ -15,7 +15,7 @@
  *    to vessel lumen intensity, plus lumen radius estimation.
  */
 
-import type { Vec3 } from './geometry';
+import type { PixelCoord, Vec3 } from './geometry';
 import { sampleTrilinearVolume } from './mpr';
 import type { Volume } from './volume';
 
@@ -42,6 +42,15 @@ export interface CprResult {
   lateralSpacingMm: number;
   totalLengthMm: number;
   centerline: CenterlineSample[];
+  /**
+   * Phase 4 (§10, CPR-pane distance): the lateral-direction inputs,
+   * stored so a CPR canvas pixel can be mapped back to patient space
+   * exactly. Straightened: the rotation angle (deg) around the local
+   * tangent (lateral dir = normal·cosA + binormal·sinA). Stretched:
+   * the constant view normal the sweep direction is derived from.
+   */
+  lateralAngleDeg?: number;
+  viewNormal?: Vec3;
 }
 
 function add3(a: Vec3, b: Vec3): Vec3 {
@@ -245,6 +254,7 @@ export function computeStraightenedCpr(
     lateralSpacingMm,
     totalLengthMm: centerline[centerline.length - 1]!.arcLengthMm,
     centerline,
+    lateralAngleDeg: opts.angleDeg ?? 0,
   };
 }
 
@@ -300,7 +310,91 @@ export function computeStretchedCpr(
     lateralSpacingMm,
     totalLengthMm: centerline[centerline.length - 1]!.arcLengthMm,
     centerline,
+    viewNormal: [...V] as Vec3,
   };
+}
+
+function lerp3(a: Vec3, b: Vec3, t: number): Vec3 {
+  return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+}
+
+/**
+ * Phase 4 (§10, CPR-pane distance gap): map a CPR canvas pixel back
+ * to patient space (LPS, mm) — the plane-geometry mapping the CPR
+ * pane was missing (the oblique plane already had `obliqueDistanceMm`).
+ *
+ * The CPR canvas is rows × columns of the CprResult: row r is the
+ * r-th centerline sample (uniform `stepMm` arc-length steps) and
+ * column c is the lateral offset `(c - halfCols) * lateralSpacingMm`
+ * along the row's lateral direction. Fractional rows interpolate
+ * linearly between adjacent centerline samples (exact at integer
+ * rows); out-of-range pixels clamp to the canvas edge. The lateral
+ * direction is reconstructed with the SAME construction the resampler
+ * used (straightened: normal·cosA + binormal·sinA; stretched:
+ * normalize(cross(tangent, viewNormal)), falling back to the sample
+ * normal when the cross product degenerates), so the mapping is the
+ * exact inverse of the resampling — not an approximation.
+ *
+ * Returns null when the result has fewer than 2 centerline samples
+ * (no line to measure on).
+ */
+export function cprCanvasPointToPatient(
+  result: CprResult,
+  row: number,
+  col: number,
+): Vec3 | null {
+  const n = result.centerline.length;
+  if (n < 2 || result.rows < 2 || result.columns < 1) return null;
+  const r = Math.max(0, Math.min(n - 1, row));
+  const halfCols = (result.columns - 1) / 2;
+  const c = Math.max(0, Math.min(result.columns - 1, col));
+  const offsetMm = (c - halfCols) * result.lateralSpacingMm;
+  const i0 = Math.min(n - 2, Math.floor(r));
+  const frac = r - i0;
+  const s0 = result.centerline[i0]!;
+  const s1 = result.centerline[i0 + 1]!;
+  const point = lerp3(s0.point, s1.point, frac);
+  let dir: Vec3;
+  if (result.kind === 'straightened') {
+    const rad = ((result.lateralAngleDeg ?? 0) * Math.PI) / 180;
+    const cosA = Math.cos(rad);
+    const sinA = Math.sin(rad);
+    const lateral = (s: CenterlineSample): Vec3 => [
+      s.normal[0] * cosA + s.binormal[0] * sinA,
+      s.normal[1] * cosA + s.binormal[1] * sinA,
+      s.normal[2] * cosA + s.binormal[2] * sinA,
+    ];
+    dir = norm3(lerp3(lateral(s0), lateral(s1), frac));
+  } else {
+    const V = norm3(result.viewNormal ?? [0, 1, 0]);
+    const tangent = norm3(lerp3(s0.tangent, s1.tangent, frac));
+    let sweep = cross3(tangent, V);
+    if (Math.hypot(sweep[0], sweep[1], sweep[2]) < 1e-6) {
+      sweep = lerp3(s0.normal, s1.normal, frac);
+    }
+    dir = norm3(sweep);
+  }
+  return add3(point, scale3(dir, offsetMm));
+}
+
+/**
+ * Phase 4 (§10): calibrated patient-space distance (mm) between two
+ * CPR canvas pixels — the exact 3D Euclidean distance between their
+ * reconstructed patient-space points (like `mprWorldDistanceMm` for
+ * the orthogonal MPR panes). On a straight vessel this equals
+ * sqrt(dArc^2 + dLateral^2); on a curved vessel the 3D distance is
+ * the correct quantity, not the flat 2D approximation. Returns null
+ * when the mapping is unavailable (see `cprCanvasPointToPatient`).
+ */
+export function cprDistanceMm(
+  result: CprResult,
+  a: PixelCoord,
+  b: PixelCoord,
+): number | null {
+  const pa = cprCanvasPointToPatient(result, a.row, a.col);
+  const pb = cprCanvasPointToPatient(result, b.row, b.col);
+  if (!pa || !pb) return null;
+  return Math.hypot(pb[0] - pa[0], pb[1] - pa[1], pb[2] - pa[2]);
 }
 
 function voxelToPatient(volume: Volume, slice: number, row: number, col: number): Vec3 {
@@ -321,11 +415,33 @@ function voxelToPatient(volume: Volume, slice: number, row: number, col: number)
 }
 
 /**
+ * Result of `extractVesselCenterlineDetailed` (RB-B-11, Phase 3).
+ * `fallbackUsed` is true exactly when Dijkstra never reached the end
+ * voxel (search budget exhausted) and the returned `points` are the
+ * 2-point straight line between the seeds instead of a traced vessel
+ * — the UI must say so, never silently show the line as a vessel.
+ * `reason` is a short machine-readable code (`'target-unreachable'`
+ * when the budget ran out, `'start-equals-end'` when the seeds
+ * coincide and the path is a single point); `visitedCount` is how
+ * many voxels Dijkstra visited before stopping.
+ */
+export interface CenterlineExtraction {
+  points: Vec3[];
+  fallbackUsed: boolean;
+  reason: string | null;
+  visitedCount: number;
+}
+
+/**
  * Constrained 3D Dijkstra vessel centerline tracking between two seed voxels
  * `(slice, row, col)`. Favors voxels near `targetHu` (or bright contrast lumen)
  * and penalizes Euclidean distance so paths stay tightly centered in enhanced vessels.
+ *
+ * RB-B-11 (Phase 3): this detailed variant reports whether the
+ * Dijkstra search fell back to the direct line; `extractVesselCenterline`
+ * below is the legacy points-only wrapper around it.
  */
-export function extractVesselCenterline(
+export function extractVesselCenterlineDetailed(
   volume: Volume,
   startVoxel: { slice: number; row: number; col: number },
   endVoxel: { slice: number; row: number; col: number },
@@ -333,7 +449,7 @@ export function extractVesselCenterline(
     targetHu?: number;
     maxVisited?: number;
   } = {},
-): Vec3[] {
+): CenterlineExtraction {
   const { slices, rows, columns } = volume;
   const total = slices * rows * columns;
   const clampV = (v: { slice: number; row: number; col: number }) => ({
@@ -465,17 +581,48 @@ export function extractVesselCenterline(
     }
     pathIndices.reverse();
   } else {
-    return [
-      voxelToPatient(volume, s.slice, s.row, s.col),
-      voxelToPatient(volume, e.slice, e.row, e.col),
-    ];
+    // RB-B-11: the search budget ran out before the end voxel was
+    // reached — say so instead of silently returning a straight line
+    // as if it were a traced vessel.
+    return {
+      points: [
+        voxelToPatient(volume, s.slice, s.row, s.col),
+        voxelToPatient(volume, e.slice, e.row, e.col),
+      ],
+      fallbackUsed: true,
+      reason: 'target-unreachable',
+      visitedCount: visitCount,
+    };
   }
 
-  return pathIndices.map((idx) => {
+  const points = pathIndices.map((idx) => {
     const sl = Math.floor(idx / (rows * columns));
     const rem = idx - sl * rows * columns;
     const r = Math.floor(rem / columns);
     const c = rem - r * columns;
     return voxelToPatient(volume, sl, r, c);
   });
+  return {
+    points,
+    fallbackUsed: false,
+    reason: startIdx === endIdx ? 'start-equals-end' : null,
+    visitedCount: visitCount,
+  };
+}
+
+/**
+ * Legacy points-only wrapper around `extractVesselCenterlineDetailed`.
+ * Callers that need to know whether the Dijkstra search fell back to
+ * the direct line must use the detailed variant (RB-B-11).
+ */
+export function extractVesselCenterline(
+  volume: Volume,
+  startVoxel: { slice: number; row: number; col: number },
+  endVoxel: { slice: number; row: number; col: number },
+  opts: {
+    targetHu?: number;
+    maxVisited?: number;
+  } = {},
+): Vec3[] {
+  return extractVesselCenterlineDetailed(volume, startVoxel, endVoxel, opts).points;
 }

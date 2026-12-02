@@ -8,6 +8,8 @@
  * through the real UI.
  */
 import { describe, expect, it } from 'vitest';
+import * as crypto from 'node:crypto';
+import * as dicomParser from 'dicom-parser';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -20,8 +22,10 @@ import {
   checkImportBatch,
   computeContentHash,
   decodedPixelCountError,
+  decodedPixelCountErrorForDicom,
   dedupeKey,
   groupIntoStudies,
+  inflateDeflatedDicom,
   LOADER_SUPPORTED_TRANSFER_SYNTAXES,
   MAX_DECODED_PIXELS_PER_FILE,
   MAX_DECODED_PIXELS_PER_FRAME,
@@ -420,6 +424,54 @@ describe('Wave 1 — A2-01 decoded pixel-count validation', () => {
   });
 });
 
+describe('Phase 3 — RB-B-05 header-aware decoded pixel-count validation', () => {
+  it('refuses the REAL mismatch case: loader reports 3 components for an SPP=1 MONOCHROME2 file', () => {
+    // RB-B-05: SOF3 declares 3 components vs DICOM SamplesPerPixel=1;
+    // the loader returns ok=true with 12,288 zero bytes (64x64x3) and the
+    // old check passed it because it trusted the loader's own count.
+    // The header-aware check must refuse it loudly. The message reports
+    // the component count the DECODED DATA implies (12288/4096 = 3):
+    // in the app the loader's numberOfComponents field says 1 while
+    // the data carries 3 components' worth of values, so both call
+    // shapes must produce the same explicit message.
+    for (const reportedComponents of [3, 1]) {
+      const err = decodedPixelCountErrorForDicom(64, 64, 1, 'MONOCHROME2', reportedComponents, 12288);
+      expect(err).toMatch(/SamplesPerPixel=1/);
+      expect(err).toMatch(/3 component/);
+      expect(err).toMatch(/12288/);
+      expect(err).toMatch(/4096/);
+      expect(err).toMatch(/not displayed/);
+    }
+  });
+
+  it('accepts exact counts incl. the legitimate multi-component cases', () => {
+    expect(decodedPixelCountErrorForDicom(64, 64, 1, 'MONOCHROME2', 1, 4096)).toBeNull();
+    expect(decodedPixelCountErrorForDicom(64, 64, 3, 'RGB', 3, 12288)).toBeNull();
+    // RGB with an alpha channel the loader kept (RGBA).
+    expect(decodedPixelCountErrorForDicom(64, 64, 3, 'RGB', 4, 16384)).toBeNull();
+    // PALETTE COLOR: SPP=1 in the header, but the loader expands the
+    // palette to RGB/RGBA — both are legitimate.
+    expect(decodedPixelCountErrorForDicom(64, 64, 1, 'PALETTE COLOR', 3, 12288)).toBeNull();
+    expect(decodedPixelCountErrorForDicom(64, 64, 1, 'PALETTE COLOR', 4, 16384)).toBeNull();
+  });
+
+  it('refuses wrong lengths even when the component count itself is legitimate', () => {
+    expect(decodedPixelCountErrorForDicom(64, 64, 3, 'RGB', 3, 4096)).toMatch(/4096/);
+    expect(decodedPixelCountErrorForDicom(64, 64, 1, 'PALETTE COLOR', 3, 4096)).toMatch(/4096/);
+    expect(decodedPixelCountErrorForDicom(64, 64, 1, 'MONOCHROME2', 1, 12288)).toMatch(/12288/);
+  });
+
+  it('falls back to the loader component count when the header SPP is unknown', () => {
+    expect(decodedPixelCountErrorForDicom(64, 64, undefined, undefined, 3, 12288)).toBeNull();
+    expect(decodedPixelCountErrorForDicom(64, 64, undefined, undefined, 3, 4096)).toMatch(/4096/);
+  });
+
+  it('refuses missing dimensions / missing pixel data', () => {
+    expect(decodedPixelCountErrorForDicom(undefined, 64, 1, 'MONOCHROME2', 1, 4096)).toMatch(/dimensions/);
+    expect(decodedPixelCountErrorForDicom(64, 64, 1, 'MONOCHROME2', 1, undefined)).toMatch(/no pixel data/);
+  });
+});
+
 describe('Wave 1 — A2-02 MONOCHROME1 polarity default', () => {
   it('MONOCHROME1 inverts, MONOCHROME2 and unknown do not', () => {
     expect(photometricInvertDefault('MONOCHROME1')).toBe(true);
@@ -575,14 +627,69 @@ describe('parseDicomFile — Wave 2 real-file regression (A2-03 / A2-04 / A2-05 
     return new File([buf], path.basename(rel), { type: 'application/dicom' });
   };
 
-  it('A2-03: a Deflated file is refused naming the transfer syntax, never "not a readable DICOM file"', async () => {
-    await expect(
-      parseDicomFile(readFile('synthetic-wave2/W2-DEFLATED.dcm')),
-    ).rejects.toThrow(/Deflated transfer syntax \(1\.2\.840\.10008\.1\.2\.1\.99\)/i);
-    await expect(
-      parseDicomFile(readFile('synthetic-wave2/W2-DEFLATED.dcm')),
-    ).rejects.not.toThrow(/not a readable DICOM file/i);
+describe('Phase 3 — D-03 Deflated accepted via in-app inflate', () => {
+  const readBytes = (rel: string): Uint8Array =>
+    new Uint8Array(fs.readFileSync(path.join(datasetsDir, rel)));
+
+  function pixelDataOf(parsed: dicomParser.DataSet, bytes: Uint8Array): Uint8Array {
+    const el = parsed.elements.x7fe00010!;
+    return bytes.subarray(el.dataOffset, el.dataOffset + el.length);
+  }
+
+  it('inflateDeflatedDicom rebuilds an Explicit VR LE file with byte-exact pixels (RB-B ground truth)', () => {
+    for (const [rel, expectedMd5] of [
+      ['phase3-fixtures/ts-deflated-16.dcm', '274bf3dd602cf75867cddedffe12e938'],
+      ['synthetic-wave2/W2-DEFLATED.dcm', 'f8998f4e47ae9540b398eecd0f6ee739'],
+    ] as const) {
+      const rebuilt = inflateDeflatedDicom(readBytes(rel));
+      const parsed = dicomParser.parseDicom(rebuilt);
+      expect(parsed.string('x00020010')).toBe('1.2.840.10008.1.2.1');
+      const px = pixelDataOf(parsed, rebuilt);
+      expect(px.length).toBe(64 * 64 * 2);
+      expect(crypto.createHash('md5').update(px).digest('hex')).toBe(expectedMd5);
+    }
   });
+
+  it('inflateDeflatedDicom centre pixel matches the pydicom ground truth', () => {
+    const rebuilt = inflateDeflatedDicom(readBytes('phase3-fixtures/ts-deflated-16.dcm'));
+    const parsed = dicomParser.parseDicom(rebuilt);
+    const px = pixelDataOf(parsed, rebuilt);
+    const view = new DataView(px.buffer, px.byteOffset, px.byteLength);
+    expect(view.getInt16((32 * 64 + 32) * 2, true)).toBe(1080);
+    const rebuilt2 = inflateDeflatedDicom(readBytes('synthetic-wave2/W2-DEFLATED.dcm'));
+    const parsed2 = dicomParser.parseDicom(rebuilt2);
+    const px2 = pixelDataOf(parsed2, rebuilt2);
+    const view2 = new DataView(px2.buffer, px2.byteOffset, px2.byteLength);
+    expect(view2.getInt16((32 * 64 + 32) * 2, true)).toBe(3000);
+  });
+
+  it('inflateDeflatedDicom refuses non-Deflated input and corrupt deflated data with accurate messages', () => {
+    expect(() => inflateDeflatedDicom(readBytes('phase3-fixtures/lut-voi-identity.dcm'))).toThrow(
+      /not Deflated/i,
+    );
+    const truncated = readBytes('phase3-fixtures/ts-deflated-16.dcm').slice(0, 2000);
+    expect(() => inflateDeflatedDicom(truncated)).toThrow(/could not be inflated/i);
+  });
+
+  it('parseDicomFile imports a Deflated file and warns that it was inflated in-app', async () => {
+    const img = await parseDicomFile(readFile('phase3-fixtures/ts-deflated-16.dcm'));
+    expect(img.rows).toBe(64);
+    expect(img.columns).toBe(64);
+    expect(img.transferSyntaxUID).toBe('1.2.840.10008.1.2.1');
+    expect(img.parseWarnings.join(' ')).toMatch(/Deflated.*inflated/i);
+    const img2 = await parseDicomFile(readFile('synthetic-wave2/W2-DEFLATED.dcm'));
+    expect(img2.transferSyntaxUID).toBe('1.2.840.10008.1.2.1');
+    expect(img2.parseWarnings.join(' ')).toMatch(/Deflated.*inflated/i);
+  });
+
+  it('parseDicomFile refuses a corrupt Deflated file with an accurate message', async () => {
+    const buf = fs.readFileSync(path.join(datasetsDir, 'phase3-fixtures/ts-deflated-16.dcm'));
+    const bad = new File([buf.slice(0, 2000)], 'ts-deflated-16-truncated.dcm', {
+      type: 'application/dicom',
+    });
+    await expect(parseDicomFile(bad)).rejects.toThrow(/Deflated.*could not be inflated/i);
+  });
+});
 
   it('A2-04: identity LUTs earn no warning; presence flags are set; no RWVM', async () => {
     const img = await parseDicomFile(readFile('synthetic-wave2/W2-LUTS-IDENTITY.dcm'));
@@ -597,10 +704,20 @@ describe('parseDicomFile — Wave 2 real-file regression (A2-03 / A2-04 / A2-05 
     expect(img.modalityLutPresent).toBe(true);
     expect(img.voiLutPresent).toBe(true);
     expect(img.rwvmPresent).toBe(true);
+    // D-01: the fixture now carries a REAL RWVM at the correct tag
+    // (0040,9096) — slope 1.0 / intercept 0.0, label HU — written by the
+    // fixed generator, not by the app under test.
+    expect(img.rwvmInfo?.present).toBe(true);
+    expect(img.rwvmInfo?.valid).toBe(true);
+    expect(img.rwvmInfo?.slope).toBe(1.0);
+    expect(img.rwvmInfo?.intercept).toBe(0.0);
+    expect(img.rwvmInfo?.label).toBe('HU');
+    expect(img.rwvmInfo?.firstMapped).toBe(0);
+    expect(img.rwvmInfo?.lastMapped).toBe(65535);
     const joined = img.parseWarnings.join(' ');
     expect(joined).toMatch(/Modality LUT Sequence \(0028,3000\)/);
     expect(joined).toMatch(/VOI LUT Sequence \(0028,3010\)/);
-    expect(joined).toMatch(/Real World Value Mapping Sequence \(0040,9210\)/);
+    expect(joined).toMatch(/Real World Value Mapping Sequence \(0040,9096\)/);
   });
 
   it('A2-05: enhanced CT geometry is read from functional groups, not top level', async () => {

@@ -780,9 +780,34 @@ export function extractSurfaceMesh(mask: SegmentMask, volume: Volume): SurfaceMe
   };
 }
 
+/**
+ * Phase 3 (§11, validated surface generation): enclosed volume of a
+ * `SurfaceMesh` in mm³, by the divergence theorem — the signed sum
+ * over triangles of v0·(v1×v2)/6. `extractSurfaceMesh` emits
+ * outward-oriented triangles, so the signed sum is the enclosed
+ * volume up to the coordinate handedness (LPS patient space); the
+ * absolute value is returned. Returns 0 for an empty mesh. A mesh
+ * that is not closed/watertight returns a partial sum, not an error
+ * — callers must only pass meshes from `extractSurfaceMesh`.
+ */
+export function meshVolumeMm3(mesh: SurfaceMesh): number {
+  let signed = 0;
+  for (const t of mesh.triangles) {
+    const [ax, ay, az] = t.v0;
+    const [bx, by, bz] = t.v1;
+    const [cx, cy, cz] = t.v2;
+    // v1×v2 (with v0 as the tetrahedron apex at the origin shift):
+    // cross = (by*cz - bz*cy, bz*cx - bx*cz, bx*cy - by*cx)
+    const crossX = by * cz - bz * cy;
+    const crossY = bz * cx - bx * cz;
+    const crossZ = bx * cy - by * cx;
+    signed += (ax * crossX + ay * crossY + az * crossZ) / 6;
+  }
+  return Math.abs(signed);
+}
+
 /** Serialize a `SurfaceMesh` as ASCII STL (mm units). */
-export function surfaceMeshToStl(mesh: SurfaceMesh, solidName = 'viara_segment'): string {
-  const safeName = solidName.replace(/\s+/g, '_') || 'viara_segment';
+export function surfaceMeshToStl(mesh: SurfaceMesh, solidName = 'viara_segment'): string {  const safeName = solidName.replace(/\s+/g, '_') || 'viara_segment';
   const lines: string[] = [`solid ${safeName}`];
   for (const t of mesh.triangles) {
     lines.push(

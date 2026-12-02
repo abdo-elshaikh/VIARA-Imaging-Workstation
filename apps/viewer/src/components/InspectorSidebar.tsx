@@ -15,6 +15,7 @@ import type { ViewerPreferences } from '../lib/preferences';
 import { buildExportMetadata, canExport, exportLabel } from '../lib/export';
 import { formatStudyLabel } from '../lib/appPersistence';
 import { MISSING_SERIES_UID, MISSING_STUDY_UID } from '../lib/dicom';
+import { t } from '../lib/i18n';
 import type { RegistrationArming, SeriesOption } from './RegistrationPanel';
 import type { BrushMode } from './SegmentationPanel';
 import type { StoredMeasurement, Voi } from './Viewport';
@@ -238,17 +239,17 @@ export default function InspectorSidebar(props: InspectorSidebarProps) {
     : false;
 
   return (
-    <aside className="inspector" aria-label="Clinical inspector">
-      <div className="inspector-tabs" role="tablist" aria-label="Inspector sections">
+    <aside className="inspector" aria-label={t(preferences.language, 'inspectorAria')}>
+      <div className="inspector-tabs" role="tablist" aria-label={t(preferences.language, 'inspectorSections')}>
         <button
           type="button"
           role="tab"
           aria-selected={activeTab === 'info'}
           className={activeTab === 'info' ? 'active' : ''}
           onClick={() => setActiveTab('info')}
-          title="Image metadata and PNG export"
+          title={t(preferences.language, 'tabInfoTitle')}
         >
-          Info
+          {t(preferences.language, 'tabInfo')}
         </button>
         <button
           type="button"
@@ -256,9 +257,9 @@ export default function InspectorSidebar(props: InspectorSidebarProps) {
           aria-selected={activeTab === 'measure'}
           className={activeTab === 'measure' ? 'active' : ''}
           onClick={() => setActiveTab('measure')}
-          title="Measurements, key images, and persistence"
+          title={t(preferences.language, 'tabMeasureTitle')}
         >
-          Measure{studyMeasurements.length > 0 ? ` (${studyMeasurements.length})` : ''}
+          {t(preferences.language, 'tabMeasure')}{studyMeasurements.length > 0 ? ` (${studyMeasurements.length})` : ''}
         </button>
         <button
           type="button"
@@ -266,9 +267,9 @@ export default function InspectorSidebar(props: InspectorSidebarProps) {
           aria-selected={activeTab === 'advanced'}
           className={activeTab === 'advanced' ? 'active' : ''}
           onClick={() => setActiveTab('advanced')}
-          title="Segmentation, STL/DICOM SEG export, registration, and fusion"
+          title={t(preferences.language, 'tabAdvancedTitle')}
         >
-          3D / Seg{studySegments.length > 0 ? ` (${studySegments.length})` : ''}
+          {t(preferences.language, 'tabAdvanced')}{studySegments.length > 0 ? ` (${studySegments.length})` : ''}
         </button>
         <button
           type="button"
@@ -276,9 +277,9 @@ export default function InspectorSidebar(props: InspectorSidebarProps) {
           aria-selected={activeTab === 'system'}
           className={activeTab === 'system' ? 'active' : ''}
           onClick={() => setActiveTab('system')}
-          title="Preferences, DICOMweb PACS, and audit log"
+          title={t(preferences.language, 'tabSystemTitle')}
         >
-          System
+          {t(preferences.language, 'tabSystem')}
         </button>
       </div>
       {auditError && (
