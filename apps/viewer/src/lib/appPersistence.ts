@@ -38,10 +38,18 @@ export function measurementSummary(m: StoredMeasurement): string {
         : `bidirectional ${m.id} ${m.longPx.toFixed(1)}×${m.shortPx.toFixed(1)} px`;
     case 'ellipse-roi':
     case 'rect-roi':
-      return `${m.kind === 'ellipse-roi' ? 'ellipse' : 'rect'} ROI ${m.id} mean ${m.mean.toFixed(1)} HU, n=${m.count}`;
     case 'polygon-roi':
-    case 'freehand-roi':
-      return `${m.kind === 'polygon-roi' ? 'polygon' : 'freehand'} ROI ${m.id} mean ${m.mean.toFixed(1)} HU, n=${m.count}`;
+    case 'freehand-roi': {
+      const shape =
+        m.kind === 'ellipse-roi'
+          ? 'ellipse'
+          : m.kind === 'rect-roi'
+            ? 'rect'
+            : m.kind === 'polygon-roi'
+              ? 'polygon'
+              : 'freehand';
+      return `${shape} ROI ${m.id} mean ${m.mean.toFixed(1)} ${m.valueUnit ?? 'unit not recorded'}, n=${m.count}`;
+    }
     case 'point':
       return `point ${m.id}`;
     case 'text':

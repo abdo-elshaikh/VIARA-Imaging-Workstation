@@ -49,6 +49,10 @@ const SCOPES = [
   { name: 'desktop', lockfile: path.join(ROOT, 'apps/desktop/package-lock.json') },
 ];
 
+function displayLockfilePath(lockPath) {
+  return path.relative(ROOT, lockPath).replace(/\\/g, '/');
+}
+
 function packagesFromLock(lockPath) {
   const lock = JSON.parse(fs.readFileSync(lockPath, 'utf-8'));
   const map = new Map(); // name@version -> { name, version }
@@ -186,7 +190,7 @@ for (const scope of SCOPES) {
   } catch (err) {
     console.error(`[${scope.name}] SCAN FAILED: ${err.message}`);
     failed = true;
-    report.scopes.push({ name: scope.name, lockfile: scope.lockfile, packagesQueried: pkgs.length, error: String(err) });
+    report.scopes.push({ name: scope.name, lockfile: displayLockfilePath(scope.lockfile), packagesQueried: pkgs.length, error: String(err) });
     continue;
   }
   const findings = [];
@@ -225,7 +229,7 @@ for (const scope of SCOPES) {
   }
   report.scopes.push({
     name: scope.name,
-    lockfile: scope.lockfile,
+    lockfile: displayLockfilePath(scope.lockfile),
     packagesQueried: pkgs.length,
     packagesWithVulns: withVulns,
     totalVulnHits: findings.length,

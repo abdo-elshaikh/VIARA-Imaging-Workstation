@@ -86,6 +86,34 @@ describe('appPersistence', () => {
     ).toBe('text m2');
   });
 
+  it('summarizes ROI values with their recorded unit instead of assuming HU', () => {
+    const roi = {
+      id: 'm-roi',
+      kind: 'rect-roi' as const,
+      imageId: 'dicomfile:0',
+      studyInstanceUID: 's1',
+      seriesInstanceUID: 'ser1',
+      sopInstanceUID: 'sop1',
+      frameNumber: 0,
+      calibrated: false,
+      center: { row: 1, col: 1 },
+      rx: 1,
+      ry: 1,
+      count: 4,
+      min: 1,
+      max: 4,
+      mean: 2.5,
+      stddev: 1.1,
+      median: 2.5,
+      valueUnit: 'mg/ml',
+      areaMm2: null,
+      areaPx: 4,
+    };
+    expect(measurementSummary(roi)).toContain('mean 2.5 mg/ml');
+    expect(measurementSummary({ ...roi, valueUnit: undefined })).toContain('unit not recorded');
+    expect(measurementSummary(roi)).not.toContain('HU');
+  });
+
   it('embeds qualified patient identity key in grouped persistence and rejects mismatch on restore', () => {
     const studyA = mockStudy('1.2.3', 'PAT-1', 'HOSP-A');
     const studyB = mockStudy('1.2.3', 'PAT-1', 'HOSP-B');

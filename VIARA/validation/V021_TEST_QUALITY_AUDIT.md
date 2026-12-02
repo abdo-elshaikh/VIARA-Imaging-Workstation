@@ -35,9 +35,12 @@ independent expected values, negative controls, and browser/runtime checks.
 
 ## Results and limitations
 
-The full current Vitest run passed **885/885 tests in 56 files**. The mount-gate,
-standards browser, visual/DPR, Python, and Orthanc results are respectively
-7/7, 9/9, 15/15, 120/120, and 8/8.
+At the time of this historical audit, Vitest passed **885/885 tests in 56
+files**. Those results do not qualify the current hardening candidate. Its
+latest local test totals and limitations are recorded in
+`V021_FINAL_ACCEPTANCE_REPORT.md`. The mount-gate, standards browser,
+visual/DPR, Python, and Orthanc results listed below are evidence from the
+earlier audit.
 
 This is a targeted audit, not an independent review of every historical test
 oracle. Some legacy tests still use mocks and do not represent real DICOM,

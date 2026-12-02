@@ -117,6 +117,8 @@ export interface RoiMeasurement extends BaseMeasurement {
   mean: number;
   stddev: number;
   median: number;
+  /** Unit of the pixel statistics; absent only on legacy records. */
+  valueUnit?: string;
   /** Calibrated area in mm²; null when uncalibrated. */
   areaMm2: number | null;
   /** Area in pixel units (always present). */
@@ -132,6 +134,8 @@ export interface PolygonRoiMeasurement extends BaseMeasurement {
   mean: number;
   stddev: number;
   median: number;
+  /** Unit of the pixel statistics; absent only on legacy records. */
+  valueUnit?: string;
   areaMm2: number | null;
   areaPx: number;
   perimeterMm: number | null;
@@ -170,6 +174,20 @@ export interface RoiRegion {
  */
 export type RoiExclusion = (row: number, col: number) => boolean;
 
+export interface RoiValueSemantics {
+  unit: string;
+  source: 'rwvm' | 'modality' | 'voi-display';
+}
+
+export type RoiValueSemanticsAt = (index: number) => RoiValueSemantics;
+
+export class RoiSemanticsError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'RoiSemanticsError';
+  }
+}
+
 /**
  * ROI statistics. The value fields are `number | null`: they are null
  * exactly when `count === 0` (empty region — see the file header).
@@ -182,6 +200,40 @@ export interface RoiStats {
   mean: number | null;
   stddev: number | null;
   median: number | null;
+  unit?: string;
+}
+
+function includeRoiValue(
+  included: number[],
+  value: number,
+  index: number,
+  semanticsAt: RoiValueSemanticsAt | undefined,
+  state: { unit?: string; source?: RoiValueSemantics['source'] },
+): void {
+  if (!Number.isFinite(value)) return;
+  if (semanticsAt) {
+    const semantics = semanticsAt(index);
+    const unit = semantics.unit.trim();
+    if (!unit || (semantics.source === 'rwvm' && unit === 'RWV')) {
+      throw new RoiSemanticsError(
+        'The selected RWVM value has no unit code, so its statistics cannot be interpreted quantitatively.',
+      );
+    }
+    const mixesDisplayAndMeasurement =
+      state.source !== undefined &&
+      ((state.source === 'voi-display') !== (semantics.source === 'voi-display'));
+    if (
+      (state.unit !== undefined && state.unit !== unit) ||
+      mixesDisplayAndMeasurement
+    ) {
+      throw new RoiSemanticsError(
+        'Selected pixels do not share one compatible value unit and source. Draw entirely within one RWVM mapping range or one consistent modality/display domain.',
+      );
+    }
+    state.unit = unit;
+    state.source = semantics.source;
+  }
+  included.push(value);
 }
 
 /**
@@ -238,6 +290,7 @@ export function computeRoiStats(
   cols: number,
   region: RoiRegion,
   exclude?: RoiExclusion,
+  semanticsAt?: RoiValueSemanticsAt,
 ): RoiStats {
   if (
     !Number.isInteger(rows) ||
@@ -259,6 +312,7 @@ export function computeRoiStats(
   const cc = center.col;
 
   const included: number[] = [];
+  const semantics: { unit?: string; source?: RoiValueSemantics['source'] } = {};
   if (rx > 0 && ry > 0) {
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
@@ -271,10 +325,8 @@ export function computeRoiStats(
           inside = Math.abs(r - cr) <= ry && Math.abs(c - cc) <= rx;
         }
         if (inside && !exclude?.(r, c)) {
-          const v = values[r * cols + c];
-          if (Number.isFinite(v)) {
-            included.push(v);
-          }
+          const index = r * cols + c;
+          includeRoiValue(included, values[index]!, index, semanticsAt, semantics);
         }
       }
     }
@@ -309,7 +361,15 @@ export function computeRoiStats(
       ? sorted[mid]
       : (sorted[mid - 1] + sorted[mid]) / 2;
 
-  return { count, min, max, mean, stddev, median };
+  return {
+    count,
+    min,
+    max,
+    mean,
+    stddev,
+    median,
+    ...(semantics.unit !== undefined ? { unit: semantics.unit } : {}),
+  };
 }
 
 /**
@@ -507,6 +567,7 @@ export function computePolygonRoiStats(
   cols: number,
   points: readonly PixelCoord[],
   exclude?: RoiExclusion,
+  semanticsAt?: RoiValueSemanticsAt,
 ): RoiStats {
   if (!Number.isInteger(rows) || !Number.isInteger(cols) || rows <= 0 || cols <= 0) {
     throw new RangeError(`computePolygonRoiStats: invalid rows=${rows} cols=${cols}`);
@@ -533,11 +594,12 @@ export function computePolygonRoiStats(
   const cEnd = Math.min(cols - 1, Math.ceil(maxC));
 
   const included: number[] = [];
+  const semantics: { unit?: string; source?: RoiValueSemantics['source'] } = {};
   for (let r = rStart; r <= rEnd; r++) {
     for (let c = cStart; c <= cEnd; c++) {
       if (pointInPolygon(r, c, points) && !exclude?.(r, c)) {
-        const v = values[r * cols + c];
-        if (Number.isFinite(v)) included.push(v);
+        const index = r * cols + c;
+        includeRoiValue(included, values[index]!, index, semanticsAt, semantics);
       }
     }
   }
@@ -563,5 +625,13 @@ export function computePolygonRoiStats(
   const sorted = [...included].sort((a, b) => a - b);
   const mid = Math.floor(count / 2);
   const median = count % 2 === 1 ? sorted[mid]! : (sorted[mid - 1]! + sorted[mid]!) / 2;
-  return { count, min, max, mean, stddev, median };
+  return {
+    count,
+    min,
+    max,
+    mean,
+    stddev,
+    median,
+    ...(semantics.unit !== undefined ? { unit: semantics.unit } : {}),
+  };
 }

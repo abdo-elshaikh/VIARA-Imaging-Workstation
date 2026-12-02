@@ -34,7 +34,9 @@ budget for concurrent large imports has not been independently measured.
 
 ## Executed evidence
 
-- `v021-standards-correctness.test.ts`: included in the full 885-test run.
+- Historical baseline: `v021-standards-correctness.test.ts` was included in
+  the 885-test run before this hardening candidate; current candidate totals are
+  recorded in `V021_FINAL_ACCEPTANCE_REPORT.md`.
 - `v021-browser-verify.mjs`: 9/9 passed; valid padded stream rendered, excess
   trailing bytes rejected, no uncaught browser errors.
 - `validate_v021_standards.py`: 12/12 passed; includes real fixture checks and

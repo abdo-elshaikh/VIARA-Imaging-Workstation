@@ -17,7 +17,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, release-hardening/v0.2.1]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -94,7 +94,7 @@ jobs:
         run: npm run typecheck
 
   vitest:
-    name: Vitest (viewer unit tests)
+    name: "Vitest (viewer unit tests: 894 expected)"
     runs-on: ubuntu-24.04
     needs: install
     steps:
@@ -251,10 +251,10 @@ jobs:
             echo "| Job | Result |"
             echo "| --- | --- |"
             echo "| TypeScript | ${{ needs.typecheck.result }} |"
-            echo "| Vitest (885 tests) | ${{ needs.vitest.result }} |"
+            echo "| Vitest (894 tests) | ${{ needs.vitest.result }} |"
             echo "| Python validators (120 checks) | ${{ needs.python-validators.result }} |"
             echo "| Dependency + license scan | ${{ needs.scan.result }} |"
             echo ""
-            echo "v0.2.1 baseline: Vitest 885/885 (56 files); Python 47+36+15+10+12=120; OSV viewer 0/269, desktop 0/266."
+            echo "v0.2.1 candidate target: Vitest 894 tests (57 files); Python 47+36+15+10+12=120; OSV scan covers the exact locked package versions."
             echo "Engineering prototype only — Gate H FAIL. Not approved for clinical/diagnostic use."
           } >> "$GITHUB_STEP_SUMMARY"

@@ -1,42 +1,33 @@
 # v0.2.1 CI Recovery Report
 
-## Public baseline evidence
+## Historical baseline failures
 
-The latest public `main` commit inspected was
-`0eec1e167a6b0215775650125392a28cb7235df2`. Its actual workflow runs were:
+The earlier public `main` baseline `0eec1e167a6b0215775650125392a28cb7235df2` had these recorded failures:
 
-- [Build and mount verification — run 46932806662](https://github.com/abdo-elshaikh/VIARA-Imaging-Workstation/actions/runs/46932806662):
-  failed because `build:verified` checked for `dist/index.html` before a build.
-- [CI — run 46932806700](https://github.com/abdo-elshaikh/VIARA-Imaging-Workstation/actions/runs/46932806700):
-  Python job failed in `actions/setup-python` because no requirements or
-  pyproject file matched the pip cache glob. Node install, typecheck, Vitest,
-  and security-scan jobs passed on that baseline.
-- [Browser regression — run 46932806730](https://github.com/abdo-elshaikh/VIARA-Imaging-Workstation/actions/runs/46932806730):
-  failed at the same build/mount lifecycle step; downstream harnesses were
-  skipped.
+- Build/mount run `46932806662` checked for `dist/index.html` before building.
+- CI run `46932806700` failed in `actions/setup-python` because the pip cache dependency glob matched no requirements manifest.
+- Browser regression run `46932806730` failed in the same build/mount lifecycle and skipped downstream harnesses.
 
-These results predate the current edits; they are not evidence of a current
-candidate GitHub run.
+These are historical baseline results, not current-candidate runs.
 
-## Local recovery evidence
+## Recovery changes and local evidence
 
-CI-01 now builds before validating `dist` when `--skip-build` is absent, and
-the test script covers the seven required positive and negative cases. Local
-result: **7/7 PASS**, including a clean checkout with no dist, failed build,
-corrupt bundle, runtime mount failure, and successful import/frame change.
+- **CI-01:** `scripts/mount-gate.mjs` now builds before validating `dist` when `--skip-build` is not used. `scripts/test-mount-gate.mjs` exercises the seven positive/negative controls, including clean checkout without `dist`.
+- **CI-02:** `datasets/requirements.txt` supplies the dependency manifest used by the Python setup cache.
+- The current viewer source passes `npm run build`, the complete Vitest suite (**894/894, 57 files**), and the expanded mixed-unit ROI browser harness (**20/20**) locally.
+- All five Python validator scripts pass locally on **Python 3.13.5 (120/120)**; the pinned GitHub Python 3.12 job has not run on this candidate.
+- The current lockfiles produced **0 OSV hits** (269 viewer and 266 desktop package versions). Isolated Orthanc 1.13.1 DICOMweb integration passed **8/8** using synthetic data.
+- `scripts/test-release-provenance.mjs` passes **7/7**, including rejection of a validly checksummed artifact from a different commit and mocked end-to-end assembly from same-commit producers.
+- The CI, build/mount, and browser workflows now include `release-hardening/v0.2.1` in push triggers, so a pushed candidate can be tested without pushing to `main`.
+- Workflow YAML and embedded Bash scripts parse locally. Windows PowerShell workflow execution and GitHub-hosted runner behavior have not been independently executed.
+- The flip/rotate pixel-restoration harness could not start on this Windows host because it invokes Linux-only shell commands. Its assertion was not weakened; the configured Ubuntu browser workflow must run it.
 
-CI-02 now has `datasets/requirements.txt`, referenced by
-`cache-dependency-path: datasets/requirements.txt`. Pinned NumPy 2.5.5,
-Pillow 13.0.0, and pydicom 3.0.2 installed successfully into an isolated
-Python 3.13 environment. Historical and v0.2.1 validators passed **120/120**.
-The workflow selects Python 3.12; the same pinned packages must still be
-confirmed by the actual GitHub runner.
+## Current external gate
 
-## External gate
+This report does not include GitHub Actions run IDs qualifying the final hardening revision. The earlier successful runs (`46979847632`, `46979847415`, and `46979847558`) target the older `4715c132ff7ae83e323e74d8f9efcf45176adb34` source and do not qualify this candidate.
 
-The candidate edits are uncommitted. No push or live workflow dispatch was
-authorized, and no GitHub Actions run exists for these changes. CI recovery is
-therefore locally verified but externally **NOT VERIFIED**. Release acceptance
-requires the user-authorized commit/push and successful actual runs of CI,
-browser regression, build/mount, security scan, Windows/Linux packaging, and
-release provenance. A workflow definition alone does not satisfy this gate.
+The base/documentation commit `82e0bc42b79cf49760c991fff4a6c27766accee3` subsequently passed CI (`46981815449`), build/mount (`46981815521`), and browser regression (`46981815526`). Those runs still predate the current hardening changes and are not candidate qualification.
+
+After an immutable commit is created, CI, build/mount, browser regression, dependency/license scanning, and provenance negative tests must pass against that exact SHA. Windows/Linux package workflows require successful producers and explicit run/artifact identities; their output must not be represented as full platform qualification unless the remaining native workflows are actually exercised.
+
+**Status:** local recovery checks pass; external current-candidate CI is **NOT VERIFIED**; release remains **BLOCKED**. No release was published or modified.

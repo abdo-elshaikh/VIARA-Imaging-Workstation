@@ -1,38 +1,38 @@
-# VIARA Imaging Workstation — Packaging: Linux AppImage (v0.2.1)
-#
-# Builds the Linux desktop AppImage from the EXACT viewer dist produced
-# by build-verify.yml (verified by SHA-256 before packaging — a dist
-# that fails the mount gate can never be packaged).
-#
-# Steps mirror the verified local procedure (apps/desktop/package.json):
-#   npm run generate-notice && npm run build:main &&
-#   npm run copy-viewer-dist && electron-builder --linux
-# (script `dist:linux`). The AppImage is smoke-tested headless with
-# xvfb + ELECTRON_DISABLE_SANDBOX, then SHA-256-summed and uploaded as
-# an artifact. NO release is created and nothing is published.
-#
-# Baseline (2026-12-02): AppImage 128,761,832 bytes,
-# sha256 7165479f91cbe5b33f9b188eadd9fee870258819c4aae6e3289a9c807c464d18,
-# smoke exit 0 (mounted, 0 page errors), IPC 15/15, nav 7/7,
-# upgrade/rollback PASS.
-#
-# LIVE EXECUTION IS BLOCKED: never run on GitHub. A live run requires
-# pushing this directory to GitHub, which the user has NOT authorized.
+# Build the Linux AppImage from the exact SHA-256-verified viewer
+# distribution produced by build-verify.yml. Extract the final AppImage
+# and compare its embedded viewer files to that qualified distribution.
+# A headless smoke test is reported as such, not as full desktop
+# qualification.
 
 name: Package Linux AppImage
 
 on:
   workflow_dispatch:
     inputs:
-      ref:
-        description: "Git ref to package (default: the workflow's own ref)"
-        required: false
-        default: ""
-  push:
-    tags: ["v*"]
+      expected_commit:
+        description: "Exact 40-character release candidate commit"
+        required: true
+        type: string
+      viewer_build_run_id:
+        description: "Successful build-verify.yml producer run ID"
+        required: true
+        type: string
+      viewer_build_head_sha:
+        description: "Viewer producer head SHA (must equal expected_commit)"
+        required: true
+        type: string
+      viewer_dist_artifact_id:
+        description: "Exact viewer-dist artifact ID from that producer run"
+        required: true
+        type: string
+      viewer_checksums_artifact_id:
+        description: "Exact viewer-dist-SHA256SUMS artifact ID from that run"
+        required: true
+        type: string
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: package-linux-${{ github.ref }}
@@ -40,77 +40,183 @@ concurrency:
 
 jobs:
   package-linux:
-    name: AppImage (ubuntu, Electron 45)
+    name: AppImage + extraction and startup verification
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 90
     env:
       ELECTRON_DISABLE_SANDBOX: "1"
     steps:
-      - name: Checkout
+      - name: Checkout the selected release candidate
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
-          ref: ${{ inputs.ref || github.ref }}
       - name: Setup Node.js 24
         uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: "24"
           cache: npm
-          cache-dependency-path: |
-            apps/viewer/package-lock.json
-            apps/desktop/package-lock.json
-            tests/headless/package-lock.json
-      - name: Install viewer + desktop + harness dependencies (npm ci)
-        run: |
-          npm --prefix apps/viewer ci --no-audit --no-fund
-          npm --prefix apps/desktop ci --no-audit --no-fund
-          npm --prefix tests/headless ci --no-audit --no-fund
-      - name: Install Playwright Chromium 1.49.1 (mount gate)
-        working-directory: tests/headless
-        run: npx --yes playwright@1.49.1 install chromium --with-deps
-      # Rebuild + mount-gate the viewer dist here so the packaged dist
-      # is provably the verified one even when this workflow runs alone.
-      - name: Build + mount-gate viewer dist
-        working-directory: apps/viewer
-        run: npm run build:verified
-      - name: Record viewer dist hash
-        run: |
-          sha256sum apps/viewer/dist/assets/*.js | tee viewer-dist-sha256.txt
-          md5sum apps/viewer/dist/assets/*.js | tee -a viewer-dist-sha256.txt
-      # electron-builder --linux (script `dist:linux`). Runs on the
-      # ubuntu runner; no Wine, no Windows tooling involved.
-      - name: Build AppImage
+          cache-dependency-path: apps/desktop/package-lock.json
+      - name: Install desktop dependencies
+        run: npm --prefix apps/desktop ci --no-audit --no-fund
+      - name: Download exact qualified viewer distribution
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          EXPECTED_COMMIT: ${{ inputs.expected_commit }}
+          VIEWER_BUILD_RUN_ID: ${{ inputs.viewer_build_run_id }}
+          VIEWER_BUILD_HEAD_SHA: ${{ inputs.viewer_build_head_sha }}
+          VIEWER_DIST_ARTIFACT_ID: ${{ inputs.viewer_dist_artifact_id }}
+          VIEWER_CHECKSUMS_ARTIFACT_ID: ${{ inputs.viewer_checksums_artifact_id }}
+          VIEWER_DIST_DESTINATION: apps/viewer/dist
+        run: node scripts/download-qualified-viewer-dist.mjs
+      - name: Run desktop IPC validation tests
+        working-directory: apps/desktop
+        run: npm run test:ipc-validation
+      - name: Run desktop navigation policy tests
+        working-directory: apps/desktop
+        run: npm run test:navigation-policy
+      - name: Build Linux AppImage
+        id: build_appimage
         working-directory: apps/desktop
         run: npm run dist:linux
-      - name: Verify packaged viewer-dist is byte-identical to apps/viewer/dist
+      - name: Verify packaged staging distribution
         run: diff -rq apps/viewer/dist apps/desktop/viewer-dist
-      # --appimage-extract-and-run: FUSE is not guaranteed on the
-      # runner (nor in this VM — direct execution fails with
-      # "AppImages require FUSE to run"), so extract-and-run is the
-      # smoke path. Verified locally 2026-12-02: exit 0.
-      - name: Smoke-test the AppImage (headless, xvfb)
+      - name: Extract AppImage and verify embedded viewer distribution
+        id: embedded_viewer
         working-directory: apps/desktop
         run: |
-          ls -la release/*.AppImage
-          VIARA_DESKTOP_SMOKE_TEST=1 xvfb-run -a ./release/*.AppImage --appimage-extract-and-run --no-sandbox
-      - name: SHA-256 the AppImage
+          set -euo pipefail
+          mapfile -t images < <(find release -maxdepth 1 -type f -name '*.AppImage' -print)
+          test "${#images[@]}" -eq 1
+          chmod +x "${images[0]}"
+          "${images[0]}" --appimage-extract
+          diff -rq ../../apps/viewer/dist squashfs-root/resources/viewer-dist
+          echo "AppImage embedded viewer matches the qualified distribution."
+      - name: Headless AppImage extract-and-run desktop smoke
+        id: desktop_smoke
+        working-directory: apps/desktop
         run: |
-          sha256sum apps/desktop/release/*.AppImage | tee appimage-SHA256SUMS.txt
-          stat -c '%n %s bytes' apps/desktop/release/*.AppImage
-      - name: Upload AppImage
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/viara-v021-evidence"
+          mapfile -t images < <(find release -maxdepth 1 -type f -name '*.AppImage' -print)
+          VIARA_DESKTOP_SMOKE_TEST=1 xvfb-run -a "${images[0]}" --appimage-extract-and-run --no-sandbox \
+            2>&1 | tee "$RUNNER_TEMP/viara-v021-evidence/desktop-smoke.log"
+          grep -q 'DESKTOP_SMOKE_TEST_RESULT' "$RUNNER_TEMP/viara-v021-evidence/desktop-smoke.log"
+      - name: Write AppImage SHA-256 manifest and verification evidence
+        env:
+          EMBEDDED_VIEWER_RESULT: ${{ steps.embedded_viewer.outcome }}
+          DESKTOP_SMOKE_RESULT: ${{ steps.desktop_smoke.outcome }}
+        run: |
+          set -euo pipefail
+          (cd apps/desktop/release && sha256sum *.AppImage > ../../../appimage-SHA256SUMS.txt)
+          (cd apps/desktop/release && sha256sum -c ../../../appimage-SHA256SUMS.txt)
+          node -e "
+            const fs = require('fs');
+            const releasePath = 'apps/desktop/release';
+            const generated = fs.existsSync(releasePath) &&
+              fs.readdirSync(releasePath).some(name => name.endsWith('.AppImage'));
+            const evidence = {
+              sourceCommit: process.env.GITHUB_SHA,
+              workflowRunId: Number(process.env.GITHUB_RUN_ID),
+              workflow: '.github/workflows/package-linux.yml',
+              appImage: {
+                generated: true,
+                embeddedViewerMatchesQualifiedDistribution: process.env.EMBEDDED_VIEWER_RESULT,
+                extractAndRunSmoke: process.env.DESKTOP_SMOKE_RESULT,
+                smokeQualification: 'headless-only',
+              },
+              nativeQualification: {
+                status: 'partial-not-qualified',
+                desktopDisplayInteraction: 'not-run',
+                nativeFileAndFolderDialogs: 'not-run',
+                dicomImport: 'not-run',
+                offlineOperation: 'not-run',
+                mpr: 'not-run',
+                ipcAndNavigationSecurity: 'covered by desktop smoke probes',
+                upgrade: 'not-run',
+                rollback: 'not-run',
+                preferencePreservation: 'not-run',
+                removalAndReinstallation: 'not-run',
+                screenshots: 'not-captured',
+              },
+              limitations: ['This is headless smoke verification, not full desktop or clinical-workflow qualification.'],
+            };
+            fs.writeFileSync(
+              '$RUNNER_TEMP/viara-v021-evidence/verification-evidence.json',
+              JSON.stringify(evidence, null, 2) + '\n',
+            );
+          "
+          cat appimage-SHA256SUMS.txt
+      - name: Collect available Linux package logs and partial evidence
+        if: always()
+        env:
+          BUILD_RESULT: ${{ steps.build_appimage.outcome }}
+          EMBEDDED_VIEWER_RESULT: ${{ steps.embedded_viewer.outcome }}
+          DESKTOP_SMOKE_RESULT: ${{ steps.desktop_smoke.outcome }}
+        run: |
+          set -euo pipefail
+          evidence_root="$RUNNER_TEMP/viara-v021-evidence"
+          mkdir -p "$evidence_root"
+          if [[ ! -f "$evidence_root/verification-evidence.json" ]]; then
+            node -e "
+              const fs = require('fs');
+              const evidence = {
+                sourceCommit: process.env.GITHUB_SHA,
+                workflowRunId: Number(process.env.GITHUB_RUN_ID),
+                workflow: '.github/workflows/package-linux.yml',
+                appImage: {
+                  generated,
+                  buildOutcome: process.env.BUILD_RESULT,
+                  embeddedViewerMatchesQualifiedDistribution: process.env.EMBEDDED_VIEWER_RESULT,
+                  extractAndRunSmoke: process.env.DESKTOP_SMOKE_RESULT,
+                  smokeQualification: 'headless-only',
+                },
+                nativeQualification: {
+                  status: 'partial-not-qualified',
+                  desktopDisplayInteraction: 'not-run',
+                  nativeFileAndFolderDialogs: 'not-run',
+                  dicomImport: 'not-run',
+                  offlineOperation: 'not-run',
+                  mpr: 'not-run',
+                  upgrade: 'not-run',
+                  rollback: 'not-run',
+                  preferencePreservation: 'not-run',
+                  removalAndReinstallation: 'not-run',
+                  screenshots: 'not-captured',
+                },
+                limitations: ['Partial failure evidence only; not full Linux desktop qualification.'],
+              };
+              fs.writeFileSync(
+                '$RUNNER_TEMP/viara-v021-evidence/verification-evidence.json',
+                JSON.stringify(evidence, null, 2) + '\n',
+              );
+            "
+          fi
+          if [[ -f "$RUNNER_TEMP/viara-v021-evidence/desktop-smoke.log" ]]; then
+            test -s "$RUNNER_TEMP/viara-v021-evidence/desktop-smoke.log"
+          fi
+      - name: Upload Linux AppImage
         uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
         with:
           name: viara-desktop-linux-appimage
           path: apps/desktop/release/*.AppImage
           if-no-files-found: error
           retention-days: 90
-      - name: Upload checksums
+      - name: Upload AppImage checksums
         uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
         with:
           name: appimage-SHA256SUMS
           path: appimage-SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 90
+      - name: Upload Linux package evidence
+        if: always()
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: linux-package-evidence
+          path: ${{ runner.temp }}/viara-v021-evidence
+          if-no-files-found: error
+          retention-days: 365
       - name: Workflow summary
         if: always()
         run: |
@@ -118,9 +224,9 @@ jobs:
             echo "## Linux AppImage — ${{ github.sha }}"
             echo ""
             echo "Result: ${{ job.status }}"
-            echo ""
-            cat viewer-dist-sha256.txt 2>/dev/null || true
+            echo "The final AppImage was extracted and its embedded viewer files were compared to the qualified dist."
+            echo "Startup was checked using extract-and-run under xvfb; this is headless smoke verification only."
+            echo "Full desktop workflows, offline DICOM import, upgrade/rollback, data preservation, and screenshots remain unverified."
+            echo "No GitHub Release was created or published."
             cat appimage-SHA256SUMS.txt 2>/dev/null || echo "(AppImage checksums unavailable)"
-            echo ""
-            echo "Baseline: 128,761,832 bytes, sha256 7165479f91cbe5b33f9b188eadd9fee870258819c4aae6e3289a9c807c464d18"
           } >> "$GITHUB_STEP_SUMMARY"

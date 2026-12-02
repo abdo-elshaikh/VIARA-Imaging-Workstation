@@ -884,6 +884,23 @@ function validateMeasurement(value: unknown, index: number): PersistedMeasuremen
       `${where}: unit "${String(value.unit)}" disagrees with calibrated=${String(value.calibrated)}.`,
     );
   }
+  const isRoiKind =
+    kind === 'ellipse-roi' ||
+    kind === 'rect-roi' ||
+    kind === 'polygon-roi' ||
+    kind === 'freehand-roi';
+  if (value.valueUnit !== undefined) {
+    if (!isRoiKind) {
+      throw new PersistenceError(`${where}: valueUnit is only valid for ROI measurements.`);
+    }
+    if (
+      typeof value.valueUnit !== 'string' ||
+      value.valueUnit.trim().length === 0 ||
+      value.valueUnit.length > 64
+    ) {
+      throw new PersistenceError(`${where}: valueUnit must be a non-empty string of at most 64 characters.`);
+    }
+  }
   // Kind-specific anchor coordinates (image pixel space — never screen pixels).
   const anchorError = `${where}: missing or invalid anchor coordinates.`;
   switch (kind) {

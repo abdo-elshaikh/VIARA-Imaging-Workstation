@@ -218,6 +218,71 @@ function buildRwvmAnalyticalDcm(filePath) {
   fs.writeFileSync(filePath, wrapPart10(parts, '1.2.840.10008.1.2.1', sopUid));
 }
 
+function buildRoiUnitDcm(filePath, {
+  studySuffix,
+  units,
+  paddingRight = false,
+  outsideRange = true,
+}) {
+  const rows = 64;
+  const cols = 64;
+  const px = Buffer.alloc(rows * cols * 2);
+  for (let row = 0; row < rows; row++) {
+    for (let col = 0; col < cols; col++) {
+      const value = col < 32
+        ? 0
+        : paddingRight || !outsideRange || col < 48
+          ? 1
+          : 2;
+      px.writeUInt16LE(value, (row * cols + col) * 2);
+    }
+  }
+  const rootUid = `1.2.826.0.1.3680043.8.498.9999021.${studySuffix}`;
+  const sopUid = `${rootUid}.1`;
+  const rwvmItems = [0, 1].map((storedValue) =>
+    sqItem([
+      elF64(0x0040, 0x9224, storedValue === 0 ? 10 : 20),
+      elF64(0x0040, 0x9225, 1),
+      elU16(0x0040, 0x9211, 'US', [storedValue]),
+      elU16(0x0040, 0x9216, 'US', [storedValue]),
+      elSq(0x0040, 0x08ea, [
+        sqItem([
+          elStr(0x0008, 0x0100, 'SH', units[storedValue]),
+          elStr(0x0008, 0x0102, 'SH', 'UCUM'),
+          elStr(0x0008, 0x0104, 'LO', units[storedValue]),
+        ]),
+      ]),
+    ]),
+  );
+  const parts = [
+    elStr(0x0008, 0x0016, 'UI', '1.2.840.10008.5.1.4.1.1.2'),
+    elStr(0x0008, 0x0018, 'UI', sopUid),
+    elStr(0x0008, 0x0060, 'CS', 'CT'),
+    elStr(0x0010, 0x0010, 'PN', 'ROI^Unit^Browser'),
+    elStr(0x0010, 0x0020, 'LO', `VIARA-ROI-UNIT-${studySuffix}`),
+    elStr(0x0020, 0x000d, 'UI', rootUid),
+    elStr(0x0020, 0x000e, 'UI', `${rootUid}.2`),
+    elStr(0x0020, 0x0013, 'IS', '1'),
+    elStr(0x0020, 0x0032, 'DS', '0\\0\\0'),
+    elStr(0x0020, 0x0037, 'DS', '1\\0\\0\\0\\1\\0'),
+    elU16(0x0028, 0x0002, 'US', [1]),
+    elStr(0x0028, 0x0004, 'CS', 'MONOCHROME2'),
+    elU16(0x0028, 0x0010, 'US', [rows]),
+    elU16(0x0028, 0x0011, 'US', [cols]),
+    elStr(0x0028, 0x0030, 'DS', '1\\1'),
+    elU16(0x0028, 0x0100, 'US', [16]),
+    elU16(0x0028, 0x0101, 'US', [16]),
+    elU16(0x0028, 0x0102, 'US', [15]),
+    elU16(0x0028, 0x0103, 'US', [0]),
+    ...(paddingRight ? [elU16(0x0028, 0x0120, 'US', [1])] : []),
+    elStr(0x0028, 0x1050, 'DS', '20'),
+    elStr(0x0028, 0x1051, 'DS', '40'),
+    elSq(0x0040, 0x9096, rwvmItems),
+    elOwPixels(px),
+  ];
+  fs.writeFileSync(filePath, wrapPart10(parts, '1.2.840.10008.1.2.1', sopUid));
+}
+
 function buildOddDeflatePs35Dcm(filePath) {
   const px = Buffer.alloc(64 * 64 * 2);
   for (let i = 0; i < 64 * 64; i++) px.writeUInt16LE((i * 13) % 2048, i * 2);
@@ -256,8 +321,22 @@ function buildOddDeflatePs35Dcm(filePath) {
 }
 
 const rwvmFile = path.join(TMP, 'rwvm-analytical.dcm');
+const roiDifferentUnitsFile = path.join(TMP, 'roi-different-units.dcm');
+const roiSameUnitsFile = path.join(TMP, 'roi-same-units.dcm');
+const roiPaddingFile = path.join(TMP, 'roi-padding-units.dcm');
 const oddDeflateFile = path.join(TMP, 'ps35-odd-null.dcm');
 buildRwvmAnalyticalDcm(rwvmFile);
+buildRoiUnitDcm(roiDifferentUnitsFile, { studySuffix: '103', units: ['mg/ml', 'HU'] });
+buildRoiUnitDcm(roiSameUnitsFile, {
+  studySuffix: '104',
+  units: ['mg/ml', 'mg/ml'],
+  outsideRange: false,
+});
+buildRoiUnitDcm(roiPaddingFile, {
+  studySuffix: '105',
+  units: ['mg/ml', 'HU'],
+  paddingRight: true,
+});
 buildOddDeflatePs35Dcm(oddDeflateFile);
 
 const { server, url } = await startDistServer();
@@ -271,6 +350,57 @@ try {
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 }, acceptDownloads: true });
   const page = await ctx.newPage();
   page.on('pageerror', (e) => pageErrors.push(String(e)));
+  const loadRoiFixture = async (filePath) => {
+    const closeButton = page.getByRole('button', { name: 'Close study', exact: true });
+    if (await closeButton.count() && await closeButton.isEnabled()) {
+      await closeButton.click();
+      await sleep(250);
+    }
+    await page.locator('input[type=file]').first().setInputFiles([filePath]);
+    await page.getByText('Slice 1 / 1').first().waitFor({ timeout: 30000 });
+    await sleep(500);
+  };
+  const pixelToViewport = async (row, col) => {
+    const box = await page.locator('.viewport-element').first().boundingBox();
+    if (!box) throw new Error('ROI viewport is not visible');
+    const side = Math.min(box.width, box.height);
+    return {
+      x: box.x + (box.width - side) / 2 + (col / 64) * side,
+      y: box.y + (box.height - side) / 2 + (row / 64) * side,
+    };
+  };
+  const drawUnitRoi = async (kind, row0 = 8, col0 = 8, row1 = 56, col1 = 56) => {
+    if (kind === 'Polygon ROI' || kind === 'Freehand ROI') {
+      await page.getByRole('button', { name: /More measurement and inspection tools/ }).click();
+    }
+    await page.getByRole('button', { name: kind, exact: true }).click();
+    const points = [
+      [row0, col0],
+      [row0, col1],
+      [row1, col1],
+      [row1, col0],
+    ];
+    const coords = await Promise.all(points.map(([row, col]) => pixelToViewport(row, col)));
+    if (kind === 'Polygon ROI') {
+      for (const point of coords) await page.mouse.click(point.x, point.y);
+      await page.mouse.click(coords[0].x, coords[0].y);
+    } else {
+      await page.mouse.move(coords[0].x, coords[0].y);
+      await page.mouse.down();
+      if (kind === 'Freehand ROI') {
+        for (const point of [...coords.slice(1), coords[0]]) {
+          await page.mouse.move(point.x, point.y, { steps: 10 });
+        }
+      } else {
+        await page.mouse.move(coords[2].x, coords[2].y, { steps: 12 });
+      }
+      await page.mouse.up();
+    }
+    await sleep(350);
+    return page.locator('.measure-readout').first().innerText().catch(() => '');
+  };
+  const isMixedUnitRejection = (text) =>
+    text.includes('ROI not saved') && text.includes('compatible value unit');
 
   // ---- TEST 1: IMG-02 overflow render + probe + ROI + PNG export -------
   await page.goto(url, { waitUntil: 'domcontentloaded' });
@@ -390,6 +520,92 @@ try {
     'IMG-03 ROI on background + block excludes padding (Mean 1100.0, never diluted ~1023)',
     combinedRoi.includes('1100.0') && combinedRoi.includes('padding pixels excluded'),
     combinedRoi.replace(/\n/g, ' | ').slice(0, 220),
+  );
+
+  // ---- IMG-01 mixed-unit ROI statistics, browser + persistence ------
+  await loadRoiFixture(roiDifferentUnitsFile);
+  for (const shape of ['Rect ROI', 'Ellipse ROI', 'Polygon ROI', 'Freehand ROI']) {
+    const notice = await drawUnitRoi(shape);
+    check(
+      `IMG-01 ${shape} spanning disjoint RWVM units is rejected`,
+      isMixedUnitRejection(notice),
+      notice.replace(/\n/g, ' | ').slice(0, 180),
+    );
+  }
+
+  const singleMappingReadout = await drawUnitRoi('Rect ROI', 8, 8, 24, 24);
+  check(
+    'IMG-01 single-mapping ROI retains its quantitative unit',
+    singleMappingReadout.includes('10.0 mg/ml'),
+    singleMappingReadout.replace(/\n/g, ' | ').slice(0, 180),
+  );
+  await page.getByRole('tab', { name: /Measure/i }).click();
+  await sleep(250);
+  const roiPanel = page.locator('section[aria-label="Measurements and key images"]');
+  check(
+    'IMG-01 valid ROI unit is shown in the saved measurements panel',
+    (await roiPanel.innerText()).includes('mean 10.0 mg/ml'),
+    (await roiPanel.innerText()).slice(0, 220).replace(/\n/g, ' | '),
+  );
+  await sleep(1200);
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.getByText('Viewer ready').first().waitFor({ timeout: 30000 });
+  await loadRoiFixture(roiDifferentUnitsFile);
+  await page.getByRole('tab', { name: /Measure/i }).click();
+  await sleep(350);
+  const persistedRoiPanel = page.locator('section[aria-label="Measurements and key images"]');
+  check(
+    'IMG-01 ROI statistic unit survives browser reload and DICOM re-import',
+    (await persistedRoiPanel.innerText()).includes('mean 10.0 mg/ml'),
+    (await persistedRoiPanel.innerText()).slice(0, 220).replace(/\n/g, ' | '),
+  );
+  const [roiExportDownload] = await Promise.all([
+    page.waitForEvent('download', { timeout: 15000 }),
+    persistedRoiPanel.getByRole('button', { name: 'Export JSON', exact: true }).click(),
+  ]);
+  const roiExportPath = path.join(TMP, 'roi-unit-export.json');
+  await roiExportDownload.saveAs(roiExportPath);
+  const roiExport = JSON.parse(fs.readFileSync(roiExportPath, 'utf8'));
+  const exportedRoi = Array.isArray(roiExport?.studies)
+    ? roiExport.studies.flatMap((study) =>
+        Array.isArray(study?.measurements) ? study.measurements : [],
+      ).find((measurement) => measurement?.kind === 'rect-roi')
+    : undefined;
+  check(
+    'IMG-01 ROI JSON export preserves the exact statistic unit',
+    exportedRoi?.valueUnit === 'mg/ml',
+    JSON.stringify(exportedRoi ?? null),
+  );
+
+  await loadRoiFixture(roiSameUnitsFile);
+  const sameUnitReadout = await drawUnitRoi('Rect ROI', 8, 16, 56, 48);
+  check(
+    'IMG-01 disjoint mappings with the same unit remain measurable',
+    sameUnitReadout.includes('15.5 mg/ml'),
+    sameUnitReadout.replace(/\n/g, ' | ').slice(0, 180),
+  );
+
+  await loadRoiFixture(roiDifferentUnitsFile);
+  const outsideRangeReadout = await drawUnitRoi('Rect ROI', 8, 52, 56, 60);
+  check(
+    'IMG-01 pixels outside RWVM ranges retain modality units',
+    outsideRangeReadout.includes('2.0 HU'),
+    outsideRangeReadout.replace(/\n/g, ' | ').slice(0, 180),
+  );
+
+  await loadRoiFixture(roiPaddingFile);
+  const paddingMappingReadout = await drawUnitRoi('Rect ROI', 8, 8, 56, 56);
+  await page.getByRole('tab', { name: /Measure/i }).click();
+  await sleep(200);
+  const paddingMappingPanel = await page
+    .locator('section[aria-label="Measurements and key images"]')
+    .innerText()
+    .catch(() => '');
+  check(
+    'IMG-01 padding exclusion precedes mixed-mapping validation',
+    paddingMappingPanel.includes('mean 10.0 mg/ml') &&
+      paddingMappingReadout.includes('padding pixels excluded'),
+    `${paddingMappingReadout}\n${paddingMappingPanel}`.replace(/\n/g, ' | ').slice(0, 220),
   );
 
   // ---- TEST 4: IMG-04 Deflated PS3.5 Annex A.5 + trailing reject -----

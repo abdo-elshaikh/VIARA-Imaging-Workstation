@@ -120,7 +120,8 @@ function valueSummary(lang: UiLanguage, m: StoredMeasurement): string {
     case 'freehand-roi': {
       const area =
         m.areaMm2 !== null ? `${m.areaMm2.toFixed(1)} mm²` : `${m.areaPx.toFixed(0)} px²`;
-      return `mean ${m.mean.toFixed(1)} · SD ${m.stddev.toFixed(1)} · n=${m.count} · ${area}`;
+      const valueUnit = m.valueUnit ?? t(lang, 'valueUnitUnknown');
+      return `mean ${m.mean.toFixed(1)} ${valueUnit} · SD ${m.stddev.toFixed(1)} ${valueUnit} · n=${m.count} · ${area}`;
     }
     case 'point':
       return m.label;
