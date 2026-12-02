@@ -17,6 +17,7 @@ import { useEffect, useRef } from 'react';
 import type { RigidTransform } from '../lib/registration';
 import type { Volume } from '../lib/volume';
 import { computeFusionPixelsWithMode, type FusionMode } from '../lib/fusion';
+import { t, tf, type UiLanguage } from '../lib/i18n';
 
 interface Props {
   /** Fixed (target) volume — the slice shown is its axial slice. */
@@ -31,6 +32,8 @@ interface Props {
   blend: number;
   /** Visual overlay mode (alpha, checkerboard, difference, hot). */
   mode?: FusionMode;
+  /** P2 (v0.2.0) — UI language; optional, defaults to English. */
+  language?: UiLanguage;
 }
 
 export default function FusionView({
@@ -40,7 +43,9 @@ export default function FusionView({
   sliceIndex,
   blend,
   mode = 'alpha',
+  language = 'en',
 }: Props) {
+  const lang: UiLanguage = language;
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -67,12 +72,10 @@ export default function FusionView({
     <div className="fusion-view">
       <canvas
         ref={canvasRef}
-        aria-label="Fusion view: registered moving image (red) over fixed image (grey)"
+        aria-label={t(lang, 'fusionAria')}
       />
       <div className="empty-note">
-        Fusion — moving image in red over the fixed image in grey, axial
-        slice {Math.min(Math.max(0, sliceIndex), fixedVolume.slices - 1) + 1} /{' '}
-        {fixedVolume.slices}. Visual aid only, not diagnostic.
+        {tf(lang, 'fusionCaption', { n: Math.min(Math.max(0, sliceIndex), fixedVolume.slices - 1) + 1, total: fixedVolume.slices })}
       </div>
     </div>
   );

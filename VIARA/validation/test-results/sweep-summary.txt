@@ -1,0 +1,31 @@
+=== START modes-check 2026-12-02T14:21:29+00:00 ===
+=== END modes-check exit=0 :: ==== 25/25 checks passed ====  ===
+=== START milestone-c-check 2026-12-02T14:21:37+00:00 ===
+=== END milestone-c-check exit=0 :: ==== 33/33 checks passed ====  ===
+=== START milestone-e-check 2026-12-02T14:21:56+00:00 ===
+=== END milestone-e-check exit=0 :: ==== 34/34 checks passed ====  ===
+=== START milestone-f-check 2026-12-02T14:22:19+00:00 ===
+=== END milestone-f-check exit=0 :: ==== 37/37 checks passed ====  ===
+=== START flip-rotate-pixel-diff 2026-12-02T14:22:34+00:00 ===
+=== END flip-rotate-pixel-diff exit=0 :: ==== 35/35 checks passed ====  ===
+=== START phase2-remediation-check 2026-12-02T14:23:03+00:00 ===
+=== END phase2-remediation-check exit=0 :: ==== 34/34 checks passed ====  ===
+=== START wave2-check 2026-12-02T14:24:10+00:00 ===
+=== END wave2-check exit=0 :: ==== 64/64 checks passed ====  ===
+=== START remediation-check 2026-12-02T14:25:55+00:00 ===
+=== END remediation-check exit=0 :: ==== 26/26 checks passed ====  ===
+=== START cache-eviction-check 2026-12-02T14:26:16+00:00 ===
+=== END cache-eviction-check exit=0 ::  ===
+=== START import-integrity-check 2026-12-02T14:28:18+00:00 ===
+=== END import-integrity-check exit=0 :: ==== 16/16 checks passed ====  ===
+=== START wave4-check 2026-12-02T14:28:32+00:00 ===
+=== END wave4-check exit=0 ::  ===
+=== START py validate_geometry 2026-12-02T14:29:13+00:00 ===
+=== END py validate_geometry exit=0 :: PASS  isolation study B: marker HU 200 (mix-detectable): HU at marker A = 200, expected 200 SUMMARY: 47 PASS, 0 FAIL (47/47 checks)  ===
+=== START py validate_volume 2026-12-02T14:29:14+00:00 ===
+=== END py validate_volume exit=0 ::  36 PASS, 0 FAIL  ===
+=== START py validate_large_series 2026-12-02T14:29:15+00:00 ===
+=== END py validate_large_series exit=0 ::  15 PASS, 0 FAIL  ===
+=== START py validate_comparison 2026-12-02T14:29:16+00:00 ===
+=== END py validate_comparison exit=0 ::  10/10 PASS  ===
+SWEEP DONE

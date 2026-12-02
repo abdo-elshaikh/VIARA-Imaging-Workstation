@@ -24,12 +24,15 @@ import {
   type MprProjectionMode,
 } from '../lib/mpr';
 import type { Volume } from '../lib/volume';
+import { t, tf, type UiLanguage } from '../lib/i18n';
 import type { Voi } from './Viewport';
 
 interface Props {
   volume: Volume;
   crosshair: Vec3 | null;
   voi: Voi;
+  /** P2 (v0.2.0) — UI language; optional, defaults to English. */
+  language?: UiLanguage;
 }
 
 function drawFloatSliceToCanvas(
@@ -58,7 +61,8 @@ function drawFloatSliceToCanvas(
   ctx.putImageData(img, 0, 0);
 }
 
-export default function ObliqueCprPane({ volume, crosshair, voi }: Props) {
+export default function ObliqueCprPane({ volume, crosshair, voi, language = 'en' }: Props) {
+  const lang: UiLanguage = language;
   const [subTab, setSubTab] = useState<'oblique' | 'cpr'>('oblique');
 
   // ---- Oblique state ------------------------------------------------------
@@ -203,7 +207,7 @@ export default function ObliqueCprPane({ volume, crosshair, voi }: Props) {
       const mm = cprDistanceMm(cprResult, next[0]!, next[1]!);
       setCprMeasureReadout(
         mm === null
-          ? 'CPR distance unavailable for this reconstruction.'
+          ? t(lang, 'cprDistUnavailable')
           : `CPR Distance: ${mm.toFixed(2)} mm (calibrated LPS)`,
       );
       setCprMeasurePts([]);
@@ -233,7 +237,7 @@ export default function ObliqueCprPane({ volume, crosshair, voi }: Props) {
           const deg = obliqueAngleDegrees(obliqueSlice.geometry, next[0]!, next[1]!, next[2]!);
           setMeasureReadout(`Oblique Angle: ${deg.toFixed(1)}° (calibrated LPS)`);
         } catch {
-          setMeasureReadout('Angle vertices coincided.');
+          setMeasureReadout(t(lang, 'cprAngleCoincided'));
         }
         setMeasurePts([]);
       } else {
@@ -245,21 +249,21 @@ export default function ObliqueCprPane({ volume, crosshair, voi }: Props) {
   return (
     <div className="mpr-pane" data-testid="oblique-cpr-pane">
       <div className="mpr-pane-header">
-        <strong>Advanced Reformat</strong>
+        <strong>{t(lang, 'cprAdvanced')}</strong>
         <div className="mp-actions">
           <button
             type="button"
             className={subTab === 'oblique' ? 'active' : ''}
             onClick={() => setSubTab('oblique')}
           >
-            Double-Oblique MPR
+            {t(lang, 'cprObliqueTab')}
           </button>
           <button
             type="button"
             className={subTab === 'cpr' ? 'active' : ''}
             onClick={() => setSubTab('cpr')}
           >
-            CPR / Vessel Centerline
+            {t(lang, 'cprVesselTab')}
           </button>
         </div>
       </div>
@@ -270,7 +274,7 @@ export default function ObliqueCprPane({ volume, crosshair, voi }: Props) {
             <canvas
               ref={obliqueCanvasRef}
               onClick={handleObliqueClick}
-              aria-label="Double-oblique MPR canvas"
+              aria-label={t(lang, 'cprCanvasAria')}
               style={{ maxWidth: '100%', maxHeight: 360, objectFit: 'contain', cursor: 'crosshair' }}
             />
           </div>
@@ -282,7 +286,7 @@ export default function ObliqueCprPane({ volume, crosshair, voi }: Props) {
           <div className="mpr-controls">
             <div className="mpr-controls-row">
               <label>
-                Base
+                {t(lang, 'cprBase')}
                 <select value={basePlane} onChange={(e) => setBasePlane(e.target.value as MprPlane)}>
                   <option value="axial">Axial</option>
                   <option value="coronal">Coronal</option>
@@ -290,30 +294,30 @@ export default function ObliqueCprPane({ volume, crosshair, voi }: Props) {
                 </select>
               </label>
               <label>
-                Pitch {pitch}°
+                {t(lang, 'cprPitch')} {pitch}°
                 <input type="range" min={-45} max={45} value={pitch} onChange={(e) => setPitch(Number(e.target.value))} />
               </label>
               <label>
-                Roll {roll}°
+                {t(lang, 'cprRoll')} {roll}°
                 <input type="range" min={-45} max={45} value={roll} onChange={(e) => setRoll(Number(e.target.value))} />
               </label>
               <label>
-                Yaw {yaw}°
+                {t(lang, 'cprYaw')} {yaw}°
                 <input type="range" min={-45} max={45} value={yaw} onChange={(e) => setYaw(Number(e.target.value))} />
               </label>
             </div>
             <div className="mpr-controls-row">
               <label>
-                Mode
+                {t(lang, 'cprMode')}
                 <select value={projMode} onChange={(e) => setProjMode(e.target.value as MprProjectionMode)}>
-                  <option value="slice">Slice</option>
+                  <option value="slice">{t(lang, 'cprSlice')}</option>
                   <option value="mip">MIP</option>
                   <option value="minip">MinIP</option>
                   <option value="avgip">AvgIP</option>
                 </select>
               </label>
               <label>
-                Slab (mm)
+                {t(lang, 'cprSlab')}
                 <input
                   type="number"
                   min={1}
@@ -330,10 +334,10 @@ export default function ObliqueCprPane({ volume, crosshair, voi }: Props) {
                   checked={useIsotropic}
                   onChange={(e) => setUseIsotropic(e.target.checked)}
                 />{' '}
-                Isotropic resample
+                {t(lang, 'cprIsotropic')}
               </label>
               <label>
-                Measure
+                {t(lang, 'cprMeasure')}
                 <select
                   value={measureMode}
                   onChange={(e) => {
@@ -354,7 +358,7 @@ export default function ObliqueCprPane({ volume, crosshair, voi }: Props) {
             <canvas
               ref={cprCanvasRef}
               onClick={handleCprClick}
-              aria-label="Curved Planar Reconstruction canvas — click two points to measure a calibrated distance"
+              aria-label={t(lang, 'cprCanvasMeasureAria')}
               style={{ maxWidth: '100%', maxHeight: 360, objectFit: 'contain', cursor: 'crosshair' }}
             />
           </div>
@@ -365,8 +369,8 @@ export default function ObliqueCprPane({ volume, crosshair, voi }: Props) {
           )}
           {cprResult && (
             <div className="mpr-check ltr">
-              {cprKind === 'straightened' ? 'Straightened' : 'Stretched'} CPR · Length{' '}
-              {cprResult.totalLengthMm.toFixed(1)} mm · {cprResult.rows} samples · ±{cprHalfWidthMm} mm width
+              {cprKind === 'straightened' ? t(lang, 'cprStraightenedShort') : t(lang, 'cprStretchedShort')} CPR · {t(lang, 'cprLength')}{' '}
+              {cprResult.totalLengthMm.toFixed(1)} mm · {cprResult.rows} {t(lang, 'cprSamples')} · ±{cprHalfWidthMm} mm {t(lang, 'cprWidth')}
             </div>
           )}
           {cprFallbackNote && (
@@ -377,17 +381,17 @@ export default function ObliqueCprPane({ volume, crosshair, voi }: Props) {
           <div className="mpr-controls">
             <div className="mpr-controls-row">
               <label>
-                Type
+                {t(lang, 'cprType')}
                 <select
                   value={cprKind}
                   onChange={(e) => setCprKind(e.target.value as 'straightened' | 'stretched')}
                 >
-                  <option value="straightened">Straightened CPR</option>
-                  <option value="stretched">Stretched CPR</option>
+                  <option value="straightened">{t(lang, 'cprStraightened')}</option>
+                  <option value="stretched">{t(lang, 'cprStretched')}</option>
                 </select>
               </label>
               <label>
-                Angle {cprAngle}°
+                {t(lang, 'cprAngle')} {cprAngle}°
                 <input
                   type="range"
                   min={0}
@@ -398,7 +402,7 @@ export default function ObliqueCprPane({ volume, crosshair, voi }: Props) {
                 />
               </label>
               <label>
-                Half-width {cprHalfWidthMm} mm
+                {t(lang, 'cprHalfWidth')} {cprHalfWidthMm} mm
                 <input
                   type="range"
                   min={5}
@@ -414,13 +418,13 @@ export default function ObliqueCprPane({ volume, crosshair, voi }: Props) {
                 disabled={!crosshair}
                 onClick={() => crosshair && setWaypoints((prev) => [...prev, crosshair])}
               >
-                Add crosshair waypoint ({waypoints.length})
+                {tf(lang, 'cprAddWaypoint', { n: waypoints.length })}
               </button>
               <button
                 type="button"
                 onClick={() => setWaypoints((prev) => (prev.length > 2 ? prev.slice(0, -1) : prev))}
               >
-                Remove last
+                {t(lang, 'cprRemoveLast')}
               </button>
               <label>
                 <input
@@ -428,7 +432,7 @@ export default function ObliqueCprPane({ volume, crosshair, voi }: Props) {
                   checked={useAutoVessel}
                   onChange={(e) => setUseAutoVessel(e.target.checked)}
                 />{' '}
-                Auto-trace vessel centerline
+                {t(lang, 'cprAutoTrace')}
               </label>
             </div>
           </div>

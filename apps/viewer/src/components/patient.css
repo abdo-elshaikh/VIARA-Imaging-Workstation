@@ -21,11 +21,13 @@
   --pv-edge: #1e3d31;
   --pv-text: #e8f5f0;
   --pv-muted: #98bdb0;
-  --pv-accent: #10b981;
+  /* Wave 2 design pass — brand teal accent + exact logo signature
+     gradient. The patient palette itself stays restrained. */
+  --pv-accent: #03BC94;
   --pv-warn-bg: #2b2418;
   --pv-warn-border: #655134;
   --pv-warn-text: #ffe7b4;
-  --pv-signature: linear-gradient(90deg, #00b98b 0 65%, #ffd24a 65% 90%, #ef4d52 90%);
+  --pv-signature: linear-gradient(90deg, #03BC94 0 65%, #FBC602 65% 90%, #FA3A39 90%);
 
   flex: 1 1 auto;
   min-block-size: 0;
@@ -393,26 +395,170 @@
   border-radius: 8px;
   background: #172733;
   color: var(--pv-text);
+  /* Series names are English DICOM text: render LTR so a long name
+     truncates at its end (ellipsis), not at its start — in the RTL
+     patient shell the value was cut mid-word ("nthetic CT phantom…"). */
+  direction: ltr;
+  text-align: left;
 }
 
 @media (max-width: 640px) {
   .patient-sep {
     display: none;
   }
+  /* P2 (v0.2.0) — mobile toolbar redesign. The old 2-column grid
+     stacked 8 rows (462 px at 390x844) and pushed every primary
+     control below the fold. The toolbar is now an explicit 4-row
+     grid: navigation / tools / WW+WL sliders / preset — every
+     control keeps a >=44 px touch target and its bilingual label.
+     Measured at 390x844 (patient-p2-final): the first pass still
+     ended 47 px over the fold (toolbar bottom 891), so the viewport
+     floor drops to 240 px, the frame-count / VOI labels shrink to
+     12/11 px (row 1 back to one 44 px row, row 3 to ~50 px) and the
+     gaps tighten — the toolbar AND the slice slider below it now fit
+     in 844 px. The 380 px desktop floor does not apply on a phone:
+     the page budget is 844 px and the viewport would otherwise eat
+     the toolbar. Study identity stays visible in
+     .patient-study-info, so the duplicated study label in the header
+     is hidden here only. */
+  /* P2 (v0.2.0) — mobile page compaction (see the toolbar note
+     below): 6 px gaps and tighter page padding buy ~20 px so the
+     4-row toolbar + slice slider + 240 px viewport fit in 844 px
+     without scrolling the primary controls below the fold. */
+  .patient-view {
+    gap: 5px;
+    padding: 10px 12px;
+    padding-block-end: max(8px, env(safe-area-inset-bottom));
+  }
+  .patient-header {
+    padding: 8px 10px 6px;
+    gap: 6px;
+  }
+  .patient-header h1 {
+    font-size: 16px;
+  }
+  .patient-header .patient-study-label {
+    display: none;
+  }
+  .patient-notice {
+    font-size: 11px;
+    padding: 4px 8px;
+  }
+  .patient-study-info {
+    font-size: 12px;
+    padding: 4px 10px;
+    gap: 4px 12px;
+  }
+  /* Closing-fix (v0.2.0 design) — mobile series-select truncation.
+     Root cause (measured, not assumed): the label is a flex item whose
+     min-content width is the Arabic label + the longest English option
+     (~446 px in a 366 px box), and `min-width: auto` refuses to shrink
+     it, so in the RTL shell the overflow spills LEFT and the select
+     box itself starts off-screen (x -79.4 px, w 399 px). The
+     `direction: ltr` on the select never had a chance: the text was
+     never truncated by the box — the box was clipped by the viewport.
+     Fix: on mobile the label takes a full row (flex-basis 100%) and
+     the select flex-shrinks inside it (min-width: 0), so the box fits
+     the shell and Chromium truncates the option with an ellipsis at
+     its END, showing the name's start. The select keeps its 32 px
+     height: raising it to 44 px here would cost the 844 px fold
+     budget (slice slider bottom must stay <= 844); the toolbar's
+     touch targets stay >= 44 px. */
+  .patient-series-select {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+  .patient-series-select select {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .patient-viewport {
+    height: clamp(240px, 28vh, 380px);
+    min-height: 240px;
+  }
   .patient-toolbar {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 6px;
+    padding: 8px;
   }
-  .patient-frame-count,
-  .patient-voi,
-  .patient-toolbar select {
-    grid-column: 1 / -1;
-    inline-size: 100%;
+  /* Row 1 — navigation. */
+  .patient-toolbar .patient-nav-prev { grid-column: 1 / 3; grid-row: 1; }
+  .patient-toolbar .patient-frame-count {
+    grid-column: 3 / 5; grid-row: 1;
+    display: flex; align-items: center; justify-content: center;
+    text-align: center; font-size: 12px; line-height: 1.25; padding-inline: 2px;
   }
-  .patient-voi {
-    justify-content: space-between;
+  .patient-toolbar .patient-nav-next { grid-column: 5 / 7; grid-row: 1; }
+  /* Row 2 — view tools. */
+  .patient-toolbar .patient-tool-zoom { grid-column: 1 / 3; grid-row: 2; }
+  .patient-toolbar .patient-tool-pan { grid-column: 3 / 5; grid-row: 2; }
+  .patient-toolbar .patient-tool-brightness { grid-column: 5 / 7; grid-row: 2; }
+  .patient-toolbar .patient-btn-large {
+    min-height: 44px;
+    padding: 6px 4px;
+    font-size: 12px;
+    line-height: 1.2;
+    gap: 4px;
+    /* The base .patient-btn is white-space: nowrap — at 390 px the
+       bilingual "Brightness / السطوع" label is wider than its 2-column
+       button and spills outside the border (seen in the p2-final4
+       screenshot). Let the label wrap to two lines inside the button;
+       two 12 px lines still fit the 44 px touch target. */
+    white-space: normal;
   }
-  .patient-voi input[type='range'] {
-    flex: 1;
+  .patient-toolbar .patient-btn-large span {
+    min-width: 0;
+    text-align: center;
+  }
+  /* Row 3 — WW / WL sliders side by side. The long bilingual label
+     wraps above its slider; the slider + value share the row below. */
+  .patient-toolbar .patient-voi-ww { grid-column: 1 / 4; grid-row: 3; }
+  .patient-toolbar .patient-voi-wl { grid-column: 4 / 7; grid-row: 3; }
+  .patient-toolbar .patient-voi {
+    flex-wrap: wrap;
+    gap: 2px 8px;
+    font-size: 11px;
+    line-height: 1.25;
+    align-items: center;
+  }
+  .patient-toolbar .patient-voi input[type='range'] {
+    flex: 1 1 90px;
+    min-width: 80px;
+    width: auto;
+  }
+  /* Row 4 — window preset, full width, 44 px target. */
+  .patient-toolbar .patient-preset-select {
+    grid-column: 1 / 7;
+    grid-row: 4;
+    min-block-size: 44px;
+    min-width: 0;
+  }
+  /* Slice slider below the toolbar — compact so it also stays above
+     the fold at 390x844 (it is a primary frame-navigation control).
+     The bilingual label is one ellipsis line on a phone (the full
+     "Slice — Image n of N" text stays in the input's aria-label). */
+  .patient-slice-slider {
+    font-size: 12px;
+    line-height: 1.25;
+    gap: 2px;
+    padding: 6px 10px;
+  }
+  .patient-slice-slider > span {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
+  }
+  .patient-slice-slider input[type='range'] {
+    height: 20px;
+    min-block-size: 20px;
+  }
+  /* Patient mode only: the topbar hint ("Viewer ready · N file(s)")
+     is a second wrapped row at 390 px; the same count is already in
+     .patient-study-info, and load failures have their own in-shell
+     error box — hide the hint here so the header is one row shorter. */
+  .app[data-mode='patient'] .topbar .hint {
+    display: none;
   }
 }

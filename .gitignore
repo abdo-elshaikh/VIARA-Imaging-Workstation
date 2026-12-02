@@ -21,3 +21,7 @@ VIARA/source/
 # Scratch & local logs
 .verify-tmp/
 *.log
+
+# Duplicate generated DICOM validation datasets under VIARA/ (528+ MiB; reproduced via scripts & datasets/)
+VIARA/validation/datasets/**/*.dcm
+VIARA/validation/datasets/**/DICOMDIR

@@ -9,6 +9,7 @@ import {
   sortAuditEventsNewestFirst,
   type AuditEvent,
 } from '../lib/audit';
+import { t, tf, type UiLanguage } from '../lib/i18n';
 import Icon from './Icon';
 
 /**
@@ -22,8 +23,11 @@ import Icon from './Icon';
  * an explicit error banner. Exporting records an `export` audit
  * event itself; if that recording fails, the download still happened
  * and the failure is shown.
+ *
+ * P2 (v0.2.0) — `language` is optional, defaults to English.
  */
-export default function AuditLog() {
+export default function AuditLog({ language = 'en' }: { language?: UiLanguage }) {
+  const lang: UiLanguage = language;
   const { adapter, backend } = useMemo(() => resolveAuditStore(), []);
   const [events, setEvents] = useState<AuditEvent[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -62,7 +66,7 @@ export default function AuditLog() {
     a.download = 'viara-audit-log.json';
     a.click();
     URL.revokeObjectURL(url);
-    setExportMessage(`Exported ${exported.count} event(s) as JSON.`);
+    setExportMessage(tf(lang, 'auditExported', { n: exported.count }));
     const recorded = await recordAuditEvent(
       adapter,
       'export',
@@ -79,31 +83,28 @@ export default function AuditLog() {
     else {
       setEvents([]);
       setError(null);
-      setExportMessage('Audit log cleared.');
+      setExportMessage(t(lang, 'auditCleared'));
     }
   };
 
   return (
     <div className="settings">
-      <h2>Audit log</h2>
+      <h2>{t(lang, 'auditTitle')}</h2>
       <p className="panel-note">
-        Local audit trail (study opened, measurements, key images,
-        imports, exports, errors). Stored on this device only
-        (backend: {backend}); user id is shown only when a launch
-        identity exists, otherwise “—”.
+        {tf(lang, 'auditNote', { backend })}
       </p>
       {error && (
         <div className="status error" role="alert">
-          Audit log error: {error}
+          {t(lang, 'inspAuditError')} {error}
         </div>
       )}
       <div className="row">
-        <label htmlFor="audit-filter">Filter by StudyInstanceUID</label>
+        <label htmlFor="audit-filter">{t(lang, 'auditFilter')}</label>
         <input
           id="audit-filter"
           type="text"
           className="ltr"
-          placeholder="paste a StudyInstanceUID to filter"
+          placeholder={t(lang, 'auditFilterPh')}
           value={filter}
           onChange={(e) => setFilter(e.target.value)}
         />
@@ -111,22 +112,22 @@ export default function AuditLog() {
       <div className="row" style={{ flexDirection: 'row', gap: 8 }}>
         {/* A4-13: every button carries a hover tooltip (the toolbar
             convention) — Clear log states what it clears. */}
-        <button onClick={() => void refresh()} title="Refresh the audit log from this device">
+        <button onClick={() => void refresh()} title={t(lang, 'auditRefreshTitle')}>
           <Icon name="refresh" />
-          <span>Refresh</span>
+          <span>{t(lang, 'auditRefresh')}</span>
         </button>
-        <button onClick={() => void handleExport()} disabled={events.length === 0} title="Export the audit log as JSON (download)">
+        <button onClick={() => void handleExport()} disabled={events.length === 0} title={t(lang, 'auditExportTitle')}>
           <Icon name="download" />
-          <span>Export JSON</span>
+          <span>{t(lang, 'auditExport')}</span>
         </button>
-        <button onClick={() => void handleClear()} disabled={events.length === 0} title="Clear the local audit log — deletes all events stored on this device">
+        <button onClick={() => void handleClear()} disabled={events.length === 0} title={t(lang, 'auditClearTitle')}>
           <Icon name="trash" />
-          <span>Clear log</span>
+          <span>{t(lang, 'auditClear')}</span>
         </button>
       </div>
       {exportMessage && <div className="status ok">{exportMessage}</div>}
       {visible.length === 0 ? (
-        <div className="status">No audit events yet.</div>
+        <div className="status">{t(lang, 'auditEmpty')}</div>
       ) : (
         <ul style={{ fontSize: 12, paddingLeft: 16, margin: '8px 0', overflowWrap: 'anywhere' }}>
           {visible.slice(0, 100).map((event) => (

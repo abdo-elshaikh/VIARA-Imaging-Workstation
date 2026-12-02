@@ -107,7 +107,11 @@ function clickButton(container: HTMLElement, ariaLabel: string): HTMLButtonEleme
 describe('App shell — A3-10', () => {
   it('mounts in jsdom: shell renders, Cornerstone init fails gracefully (no Worker)', async () => {
     const { container, root } = await mountApp();
-    expect(container.textContent).toContain('VIARA Imaging Workstation');
+    // Wave 2 design pass — Figma header lockup is two lines now:
+    // "VIARA" over "IMAGING WORKSTATION" (separate spans, so the
+    // single-line legacy string no longer appears in textContent).
+    expect(container.textContent).toContain('VIARA');
+    expect(container.textContent).toContain('IMAGING WORKSTATION');
     expect(container.textContent).toContain('Init failed: Worker is not defined');
     expect(container.querySelector('input[type=file]')).not.toBeNull();
     expect(container.textContent).toContain('Cache 0.0 MB / 512 MB · 0 images');
@@ -122,10 +126,11 @@ describe('App shell — A3-10', () => {
       await importPhantom(container);
       expect(container.textContent).toContain('Slice 1 / 5');
       expect(container.textContent).toContain('Phantom^Test');
-      // A4-10: the hint reads "Viewer ready · 5 file(s)" now — the
-      // "(s) imported" suffix was dropped so the hint fits at 1280 px
-      // and in desktop mode at 1400 px. The count is still shown.
-      expect(container.textContent).toContain('5 file(s)');
+      // Wave 2 design pass — Figma header shows the STUDY count
+      // ("Viewer ready · 1 study"), which supersedes the transient
+      // imported-file count once studies exist (A4-10's "5 file(s)"
+      // form only shows pre-import now). The count is still shown.
+      expect(container.textContent).toContain('1 study');
       // The first image is recorded at auto-select time (A5-05:
       // the landed frame, not a transient navigation).
       expect(container.textContent).toContain('Cache 0.1 MB / 512 MB · 1 images');

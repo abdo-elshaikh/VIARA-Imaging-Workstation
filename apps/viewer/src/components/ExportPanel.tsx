@@ -11,6 +11,7 @@
  */
 
 import Icon from './Icon';
+import { t, type UiLanguage } from '../lib/i18n';
 
 export interface ExportPanelProps {
   /** Derivation metadata lines from `buildExportMetadata` (one field per line). */
@@ -23,13 +24,16 @@ export interface ExportPanelProps {
   disabled: boolean;
   /** Explicit refusal reason shown when disabled, e.g. "No image loaded in this viewport." */
   reason?: string;
+  /** P2 (v0.2.0) — UI language; optional, defaults to English. */
+  language?: UiLanguage;
 }
 
-export default function ExportPanel({ metadata, label, onDownload, disabled, reason }: ExportPanelProps) {
+export default function ExportPanel({ metadata, label, onDownload, disabled, reason, language = 'en' }: ExportPanelProps) {
+  const lang: UiLanguage = language;
   const lines = metadata.split('\n').filter((line) => line.trim() !== '');
   return (
     <div>
-      <h2>Export PNG</h2>
+      <h2>{t(lang, 'expTitle')}</h2>
       <p className="non-diagnostic-label">{label}</p>
       <table className="meta-table">
         <tbody>
@@ -47,9 +51,9 @@ export default function ExportPanel({ metadata, label, onDownload, disabled, rea
         </tbody>
       </table>
       {disabled && reason ? <p className="empty-note">{reason}</p> : null}
-      <button type="button" onClick={onDownload} disabled={disabled} title="Download a PNG of the current viewport">
+      <button type="button" onClick={onDownload} disabled={disabled} title={t(lang, 'expDownloadTitle')}>
         <Icon name="download" />
-        <span>Download PNG</span>
+        <span>{t(lang, 'expDownload')}</span>
       </button>
     </div>
   );

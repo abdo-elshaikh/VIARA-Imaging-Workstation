@@ -14,6 +14,7 @@
 import type { ComponentProps, ReactNode } from 'react';
 import type { ParsedDicom, Study } from '../lib/dicom';
 import { MISSING_SERIES_UID, MISSING_STUDY_UID } from '../lib/dicom';
+import { t, tf, type UiLanguage } from '../lib/i18n';
 import type { SyncEligibility } from '../lib/sync';
 import ComparisonView from './ComparisonView';
 import ErrorBoundary from './ErrorBoundary';
@@ -44,6 +45,9 @@ export interface CenterWorkspaceProps {
   onExitMpr: () => void;
   onMprError: (error: Error) => void;
   onCloseStudy: () => void;
+  /** P2 (v0.2.0) — UI language for the refusal banners + MPR chrome;
+      optional, defaults to English (P3 wires preferences.language). */
+  language?: UiLanguage;
 }
 
 export default function CenterWorkspace(props: CenterWorkspaceProps) {
@@ -70,36 +74,38 @@ export default function CenterWorkspace(props: CenterWorkspaceProps) {
     onExitMpr,
     onMprError,
     onCloseStudy,
+    language = 'en',
   } = props;
+  const lang: UiLanguage = language;
 
   return (
     <main className="center">
       <Toolbar {...toolbarProps} />
       {scopeRefusal && (
         <div className="import-errors mpr-refusal" role="alert">
-          <strong>Study outside the launch scope:</strong>{' '}
+          <strong>{t(lang, 'cwScopeTitle')}</strong>{' '}
           <span className="ltr">{scopeRefusal}</span>
-          {' '}is not part of this VIARA launch and was not opened.
+          {' '}{t(lang, 'cwScopeBody')}
           <button
             className="mp-mini"
             onClick={onDismissScopeRefusal}
-            title="Dismiss this refusal"
+            title={t(lang, 'cwDismissTitle')}
           >
-            Dismiss
+            {t(lang, 'cwDismiss')}
           </button>
         </div>
       )}
       {mprRefusal && (
         <div className="import-errors mpr-refusal" role="alert">
-          <strong>MPR refused ({mprRefusal.code}):</strong>{' '}
+          <strong>{tf(lang, 'cwMprTitle', { code: mprRefusal.code })}</strong>{' '}
           <span className="ltr">{mprRefusal.message}</span>
-          {' '}No volume was built — the stack view is unchanged.
+          {' '}{t(lang, 'cwMprBody')}
           <button
             className="mp-mini"
             onClick={onDismissMprRefusal}
-            title="Dismiss this MPR refusal"
+            title={t(lang, 'cwDismissMprTitle')}
           >
-            Dismiss
+            {t(lang, 'cwDismiss')}
           </button>
         </div>
       )}
@@ -130,6 +136,7 @@ export default function CenterWorkspace(props: CenterWorkspaceProps) {
           seriesUID={selectedSeriesUID ?? MISSING_SERIES_UID}
           initialVoi={activeSlotVoi}
           ready={ready}
+          language={language}
           onRefused={onMprRefused}
           onExit={onExitMpr}
         />

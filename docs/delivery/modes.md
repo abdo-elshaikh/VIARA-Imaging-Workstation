@@ -78,7 +78,7 @@ mode does not widen launch scope, and launch scope enforcement
 
 ## 2. Capability matrix (DECLARED — code and tests must match)
 
-Capabilities are the 17 feature switches below. Each capability has a
+Capabilities are the 18 feature switches below. Each capability has a
 precise meaning; the meaning is part of the declaration, because a
 guard is only as honest as the definition it guards.
 
@@ -104,7 +104,7 @@ guard is only as honest as the definition it guards.
 | `settings` | Viewer settings panels (DICOMweb settings) | ✅ | ✅ | ❌ |
 
 Patient-mode summary: **6 allowed** (`viewNavigate`, `windowLevel`,
-`zoomPan`, `keyImages`, `reportView`, `cine`), **11 refused**. In particular the
+`zoomPan`, `keyImages`, `reportView`, `cine`), **12 refused**. In particular the
 patient mode does **NOT** have: `measure`, `roiAnnotate`, `segment`,
 `register`, `compare`, `mpr3d`, `persistence`, `dicomwebBrowse`,
 `pngExport`, `localFileImport` — plus `hangingProtocols` and `settings`.

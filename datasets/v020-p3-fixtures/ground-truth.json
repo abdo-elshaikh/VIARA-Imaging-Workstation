@@ -1,0 +1,21 @@
+{
+ "file": "v020-p3-fixtures/p3-voi-lut-inverted.dcm",
+ "voi_lut": "LUT[i] = (255-i)*257, descriptor [256, 0, 16], max entry 65535",
+ "pattern": "left half 1000, right half 3000, marker (32,32) = 128",
+ "study_uid": "1.2.826.0.1.3680043.8.498.71408908379892696434639623737021974062",
+ "sop_uid": "1.2.826.0.1.3680043.8.498.63214651844180432743306028635430153258",
+ "window": {
+  "window_width": 400,
+  "window_center": 40
+ },
+ "expect_display_and_export_gray": {
+  "marker_32_32": 71.4,
+  "left_half": 0,
+  "right_half": 0
+ },
+ "old_linear_export_would_give": {
+  "marker_32_32": 183.6,
+  "left_half": 255,
+  "right_half": 255
+ }
+}

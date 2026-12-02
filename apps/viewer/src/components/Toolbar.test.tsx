@@ -208,10 +208,19 @@ describe('Toolbar — A3-10', () => {
     document.body.removeChild(h.container);
   });
 
-  it('window preset select applies the preset VOI', () => {
+  it('window preset buttons apply the preset VOI in one click (P2 T7)', () => {
     const h = renderToolbar();
-    const preset = h.container.querySelector('select[aria-label="Window preset"]') as HTMLSelectElement;
-    setValue(preset, 'Bone');
+    // P2 (v0.2.0) — the preset <select> (two clicks: open + pick) was
+    // replaced by one button per preset inside the window/Cine popover,
+    // so a preset apply is toggle (1) + button (2) = 2 clicks. The
+    // button carries the preset name; the full WW/WL is its title.
+    const bone = h.container.querySelector(
+      'button[aria-label="Window preset: Bone (2000/500)"]',
+    ) as HTMLButtonElement;
+    expect(bone).not.toBeNull();
+    expect(bone.textContent).toBe('Bone');
+    expect(bone.title).toBe('Bone (2000/500)');
+    bone.click();
     expect(h.onVoiChange).toHaveBeenCalledWith({ windowWidth: 2000, windowCenter: 500 });
     document.body.removeChild(h.container);
   });

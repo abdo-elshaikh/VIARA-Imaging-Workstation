@@ -15,7 +15,7 @@ function modLut(): ParsedLut {
     entries: 256,
     firstMapped: 0,
     bitsPerEntry: 16,
-    data: Uint16Array.from({ length: 256 }, (_, i) => 2 * i),
+    data: Int32Array.from({ length: 256 }, (_, i) => 2 * i),
   };
 }
 

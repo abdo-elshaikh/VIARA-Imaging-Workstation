@@ -1,0 +1,165 @@
+# VIARA Imaging Workstation — Browser regression (v0.2.0, P5)
+#
+# Runs the headless Playwright harnesses against the exact production
+# dist built by build-verify.yml. Each harness exits non-zero on any
+# failed check, so a failure here fails the job.
+#
+# Headless environment notes (learned in this VM, apply to the runner):
+#  - Playwright Chromium must be installed explicitly; the harnesses use
+#    playwright-core, which ships NO browser binary.
+#  - Software rendering only (no GPU on ubuntu runners): the harnesses
+#    already launch Chromium with software WebGL; nothing extra is set
+#    here beyond a writable TMPDIR per harness, as the harness usage
+#    strings require (they flock on a shared lock file).
+#  - Harnesses serve dist/ + the mock DICOMweb server on 127.0.0.1 and
+#    write screenshots to /tmp; they never touch a live server.
+#
+# Baseline (2026-12-02, final dist index-CdvEGHc6.js): 370/370 checks —
+# milestone-c 33, milestone-e 34, milestone-f 37, flip-rotate 35,
+# phase2-remediation 34, wave2 64, wave4 59, modes 25, remediation 26,
+# cache-eviction 7, import-integrity 16.
+#
+# LIVE EXECUTION IS BLOCKED: never run on GitHub. A live run requires
+# pushing this directory to GitHub, which the user has NOT authorized.
+
+name: Browser regression
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: browser-regression-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  browser-regression:
+    name: Headless harnesses (370 checks)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      # Software rendering: no GPU on the runner.
+      LIBGL_ALWAYS_SOFTWARE: "1"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Setup Node.js 24
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: |
+            apps/viewer/package-lock.json
+            tests/headless/package-lock.json
+      - name: Install viewer + harness dependencies (npm ci)
+        run: |
+          npm --prefix apps/viewer ci --no-audit --no-fund
+          npm --prefix tests/headless ci --no-audit --no-fund
+      # playwright-core (used by the harnesses) ships no browser.
+      # Install the matching Chromium 1.49.1 binary via the playwright
+      # CLI; --with-deps installs the OS libraries Chromium needs.
+      - name: Install Playwright Chromium 1.49.1
+        working-directory: tests/headless
+        run: npx --yes playwright@1.49.1 install chromium --with-deps
+      # Build the exact production dist the harnesses exercise.
+      # `npm run build:verified` (scripts/mount-gate.mjs) builds AND
+      # mount-gates: it fails on any mount failure, page error, or a
+      # first-frame-change ReferenceError, so a bad bundle (~1 in 5
+      # builds of identical source, AUD-05) can never reach the
+      # harnesses. The dist hash is recorded for the summary.
+      - name: Build + mount-gate the exact dist
+        working-directory: apps/viewer
+        run: npm run build:verified
+      - name: Record dist hash
+        run: |
+          md5sum apps/viewer/dist/assets/*.js | tee dist-hash.txt
+          sha256sum apps/viewer/dist/assets/*.js | tee -a dist-hash.txt
+      # The harnesses are serialised with flock: several of them bind
+      # the same mock-server ports and share the viewer dist. TMPDIR is
+      # set per harness exactly as each harness's usage string requires.
+      - name: Milestone C (33 checks)
+        run: |
+          mkdir -p /tmp/viara-harness/milestone-c
+          TMPDIR=/tmp/viara-harness/milestone-c flock -w 1800 /tmp/viara-harness/headless.lock \
+            node tests/headless/milestone-c-check.mjs
+      - name: Milestone E (34 checks)
+        run: |
+          mkdir -p /tmp/viara-harness/milestone-e
+          TMPDIR=/tmp/viara-harness/milestone-e flock -w 1800 /tmp/viara-harness/headless.lock \
+            node tests/headless/milestone-e-check.mjs
+      - name: Milestone F (37 checks)
+        run: |
+          mkdir -p /tmp/viara-harness/milestone-f
+          TMPDIR=/tmp/viara-harness/milestone-f flock -w 1800 /tmp/viara-harness/headless.lock \
+            node tests/headless/milestone-f-check.mjs
+      - name: Flip/rotate pixel diff (35 checks)
+        run: |
+          mkdir -p /tmp/viara-harness/flip-rotate
+          TMPDIR=/tmp/viara-harness/flip-rotate flock -w 1800 /tmp/viara-harness/headless.lock \
+            node tests/headless/flip-rotate-pixel-diff.mjs
+      - name: Phase 2 remediation (34 checks)
+        run: |
+          mkdir -p /tmp/viara-harness/phase2-remediation
+          TMPDIR=/tmp/viara-harness/phase2-remediation flock -w 1800 /tmp/viara-harness/headless.lock \
+            node tests/headless/phase2-remediation-check.mjs
+      - name: Wave 2 (64 checks)
+        run: |
+          mkdir -p /tmp/viara-harness/wave2
+          TMPDIR=/tmp/viara-harness/wave2 flock -w 1800 /tmp/viara-harness/headless.lock \
+            node tests/headless/wave2-check.mjs
+      - name: Wave 4 (59 checks)
+        run: |
+          mkdir -p /tmp/viara-harness/wave4
+          TMPDIR=/tmp/viara-harness/wave4 flock -w 1800 /tmp/viara-harness/headless.lock \
+            node tests/headless/wave4-check.mjs
+      - name: Modes — web / desktop / patient (25 checks)
+        run: |
+          mkdir -p /tmp/viara-harness/modes
+          TMPDIR=/tmp/viara-harness/modes flock -w 1800 /tmp/viara-harness/headless.lock \
+            node tests/headless/modes-check.mjs
+      - name: Remediation (26 checks)
+        run: |
+          mkdir -p /tmp/viara-harness/remediation
+          TMPDIR=/tmp/viara-harness/remediation flock -w 1800 /tmp/viara-harness/headless.lock \
+            node tests/headless/remediation-check.mjs
+      - name: Cache eviction (7 checks)
+        run: |
+          mkdir -p /tmp/viara-harness/cache-eviction
+          TMPDIR=/tmp/viara-harness/cache-eviction flock -w 1800 /tmp/viara-harness/headless.lock \
+            node tests/headless/cache-eviction-check.mjs
+      - name: Import integrity (16 checks)
+        run: |
+          mkdir -p /tmp/viara-harness/import-integrity
+          TMPDIR=/tmp/viara-harness/import-integrity flock -w 1800 /tmp/viara-harness/headless.lock \
+            node tests/headless/import-integrity-check.mjs
+      - name: Upload dist hash
+        if: always()
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: browser-regression-dist-hash
+          path: dist-hash.txt
+          if-no-files-found: warn
+          retention-days: 90
+      - name: Workflow summary
+        if: always()
+        run: |
+          {
+            echo "## Browser regression — ${{ github.sha }}"
+            echo ""
+            echo "Result: ${{ job.status }}"
+            echo ""
+            echo "Harnesses (baseline 370/370 on dist index-CdvEGHc6.js):"
+            echo "- milestone-c 33, milestone-e 34, milestone-f 37, flip-rotate 35"
+            echo "- phase2-remediation 34, wave2 64, wave4 59, modes 25"
+            echo "- remediation 26, cache-eviction 7, import-integrity 16"
+            echo ""
+            cat dist-hash.txt 2>/dev/null || echo "(dist hash unavailable)"
+          } >> "$GITHUB_STEP_SUMMARY"

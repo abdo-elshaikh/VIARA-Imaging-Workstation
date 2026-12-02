@@ -1,4 +1,6 @@
+import { Fragment } from 'react';
 import type { ParsedDicom } from '../lib/dicom';
+import { t, type UiLanguage } from '../lib/i18n';
 
 function fmt(value: unknown): string {
   if (value === undefined || value === null || value === '') return '—';
@@ -11,13 +13,21 @@ function fmt(value: unknown): string {
 /**
  * Metadata inspector: shows real tags from the loaded image only.
  * Missing tags render as "—"; nothing is fabricated.
+ * (Row labels are DICOM keywords — standard identifiers, kept in
+ * English by design; only the section title + empty note localize.)
  */
-export default function MetadataPanel({ image }: { image: ParsedDicom | null }) {
+/** P2 (v0.2.0) — UI language; optional, defaults to English. */
+export interface MetadataPanelProps {
+  image: ParsedDicom | null;
+  language?: UiLanguage;
+}
+export default function MetadataPanel({ image, language = 'en' }: MetadataPanelProps) {
+  const lang: UiLanguage = language;
   if (!image) {
     return (
       <div>
-        <h2>Metadata</h2>
-        <p className="empty-note">No image selected.</p>
+        <h2>{t(lang, 'metaTitle')}</h2>
+        <p className="empty-note">{t(lang, 'metaNoImage')}</p>
       </div>
     );
   }
@@ -61,16 +71,31 @@ export default function MetadataPanel({ image }: { image: ParsedDicom | null }) 
   ];
   return (
     <div>
-      <h2>Metadata</h2>
+      <h2>{t(lang, 'metaTitle')}</h2>
       <table className="meta-table">
         <tbody>
-          {rows.map(([label, value]) => (
-            <tr key={label}>
-              <th>{label}</th>
-              <td className="ltr">
-                <span className={value === undefined ? 'missing' : undefined}>{fmt(value)}</span>
-              </td>
-            </tr>
+          {rows.map(([label, value], i) => (
+            <Fragment key={label}>
+              {/* Wave 2 design pass — Figma inspector sections. The
+                  per-frame rows sit under PATIENT & STUDY (instance
+                  identity); geometry rows under IMAGE GEOMETRY. */}
+              {i === 0 && (
+                <tr className="meta-section">
+                  <td colSpan={2}>{t(lang, 'metaPatientStudy')}</td>
+                </tr>
+              )}
+              {label === 'Rows' && (
+                <tr className="meta-section">
+                  <td colSpan={2}>{t(lang, 'metaImageGeometry')}</td>
+                </tr>
+              )}
+              <tr>
+                <th>{label}</th>
+                <td className="ltr">
+                  <span className={value === undefined ? 'missing' : undefined}>{fmt(value)}</span>
+                </td>
+              </tr>
+            </Fragment>
           ))}
         </tbody>
       </table>

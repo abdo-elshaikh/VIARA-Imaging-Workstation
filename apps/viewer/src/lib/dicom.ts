@@ -12,7 +12,7 @@
 
 import * as dicomParser from 'dicom-parser';
 import { wadouri } from '@cornerstonejs/dicom-image-loader';
-import { inflateSync } from 'fflate';
+import { Inflate } from 'fflate';
 import {
   sortImagesByGeometry,
   type ImageGeometry,
@@ -355,6 +355,23 @@ export function photometricInvertDefault(
  * caller reports the filename and the error, and the file never
  * enters App state.
  */
+/**
+ * P1 v0.2.0 — DICOM UID syntax (PS3.5 §9.1): 1..64 characters, digits
+ * and dots only, no leading/trailing dot, no empty components. Leading
+ * zeros inside a component are NOT rejected (some real-world UIDs have
+ * them); the check is structural, to catch corruption, not to police
+ * UID-issuing conventions.
+ */
+export function isValidDicomUid(value: string): boolean {
+  if (value.length < 1 || value.length > 64) return false;
+  if (value.startsWith('.') || value.endsWith('.') || value.includes('..')) return false;
+  for (let i = 0; i < value.length; i++) {
+    const c = value.charCodeAt(i);
+    if (!((c >= 48 && c <= 57) || c === 46)) return false;
+  }
+  return true;
+}
+
 export function validateDicomIntegrity(
   byteArray: Uint8Array,
   dataSet: dicomParser.DataSet,
@@ -399,6 +416,33 @@ export function validateDicomIntegrity(
     throw new Error(
       `Unsupported transfer syntax ${ts} in file ${fileName} — this viewer cannot decode it (no decoder for this transfer syntax). The file was refused at import.`,
     );
+  }
+  // P1 v0.2.0 — UID syntax (PS3.5 §9.1: digits and dots, max 64 chars).
+  // Raw deflate has no checksum, so a flipped byte in the dataset header
+  // can silently rewrite a UID: p1-deflate-corrupt.dcm inflates fine with
+  // byte-identical pixels, but its StudyInstanceUID becomes
+  // "...6609.8CT\x1037" and its Series UID element is lost — pydicom
+  // accepts that file with only a warning. A present-but-invalid UID is
+  // refused loudly here instead. ABSENT UIDs keep the existing warning
+  // path (grouped under "missing UID"): only present values are checked,
+  // and trailing NUL/space padding is stripped before the check.
+  for (const [tag, label] of [
+    ['x0020000d', 'StudyInstanceUID (0020,000D)'],
+    ['x0020000e', 'SeriesInstanceUID (0020,000E)'],
+    ['x00080018', 'SOPInstanceUID (0008,0018)'],
+    ['x00080016', 'SOPClassUID (0008,0016)'],
+    ['x00020002', 'MediaStorageSOPClassUID (0002,0002)'],
+    ['x00020003', 'MediaStorageSOPInstanceUID (0002,0003)'],
+  ] as const) {
+    const raw = dataSet.string(tag);
+    if (raw === undefined) continue;
+    const value = raw.replace(/\0+$/, '').trim();
+    if (value === '') continue;
+    if (!isValidDicomUid(value)) {
+      throw new Error(
+        `${label} in file ${fileName} is not a valid DICOM UID (${JSON.stringify(value.slice(0, 80))}) — the file is corrupt and was refused at import.`,
+      );
+    }
   }
   // A6-02: pixel-count caps on the DECLARED geometry, for every
   // transfer syntax. An encapsulated file with absurd declared
@@ -651,7 +695,7 @@ export function lutSequenceWarnings(inspection: LutInspection): string[] {
     // (applying both would double-transform).
     warnings.push(
       modalityLut.identity === false
-        ? 'Modality LUT Sequence (0028,3000) present and is not the identity mapping — the LUT is applied to displayed and measured values; when a non-identity stored rescale (slope/intercept) is present the rescale is used instead. 8-bit images whose LUT range exceeds 255 keep stored values on display (the probe still reports LUT-mapped values)'
+        ? 'Modality LUT Sequence (0028,3000) present and is not the identity mapping — the LUT is applied to displayed and measured values; when a non-identity stored rescale (slope/intercept) is present the rescale is used instead. Images whose decoded pixel array cannot hold the LUT output range keep stored values on display (the probe still reports LUT-mapped values)'
         : 'Modality LUT Sequence (0028,3000) present but its mapping could not be verified as identity — the first item is applied to display and measurements; additional items are not verified',
     );
   }
@@ -932,6 +976,135 @@ export function readFileMetaElements(
 }
 
 /**
+ * P1 v0.2.0 — options for DICOM parsing that touch Deflated data.
+ * `maxInflatedBytes` caps the inflated dataset (default
+ * MAX_IMPORT_FILE_BYTES, 1 GiB); `signal` cooperatively cancels the
+ * inflate (checked before the inflate and between input slices).
+ */
+export interface ParseDicomOptions {
+  /** Max inflated dataset bytes. Must be a positive number when given. */
+  maxInflatedBytes?: number;
+  /** Cooperative cancellation for the Deflated inflate. */
+  signal?: AbortSignal;
+}
+
+/**
+ * Input slice size for the streaming Deflated inflate (16 KiB): fflate
+ * emits one output chunk per pushed slice, so a zip bomb's expansion is
+ * capped chunk by chunk instead of materialising as one huge buffer.
+ * A single 16 KiB slice of maximally compressible input expands to at
+ * most ~17 MB transiently (deflate's ~1032:1 worst case) and that chunk
+ * is discarded, never retained, when the cap trips.
+ */
+export const DEFLATED_INFLATE_SLICE_BYTES = 16 * 1024;
+
+/**
+ * Inflate a raw-deflate dataset with a hard output cap, cooperative
+ * cancellation, and a trailing-data check. The fflate `Inflate` stream
+ * is fed in DEFLATED_INFLATE_SLICE_BYTES slices; the cumulative output
+ * is checked in `ondata` BEFORE the chunk is retained, so a bomb that
+ * would inflate past the cap never exists as a whole buffer.
+ *
+ * Trailing data: after the stream's final block, fflate keeps the
+ * unconsumed input in its internal `p` buffer (whole bytes) plus a
+ * bit remainder in `s.p` (0..7 bits of the last, partially consumed
+ * byte). Trailing bytes = p.length - (s.p > 0 ? 1 : 0); verified
+ * empirically (clean stream -> 0 for payloads of 100 B..100 KB, +N
+ * trailing bytes -> N). Those fields are fflate internals: if a future
+ * fflate changes them, the check fails CLOSED (the file is refused
+ * with a message naming the check) rather than silently accepting
+ * trailing garbage.
+ */
+function inflateBounded(
+  input: Uint8Array,
+  options: ParseDicomOptions,
+): Uint8Array {
+  const maxInflatedBytes = options.maxInflatedBytes ?? MAX_IMPORT_FILE_BYTES;
+  if (!Number.isFinite(maxInflatedBytes) || maxInflatedBytes <= 0) {
+    throw new Error(
+      `Deflated inflate limit must be a positive number of bytes, got ${String(options.maxInflatedBytes)} — the file was refused at import.`,
+    );
+  }
+  options.signal?.throwIfAborted();
+  const inflater = new Inflate();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  let sawFinal = false;
+  inflater.ondata = (chunk, final) => {
+    if (final) sawFinal = true;
+    if (chunk.length === 0) return;
+    total += chunk.length;
+    if (total > maxInflatedBytes) {
+      // Do NOT retain the over-cap chunk.
+      throw new Error(
+        `Deflated dataset inflates past the ${maxInflatedBytes.toLocaleString('en-US')}-byte limit (already ${total.toLocaleString('en-US')} bytes inflated) — the file was refused at import.`,
+      );
+    }
+    chunks.push(chunk);
+  };
+  let pushed = 0;
+  try {
+    while (pushed < input.length) {
+      options.signal?.throwIfAborted();
+      const end = Math.min(input.length, pushed + DEFLATED_INFLATE_SLICE_BYTES);
+      const isLast = end === input.length;
+      inflater.push(input.subarray(pushed, end), isLast);
+      pushed = end;
+      if (sawFinal) break;
+    }
+    if (!sawFinal) {
+      throw new Error(
+        'Deflated dataset could not be inflated (the deflate stream ended without a final block) — the file was refused at import.',
+      );
+    }
+  } catch (err) {
+    // The cap error and an abort pass through unwrapped (their messages
+    // already name the refusal); fflate's own errors for corrupt /
+    // truncated streams ("unexpected EOF", ...) are wrapped below.
+    if (
+      err instanceof Error &&
+      (err.name === 'AbortError' || /inflates past the .*\-byte limit/.test(err.message))
+    ) {
+      throw err;
+    }
+    throw new Error(
+      `Deflated dataset could not be inflated (${err instanceof Error ? err.message : String(err)}) — the file was refused at import.`,
+    );
+  }
+  options.signal?.throwIfAborted();
+  if (total === 0) {
+    throw new Error(
+      'Deflated dataset could not be inflated (the inflated dataset is empty) — the file was refused at import.',
+    );
+  }
+  // Trailing garbage after the final deflate block (see header comment).
+  const internals = inflater as unknown as {
+    p?: Uint8Array;
+    s?: { p?: number };
+  };
+  if (!internals.p || typeof internals.s?.p !== 'number') {
+    throw new Error(
+      'Deflated dataset could not be verified (the trailing-data check is unavailable: fflate internals changed) — the file was refused at import rather than risking silent trailing data.',
+    );
+  }
+  const trailingBytes =
+    (input.length - pushed) +
+    (internals.p.length - (internals.s.p > 0 ? 1 : 0));
+  if (trailingBytes > 0) {
+    throw new Error(
+      `Deflated dataset could not be inflated (${trailingBytes} trailing byte(s) after the deflate stream) — the file was refused at import.`,
+    );
+  }
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, offset);
+    offset += chunk.length;
+  }
+  return out as Uint8Array<ArrayBuffer>;
+}
+
+/**
  * D-03 (Phase 3, 2026-12-02) — inflate a Deflated Explicit VR Little
  * Endian file (1.2.840.10008.1.2.1.99) and rebuild it as Explicit VR
  * Little Endian (1.2.840.10008.1.2.1): the 128-byte preamble + "DICM"
@@ -944,8 +1117,17 @@ export function readFileMetaElements(
  * unchanged — verified against pydicom ground truth (pixel md5) in
  * dicom-import.test.ts. Throws a precise Error when the input is not
  * Deflated, has no readable meta, or the dataset cannot be inflated.
+ *
+ * P1 v0.2.0: the inflate is now bounded (inflateBounded): the old
+ * `inflateSync` allocated the whole inflated dataset before the 1 GiB
+ * post-check could run, so a zip bomb could OOM the tab first. The
+ * cap, cancellation and trailing-data check are options on
+ * ParseDicomOptions; the defaults preserve the old behaviour.
  */
-export function inflateDeflatedDicom(byteArray: Uint8Array): Uint8Array<ArrayBuffer> {
+export function inflateDeflatedDicom(
+  byteArray: Uint8Array,
+  options: ParseDicomOptions = {},
+): Uint8Array<ArrayBuffer> {
   const meta = readFileMetaElements(byteArray);
   const tsElement = meta?.elements.find((e) => e.element === 0x0010);
   if (!meta || !tsElement) {
@@ -962,21 +1144,10 @@ export function inflateDeflatedDicom(byteArray: Uint8Array): Uint8Array<ArrayBuf
       `Cannot inflate: Transfer Syntax UID is ${tsRaw || '(missing)'}, not Deflated (1.2.840.10008.1.2.1.99).`,
     );
   }
-  let inflated: Uint8Array;
-  try {
-    // DICOM Deflated is raw deflate (RFC 1951), NOT zlib-wrapped:
-    // fflate inflateSync, not unzlibSync.
-    inflated = inflateSync(byteArray.subarray(meta.datasetOffset));
-  } catch (err) {
-    throw new Error(
-      `Deflated dataset could not be inflated (${err instanceof Error ? err.message : String(err)}) — the file was refused at import.`,
-    );
-  }
-  if (inflated.length === 0) {
-    throw new Error(
-      'Deflated dataset could not be inflated (the inflated dataset is empty) — the file was refused at import.',
-    );
-  }
+  // DICOM Deflated is raw deflate (RFC 1951), NOT zlib-wrapped:
+  // fflate Inflate, not unzlibSync. inflateBounded throws the precise
+  // refusal (cap / corrupt / truncated / trailing / empty / aborted).
+  const inflated = inflateBounded(byteArray.subarray(meta.datasetOffset), options);
   // Rebuild group 0002: original elements in original order, with
   // (0002,0010) replaced by Explicit VR Little Endian.
   const encodeStringElement = (
@@ -1052,6 +1223,7 @@ export function readTransferSyntaxUID(byteArray: Uint8Array): string | null {
 async function parseDicomInternal(
   file: File,
   expandFrames: boolean,
+  options: ParseDicomOptions = {},
 ): Promise<ParsedDicom[]> {
   if (file.size > MAX_IMPORT_FILE_BYTES) {
     throw new Error(
@@ -1064,12 +1236,17 @@ async function parseDicomInternal(
   // Explicit VR Little Endian; the REBUILT file is registered with the
   // loader and parsed below (the original deflated bytes are never
   // handed to the loader). A file whose dataset cannot be inflated is
-  // refused with the inflate failure named.
+  // refused with the inflate failure named. P1 v0.2.0: the inflate is
+  // bounded/cancellable (options) and an abort passes through unwrapped
+  // — a cancelled import is not a decode failure.
   let deflatedNote: string | null = null;
   if (readTransferSyntaxUID(byteArray) === DEFLATED_TRANSFER_SYNTAX_UID) {
     try {
-      byteArray = inflateDeflatedDicom(byteArray);
+      byteArray = inflateDeflatedDicom(byteArray, options);
     } catch (err) {
+      if (options.signal?.aborted || (err instanceof Error && err.name === 'AbortError')) {
+        throw err;
+      }
       const detail = err instanceof Error ? err.message : String(err);
       throw new Error(
         `Deflated transfer syntax (1.2.840.10008.1.2.1.99) in ${file.name} could not be decoded: ${detail} — the file was refused at import.`,
@@ -1315,8 +1492,11 @@ async function parseDicomInternal(
   return out;
 }
 
-export async function parseDicomFile(file: File): Promise<ParsedDicom> {
-  const frames = await parseDicomInternal(file, false);
+export async function parseDicomFile(
+  file: File,
+  options: ParseDicomOptions = {},
+): Promise<ParsedDicom> {
+  const frames = await parseDicomInternal(file, false, options);
   return frames[0]!;
 }
 
@@ -1325,8 +1505,11 @@ export async function parseDicomFile(file: File): Promise<ParsedDicom> {
  * (1..NumberOfFrames), extracting per-frame geometry, rescale, VOI, and
  * cine timing from functional groups while registering the File once.
  */
-export async function parseDicomFrames(file: File): Promise<ParsedDicom[]> {
-  return parseDicomInternal(file, true);
+export async function parseDicomFrames(
+  file: File,
+  options: ParseDicomOptions = {},
+): Promise<ParsedDicom[]> {
+  return parseDicomInternal(file, true, options);
 }
 
 /** Group parsed images into studies -> series. Images inside a series are sorted by geometry.

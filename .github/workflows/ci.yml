@@ -1,0 +1,272 @@
+# VIARA Imaging Workstation — CI (v0.2.0, P5)
+#
+# Continuous integration: install, typecheck, unit tests, Python
+# ground-truth validators, license + vulnerability scanning.
+# Browser regression and the production build + mount gate live in
+# browser-regression.yml and build-verify.yml so a failure in one area
+# is visible independently.
+#
+# LIVE EXECUTION IS BLOCKED: these workflows have never run on GitHub.
+# They are validated locally only (see completion/v020/p5/cicd-report.md).
+# A live run requires pushing this directory to GitHub, which the user
+# has NOT authorized. Do not claim a workflow "passes on GitHub".
+#
+# KNOWN BLOCKER P5-B1 (2026-12-02, verified locally): `npm ci` FAILS in
+# apps/viewer — package.json and package-lock.json are out of sync
+# (EUSAGE; ~10 peer-dependency entries missing from the lockfile, e.g.
+# @types/d3-array, autoprefixer, wslink, @msgpack/msgpack; a scratch
+# `npm install --package-lock-only` adds ~91 lines). The desktop and
+# headless lockfiles pass `npm ci --dry-run`. Until the viewer lockfile
+# is regenerated (npm install on a machine with registry access) and
+# committed, the install/typecheck/vitest/build jobs CANNOT succeed on
+# a fresh GitHub runner — they fail at the first `npm ci` in apps/viewer.
+# The workflows intentionally keep `npm ci` (reproducible installs are
+# the requirement); do NOT "fix" this by switching them to `npm install`.
+# All other local validation in this cycle used the pre-installed
+# node_modules already present in this VM.
+#
+# Pins: every third-party action is pinned to a full commit SHA, resolved
+# with `git ls-remote` on 2026-12-02 (tags are lightweight, so the tag
+# SHA is the commit SHA). The `# vN` comment records the tag it tracks.
+# Node 24 matches the verified local toolchain (Node v24.22.1, npm 10.9.4).
+# Python 3.12 + pydicom 3.0.2 match datasets/.venv (pip freeze, 2026-12-02).
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  install:
+    name: Install (npm ci, all workspaces)
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Setup Node.js 24
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: |
+            apps/viewer/package-lock.json
+            apps/desktop/package-lock.json
+            tests/headless/package-lock.json
+      - name: Install viewer dependencies (npm ci)
+        working-directory: apps/viewer
+        run: npm ci --no-audit --no-fund
+      - name: Install desktop dependencies (npm ci)
+        working-directory: apps/desktop
+        run: npm ci --no-audit --no-fund
+      - name: Install headless-harness dependencies (npm ci)
+        working-directory: tests/headless
+        run: npm ci --no-audit --no-fund
+      - name: Verify lockfiles are in sync
+        run: |
+          npm --prefix apps/viewer ls --depth=0 >/dev/null
+          npm --prefix apps/desktop ls --depth=0 >/dev/null
+
+  typecheck:
+    name: TypeScript (viewer + desktop)
+    runs-on: ubuntu-24.04
+    needs: install
+    steps:
+      - name: Checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Setup Node.js 24
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: |
+            apps/viewer/package-lock.json
+            apps/desktop/package-lock.json
+      - name: Install viewer dependencies (npm ci)
+        working-directory: apps/viewer
+        run: npm ci --no-audit --no-fund
+      - name: Install desktop dependencies (npm ci)
+        working-directory: apps/desktop
+        run: npm ci --no-audit --no-fund
+      # Baseline: viewer `npx tsc -b` exits 0 with 0 errors; desktop
+      # `npm run typecheck` (tsc --noEmit) exits 0.
+      - name: Typecheck viewer
+        working-directory: apps/viewer
+        run: npx tsc -b
+      - name: Typecheck desktop
+        working-directory: apps/desktop
+        run: npm run typecheck
+
+  vitest:
+    name: Vitest (viewer unit tests)
+    runs-on: ubuntu-24.04
+    needs: install
+    steps:
+      - name: Checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Setup Node.js 24
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: apps/viewer/package-lock.json
+      - name: Install viewer dependencies (npm ci)
+        working-directory: apps/viewer
+        run: npm ci --no-audit --no-fund
+      # Baseline (2026-12-02, final dist index-CdvEGHc6.js):
+      # 52 test files, 835/835 tests passed.
+      - name: Run Vitest
+        working-directory: apps/viewer
+        run: npm test
+
+  python-validators:
+    name: Python ground-truth validators (108 checks)
+    runs-on: ubuntu-24.04
+    needs: install
+    steps:
+      - name: Checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Setup Python 3.12
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      # Pinned to the versions in datasets/.venv (pip freeze, 2026-12-02).
+      # The repo intentionally ships no requirements file; these three
+      # pins ARE the requirement set for the validators.
+      - name: Install validator dependencies
+        run: pip install "pydicom==3.0.2" "numpy==2.5.5" "pillow==13.0.0"
+      # Validators are pure Python (stdlib + numpy + pydicom), run
+      # against the synthetic DICOM fixtures in datasets/. No live
+      # server, no real patient data, no VIARA-RCMS code.
+      # Baselines: geometry 47/47, volume 36/36, large-series 15/15,
+      # comparison 10/10 — 108 checks total. Each script exits non-zero
+      # on any failed check, so a failure here fails the job.
+      - name: Validate geometry
+        run: python3 datasets/validate_geometry.py
+      - name: Validate volume
+        run: python3 datasets/validate_volume.py
+      - name: Validate large series
+        run: python3 datasets/validate_large_series.py
+      - name: Validate comparison
+        run: python3 datasets/validate_comparison.py
+
+  scan:
+    name: Dependency + license scan (OSV, npm audit, licenses)
+    runs-on: ubuntu-24.04
+    needs: install
+    steps:
+      - name: Checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Setup Node.js 24
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: |
+            apps/viewer/package-lock.json
+            apps/desktop/package-lock.json
+      - name: Install viewer + desktop dependencies (npm ci)
+        run: |
+          npm --prefix apps/viewer ci --no-audit --no-fund
+          npm --prefix apps/desktop ci --no-audit --no-fund
+      # OSV scan is the authoritative check: it queries api.osv.dev for
+      # every package@version in both lockfiles (audit/remediation/osv-scan.mjs).
+      # Baseline 2026-12-02: viewer 0/261, desktop 0/266, 0 hits total.
+      # The script exits 0 when the scan completes even if vulns are
+      # found; the JSON result is the deliverable and is uploaded below.
+      # A follow-up step fails the job if any HIGH/CRITICAL hit appears.
+      - name: OSV vulnerability scan
+        run: node audit/remediation/osv-scan.mjs
+      - name: Fail on HIGH/CRITICAL OSV hits
+        run: |
+          node -e "
+            const r = require('./audit/remediation/osv-scan-results.json');
+            const hits = (r.results ?? []).flatMap(x => x.vulnerabilities ?? []);
+            const sev = h => (h.severity ?? []).find(s => s.type === 'CVSS_V3')?.score ?? 0;
+            const bad = hits.filter(h => sev(h) >= 7.0);
+            console.log('OSV hits:', hits.length, '| HIGH/CRITICAL (CVSS>=7):', bad.length);
+            if (bad.length) { console.log(bad.map(h => h.id).join('\n')); process.exit(1); }
+          "
+      - name: Upload OSV scan result
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: osv-scan-results
+          path: audit/remediation/osv-scan-results.json
+          if-no-files-found: error
+          retention-days: 90
+      # npm audit is informational only: it was blocked by a 403
+      # (policy_denied) from the egress proxy in this VM, and
+      # `npm audit --offline` prints "found 0 vulnerabilities" with NO
+      # advisory data — that is the absence of data, not a clean bill.
+      # On a GitHub runner it should reach the registry; if it cannot,
+      # the OSV result above is the evidence, not the audit output.
+      - name: npm audit (informational, never the sole evidence)
+        continue-on-error: true
+        run: |
+          npm --prefix apps/viewer audit --omit=dev || true
+          npm --prefix apps/viewer audit || true
+          npm --prefix apps/desktop audit || true
+      # License check: every dependency must carry a recognised
+      # permissive licence; anything else fails the job. The allow-list
+      # below is the set OBSERVED in the viewer production tree on
+      # 2026-12-02 (license-checker --production): MIT, ISC,
+      # BSD-3-Clause, Apache-2.0, (MIT AND Zlib), Python-2.0, CC-BY-4.0
+      # (font/data asset), BSL-1.0 (Boost Software License, permissive),
+      # (WTFPL OR MIT). Desktop has NO production dependencies
+      # (Electron + electron-builder are devDependencies), so its check
+      # passes trivially — it is kept so a future prod dep is caught.
+      - name: License check (viewer + desktop)
+        run: |
+          npx --yes license-checker@25.0.1 --production --summary \
+            --onlyAllow 'MIT;Apache-2.0;BSD-2-Clause;BSD-3-Clause;ISC;CC0-1.0;Unlicense;0BSD;Python-2.0;MPL-2.0;CC-BY-4.0;BSL-1.0;(MIT AND Zlib);(WTFPL OR MIT)' \
+            --excludePrivatePackages
+        working-directory: apps/viewer
+      - name: License check (desktop)
+        run: |
+          npx --yes license-checker@25.0.1 --production --summary \
+            --onlyAllow 'MIT;Apache-2.0;BSD-2-Clause;BSD-3-Clause;ISC;CC0-1.0;Unlicense;0BSD;Python-2.0;MPL-2.0;CC-BY-4.0;BSL-1.0;(MIT AND Zlib);(WTFPL OR MIT)' \
+            --excludePrivatePackages
+        working-directory: apps/desktop
+
+  summary:
+    name: Workflow summary
+    runs-on: ubuntu-24.04
+    needs: [typecheck, vitest, python-validators, scan]
+    if: always()
+    steps:
+      - name: Write summary
+        run: |
+          {
+            echo "## CI — ${{ github.sha }}"
+            echo ""
+            echo "| Job | Result |"
+            echo "| --- | --- |"
+            echo "| TypeScript | ${{ needs.typecheck.result }} |"
+            echo "| Vitest (835 tests) | ${{ needs.vitest.result }} |"
+            echo "| Python validators (108 checks) | ${{ needs.python-validators.result }} |"
+            echo "| Dependency + license scan | ${{ needs.scan.result }} |"
+            echo ""
+            echo "Baseline: Vitest 835/835 (52 files); Python 47+36+15+10=108; OSV viewer 0/261, desktop 0/266."
+            echo "Engineering prototype only — Gate H FAIL. Not approved for clinical/diagnostic use."
+          } >> "$GITHUB_STEP_SUMMARY"

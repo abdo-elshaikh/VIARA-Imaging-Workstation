@@ -22,6 +22,13 @@
  *                                                  bytes, application/octet-stream;
  *                                                  ?multipart=1 answers
  *                                                  multipart/related with one part)
+ *   POST /studies, POST /studies/:studyUID        STOW-RS — REAL
+ *                                                  persistence (P4, v0.2.0): parts are
+ *                                                  parsed and stored in memory; see
+ *                                                  splitMultipartRelated / storeInstance.
+ *                                                  QIDO-RS study entries carry
+ *                                                  IssuerOfPatientID (0010,0021) when
+ *                                                  the catalogue has one (B-13).
  *   GET /hang                                     never responds (timeout tests)
  *   GET /__test/bad-json/studies, /__test/object-json/studies
  *                                                  malformed bodies (client error taxonomy)
@@ -55,6 +62,9 @@
  *     { viewerToken: <renewedToken> }; the renewed token is then also
  *     accepted as a valid token (as a real renewal would be). With the
  *     expired token → 401 TOKEN_EXPIRED; without/with a wrong token → 401.
+ *   - STOW-RS in scoped mode: every uploaded part's StudyInstanceUID
+ *     must be in `scopedStudyUIDs` (and match a path UID when one is
+ *     given), else 403/400 and nothing is stored.
  * What is deliberately NOT mimicked: token issuance
  * (POST /api/pacs/viewer-session needs a staff JWT + exam access in
  * the database), JWT signature/expiry validation, branch checks, and
@@ -84,25 +94,22 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readDicomTags, tagAsString, tagAsNumber, readPixelDataBytes } from './dicom-patch.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DATASETS_DIR = path.resolve(__dirname, '..', '..', '..', 'datasets');
 const GROUND_TRUTH_PATH = path.join(DATASETS_DIR, 'ground-truth.json');
 
 const SOP_CLASS_CT = '1.2.840.10008.5.1.4.1.1.2';
-const PIXEL_DATA_TAG = Buffer.from([0xe0, 0x7f, 0x10, 0x00]); // (7FE0,0010) little-endian
+
+/** P4 (v0.2.0) — STOW-RS failure reasons (DICOM PS3.18, Table 10.5-1). */
+const STOW_FAILURE_PROCESSING = 0x0110; // Processing failure (unparseable / missing UIDs / unsupported part)
+const STOW_FAILURE_DUPLICATE = 0x0210; // Duplicate SOP Instance
+/** P4 — in-memory STOW store bound: the mock keeps stored bytes in RAM. */
+const STOW_MAX_BODY_BYTES = 512 * 1024 * 1024;
 
 function loadGroundTruth() {
   return JSON.parse(fs.readFileSync(GROUND_TRUTH_PATH, 'utf8'));
-}
-
-/** Extract raw PixelData bytes from an Implicit VR LE synthetic .dcm file. */
-function readPixelData(filePath) {
-  const buf = fs.readFileSync(filePath);
-  const at = buf.indexOf(PIXEL_DATA_TAG);
-  if (at < 0) throw new Error(`PixelData tag not found in ${filePath}`);
-  const length = buf.readUInt32LE(at + 4);
-  return buf.subarray(at + 8, at + 8 + length);
 }
 
 function attr(vr, values) {
@@ -114,9 +121,19 @@ function buildCatalogue() {
   const gt = loadGroundTruth();
   const studies = [];
   const fileBySop = new Map(); // sopUID -> { studyUID, seriesUID, filePath }
+  // P4 (v0.2.0): STOW-RS store — sopUID -> { studyUID, seriesUID, bytes }.
+  // Stored instances live in the same `studies` catalogue as the
+  // built-ins (see storeInstance), so QIDO/WADO see them immediately.
+  const storedBySop = new Map();
 
-  function addStudy({ studyUID, patientName, patientID, series }) {
-    studies.push({ studyUID, patientName, patientID, series });
+  // P4 — IssuerOfPatientID (0010,0021) carried by the built-in
+  // catalogue, so the wire can prove issuer handling (B-13): the
+  // phantom and ROI studies and isolation study A were issued by
+  // VIARA-HOSP-A; isolation study B by VIARA-HOSP-B. The values are
+  // synthetic (same file as the PatientIDs) and are NOT read from
+  // the .dcm files, which carry no (0010,0021) tag.
+  function addStudy({ studyUID, patientName, patientID, issuer, series }) {
+    studies.push({ studyUID, patientName, patientID, issuer, series });
   }
 
   // Phantom study: main series (5 slices) + oblique series (1 slice).
@@ -128,7 +145,7 @@ function buildCatalogue() {
       instances: gt.series.main.sop_instance_uids.map((sopUID, i) => {
         const file = path.join(DATASETS_DIR, gt.series.main.directory, gt.series.main.files[i]);
         fileBySop.set(sopUID, { studyUID: gt.study_instance_uid, seriesUID: gt.series.main.series_instance_uid, filePath: file });
-        return { sopUID, instanceNumber: i + 1, file };
+        return { sopUID, instanceNumber: i + 1, file, rows: 256, columns: 256, frames: 1 };
       }),
     },
     {
@@ -140,6 +157,9 @@ function buildCatalogue() {
           sopUID: gt.series.oblique_anisotropic.sop_instance_uid,
           instanceNumber: 1,
           file: path.join(DATASETS_DIR, gt.series.oblique_anisotropic.directory, gt.series.oblique_anisotropic.files[0]),
+          rows: 256,
+          columns: 256,
+          frames: 1,
         },
       ],
     },
@@ -153,6 +173,7 @@ function buildCatalogue() {
     studyUID: gt.study_instance_uid,
     patientName: gt.patient_name,
     patientID: gt.patient_id,
+    issuer: 'VIARA-HOSP-A',
     series: phantomSeries,
   });
 
@@ -164,12 +185,13 @@ function buildCatalogue() {
     studyUID: roi.study_instance_uid,
     patientName: roi.patient_name,
     patientID: roi.patient_id,
+    issuer: 'VIARA-HOSP-A',
     series: [
       {
         seriesUID: roi.series_instance_uid,
         seriesNumber: roi.series_number,
         modality: 'CT',
-        instances: [{ sopUID: roi.sop_instance_uid, instanceNumber: 1, file: roiFile }],
+        instances: [{ sopUID: roi.sop_instance_uid, instanceNumber: 1, file: roiFile, rows: 256, columns: 256, frames: 1 }],
       },
     ],
   });
@@ -183,18 +205,21 @@ function buildCatalogue() {
       instances: iso.sop_instance_uids.map((sopUID, i) => {
         const file = path.join(DATASETS_DIR, iso.directory, iso.files[i]);
         fileBySop.set(sopUID, { studyUID: iso.study_instance_uid, seriesUID: iso.series_instance_uid, filePath: file });
-        return { sopUID, instanceNumber: i + 1, file };
+        return { sopUID, instanceNumber: i + 1, file, rows: 256, columns: 256, frames: 1 };
       }),
     };
     addStudy({
       studyUID: iso.study_instance_uid,
       patientName: iso.patient_name,
       patientID: iso.patient_id,
+      // P4 (B-13): A and B deliberately carry DIFFERENT issuers so
+      // the wire shows the field varying across studies.
+      issuer: iso.label === 'B' ? 'VIARA-HOSP-B' : 'VIARA-HOSP-A',
       series: [series],
     });
   }
 
-  return { studies, fileBySop };
+  return { studies, fileBySop, storedBySop };
 }
 
 function studyJson(study) {
@@ -206,6 +231,14 @@ function studyJson(study) {
     '00080061': attr('CS', ['CT']),
     '00201206': attr('IS', [instanceCount]),
   };
+  // P4 (B-13): IssuerOfPatientID (0010,0021) is emitted when the
+  // catalogue carries one — STOWed studies carry the issuer parsed
+  // from the uploaded file; built-ins carry the synthetic issuers
+  // assigned in buildCatalogue. Absent issuer stays absent (never
+  // invented), so a missing-authority refusal stays observable.
+  if (typeof study.issuer === 'string' && study.issuer !== '') {
+    entry['00100021'] = attr('LO', [study.issuer]);
+  }
   return entry;
 }
 
@@ -226,9 +259,9 @@ function instanceJson(study, series, instance) {
     '00080018': attr('UI', [instance.sopUID]),
     '00080016': attr('UI', [SOP_CLASS_CT]),
     '00200013': attr('IS', [instance.instanceNumber]),
-    '00280010': attr('US', [256]),
-    '00280011': attr('US', [256]),
-    '00280008': attr('IS', [1]),
+    '00280010': attr('US', [instance.rows ?? 256]),
+    '00280011': attr('US', [instance.columns ?? 256]),
+    '00280008': attr('IS', [instance.frames ?? 1]),
   };
 }
 
@@ -243,6 +276,136 @@ function sendError(res, status, message) {
 }
 
 /**
+ * P4 (v0.2.0) — STOW-RS persistence.
+ *
+ * Split a multipart/related body into parts. Returns
+ * `{ parts: [{ contentType, payload }] }` or `{ error }`. Each part
+ * header block is parsed case-insensitively; the payload is the raw
+ * bytes between the blank line after the headers and the CRLF before
+ * the next boundary. The closing `--boundary--` delimiter ends the
+ * body; preamble/epilogue bytes are ignored.
+ */
+function splitMultipartRelated(body, boundary) {
+  const delimiter = Buffer.from(`--${boundary}`);
+  const parts = [];
+  let pos = 0;
+  for (;;) {
+    const at = body.indexOf(delimiter, pos);
+    if (at < 0) {
+      if (parts.length === 0) return { error: 'multipart body contains no boundary delimiter' };
+      break;
+    }
+    const after = at + delimiter.length;
+    if (body.subarray(after, after + 2).toString('latin1') === '--') break; // closing delimiter
+    let p = after;
+    if (body[p] === 0x0d && body[p + 1] === 0x0a) p += 2;
+    else if (body[p] === 0x0a) p += 1;
+    else return { error: 'malformed multipart delimiter line' };
+    const headerEnd = body.indexOf(Buffer.from('\r\n\r\n'), p);
+    if (headerEnd < 0) return { error: 'multipart part has no header terminator' };
+    const headers = {};
+    for (const line of body.toString('latin1', p, headerEnd).split('\r\n')) {
+      const colon = line.indexOf(':');
+      if (colon > 0) headers[line.slice(0, colon).trim().toLowerCase()] = line.slice(colon + 1).trim();
+    }
+    const payloadStart = headerEnd + 4;
+    const next = body.indexOf(delimiter, payloadStart);
+    if (next < 0) return { error: 'multipart part is unterminated' };
+    let payloadEnd = next;
+    if (payloadEnd >= 2 && body[payloadEnd - 2] === 0x0d && body[payloadEnd - 1] === 0x0a) payloadEnd -= 2;
+    parts.push({ contentType: headers['content-type'] ?? '', payload: body.subarray(payloadStart, payloadEnd) });
+    pos = next;
+  }
+  if (parts.length === 0) return { error: 'multipart body contains no parts' };
+  return { parts };
+}
+
+/** Tags the mock reads from an uploaded Part-10 file to index it. */
+const STOW_INDEX_TAGS = [
+  '00080016', // SOPClassUID
+  '00080018', // SOPInstanceUID
+  '00080060', // Modality
+  '00100010', // PatientName
+  '00100020', // PatientID
+  '00100021', // IssuerOfPatientID
+  '0020000D', // StudyInstanceUID
+  '0020000E', // SeriesInstanceUID
+  '00200011', // SeriesNumber
+  '00200013', // InstanceNumber
+  '00280010', // Rows
+  '00280011', // Columns
+  '00280008', // NumberOfFrames
+];
+
+/**
+ * Index one uploaded Part-10 payload into the catalogue. Returns
+ * `{ ok: true, sopUID, sopClassUID, studyUID, seriesUID }` on success
+ * or `{ ok: false, reason, detail, sopUID?, sopClassUID? }` for the
+ * Failed SOP Sequence. Rules (documented in the header):
+ *   - unparseable file / missing required UID -> 0x0110, nothing stored;
+ *   - SOP Instance UID already present (built-in or stored) -> 0x0210,
+ *     nothing overwritten — a re-STOW never silently replaces pixels;
+ *   - otherwise the instance is stored IN MEMORY (bytes + index) and
+ *     is immediately visible to QIDO-RS and WADO-RS.
+ */
+function storeInstance(payload, studies, fileBySop, storedBySop) {
+  let tags;
+  try {
+    tags = readDicomTags(payload, STOW_INDEX_TAGS);
+  } catch (err) {
+    return { ok: false, reason: STOW_FAILURE_PROCESSING, detail: `not a parseable Part-10 file: ${err.message}` };
+  }
+  const sopUID = tagAsString(tags.get('00080018'));
+  const sopClassUID = tagAsString(tags.get('00080016'));
+  const studyUID = tagAsString(tags.get('0020000d'));
+  const seriesUID = tagAsString(tags.get('0020000e'));
+  if (!sopUID || !studyUID || !seriesUID || !sopClassUID) {
+    return {
+      ok: false,
+      reason: STOW_FAILURE_PROCESSING,
+      detail: 'missing required UID (SOPInstanceUID, StudyInstanceUID, SeriesInstanceUID or SOPClassUID)',
+      sopUID,
+      sopClassUID,
+    };
+  }
+  if (fileBySop.has(sopUID) || storedBySop.has(sopUID)) {
+    return { ok: false, reason: STOW_FAILURE_DUPLICATE, detail: 'SOP Instance UID already stored', sopUID, sopClassUID };
+  }
+  let study = studies.find((s) => s.studyUID === studyUID);
+  if (!study) {
+    study = {
+      studyUID,
+      patientName: tagAsString(tags.get('00100010')) ?? '',
+      patientID: tagAsString(tags.get('00100020')) ?? '',
+      issuer: tagAsString(tags.get('00100021')),
+      series: [],
+    };
+    studies.push(study);
+  }
+  let series = study.series.find((se) => se.seriesUID === seriesUID);
+  if (!series) {
+    series = {
+      seriesUID,
+      seriesNumber: tagAsNumber(tags.get('00200011'), 'IS') ?? study.series.length + 1,
+      modality: tagAsString(tags.get('00080060')) ?? 'CT',
+      instances: [],
+    };
+    study.series.push(series);
+  }
+  const bytes = Buffer.from(payload);
+  series.instances.push({
+    sopUID,
+    instanceNumber: tagAsNumber(tags.get('00200013'), 'IS') ?? series.instances.length + 1,
+    rows: tagAsNumber(tags.get('00280010'), 'US') ?? 0,
+    columns: tagAsNumber(tags.get('00280011'), 'US') ?? 0,
+    frames: tagAsNumber(tags.get('00280008'), 'IS') ?? 1,
+    bytes,
+  });
+  storedBySop.set(sopUID, { studyUID, seriesUID, bytes });
+  return { ok: true, sopUID, sopClassUID, studyUID, seriesUID };
+}
+
+/**
  * Start the mock server on 127.0.0.1 (port 0 = ephemeral).
  * Resolves to { url, port, requests, close }.
  * `requests` is the live array of recorded requests:
@@ -251,7 +414,7 @@ function sendError(res, status, message) {
  *   { scopedToken, scopedStudyUIDs, expiredToken, renewedToken }.
  */
 export function startMockDicomwebServer(port = 0, options = {}) {
-  const { studies, fileBySop } = buildCatalogue();
+  const { studies, fileBySop, storedBySop } = buildCatalogue();
   const requests = [];
   const sockets = new Set();
   // G1 scoped mode: opaque test tokens only — never real credentials.
@@ -357,24 +520,112 @@ export function startMockDicomwebServer(port = 0, options = {}) {
       return;
     }
 
-    // STOW-RS: POST /studies or POST /studies/:studyUID
+    // STOW-RS: POST /studies or POST /studies/:studyUID — P4 (v0.2.0):
+    // REAL persistence. Each application/dicom part is parsed and
+    // indexed into the catalogue (see storeInstance); a stored
+    // instance is immediately retrievable via QIDO-RS/WADO-RS with
+    // byte-identical bytes. Response is the DICOM PS3.18 STOW-RS
+    // result: Referenced SOP Sequence (0008,1199) for stored
+    // instances, Failed SOP Sequence (0008,1198) for rejected ones —
+    // 200 when all stored, 202 when any failed. Scope (scoped mode):
+    // every part's StudyInstanceUID must be in the token scope and
+    // must match a path UID when one is given, else 403/400 and
+    // NOTHING is stored. Only application/dicom parts are supported:
+    // a DICOM-JSON-metadata + bulk-data upload is refused 415 (the
+    // viewer client only ever sends application/dicom parts).
     if (req.method === 'POST' && (pathname === '/studies' || /^\/studies\/[^/]+$/.test(pathname))) {
       const chunks = [];
-      req.on('data', (chunk) => chunks.push(chunk));
+      let bodyBytes = 0;
+      let bodyTooLarge = false;
+      req.on('data', (chunk) => {
+        bodyBytes += chunk.length;
+        if (bodyBytes > STOW_MAX_BODY_BYTES) bodyTooLarge = true;
+        else chunks.push(chunk);
+      });
       req.on('end', () => {
-        const bodyBuf = Buffer.concat(chunks);
-        const ct = String(req.headers['content-type'] ?? '');
-        if (!ct.toLowerCase().includes('multipart/related')) {
-          sendError(res, 415, 'STOW-RS requires multipart/related Content-Type');
+        if (bodyTooLarge) {
+          sendError(res, 413, `STOW-RS body exceeds the mock limit of ${STOW_MAX_BODY_BYTES} bytes`);
           return;
         }
-        sendJson(res, 200, {
-          '00081199': {
-            vr: 'SQ',
-            Value: [{ '00081150': { vr: 'UI', Value: ['1.2.840.10008.5.1.4.1.1.2'] } }],
-          },
-          storedBytes: bodyBuf.length,
-        });
+        const bodyBuf = Buffer.concat(chunks);
+        const ct = String(req.headers['content-type'] ?? '');
+        const boundaryMatch = /boundary=(?:"([^"]+)"|([^;]+))/i.exec(ct);
+        const boundary = (boundaryMatch?.[1] ?? boundaryMatch?.[2] ?? '').trim();
+        if (!ct.toLowerCase().includes('multipart/related') || !boundary) {
+          sendError(res, 415, 'STOW-RS requires multipart/related Content-Type with a boundary');
+          return;
+        }
+        const split = splitMultipartRelated(bodyBuf, boundary);
+        if (split.error) {
+          sendError(res, 400, `Malformed STOW-RS multipart body: ${split.error}`);
+          return;
+        }
+        const pathStudyUID = pathname === '/studies' ? null : decodeURIComponent(pathname.split('/')[2]);
+        // Scoped mode: the path UID (when present) is scope-checked
+        // before any part is parsed, exactly like the GET path rule.
+        if (scopedToken && pathStudyUID !== null && !scopedStudyUIDs.has(pathStudyUID)) {
+          sendError(res, 403, 'PACS viewer session is not scoped to this study');
+          return;
+        }
+        // Parse every part first: an out-of-scope or path-mismatched
+        // part refuses the WHOLE request and stores nothing.
+        const parsed = [];
+        for (const part of split.parts) {
+          const mediaType = part.contentType.split(';')[0].trim().toLowerCase();
+          if (mediaType !== 'application/dicom') {
+            sendError(res, 415, `Mock STOW-RS supports application/dicom parts only (got ${mediaType || '(no Content-Type)'}); DICOM-JSON metadata + bulk-data uploads are not implemented`);
+            return;
+          }
+          let tags;
+          try {
+            tags = readDicomTags(part.payload, STOW_INDEX_TAGS);
+          } catch (err) {
+            parsed.push({ part, tags: null, error: `not a parseable Part-10 file: ${err.message}` });
+            continue;
+          }
+          const partStudyUID = tagAsString(tags.get('0020000d'));
+          if (pathStudyUID !== null && partStudyUID !== null && partStudyUID !== pathStudyUID) {
+            sendError(res, 400, `STOW-RS part StudyInstanceUID ${partStudyUID} does not match the path study ${pathStudyUID}`);
+            return;
+          }
+          if (scopedToken && partStudyUID !== null && !scopedStudyUIDs.has(partStudyUID)) {
+            sendError(res, 403, 'PACS viewer session is not scoped to this study');
+            return;
+          }
+          parsed.push({ part, tags, error: null });
+        }
+        const stored = [];
+        const failed = [];
+        for (const { part, error } of parsed) {
+          if (error) {
+            failed.push({ '00081197': { vr: 'US', Value: [STOW_FAILURE_PROCESSING] } });
+            continue;
+          }
+          const result = storeInstance(part.payload, studies, fileBySop, storedBySop);
+          if (result.ok) {
+            const host = req.headers.host ?? '127.0.0.1';
+            const retrieveURL = `http://${host}/studies/${encodeURIComponent(result.studyUID)}/series/${encodeURIComponent(result.seriesUID)}/instances/${encodeURIComponent(result.sopUID)}`;
+            stored.push({
+              '00081150': { vr: 'UI', Value: [result.sopClassUID] },
+              '00081155': { vr: 'UI', Value: [result.sopUID] },
+              '00081190': { vr: 'UR', Value: [retrieveURL] },
+            });
+          } else {
+            const item = {
+              '00081197': { vr: 'US', Value: [result.reason] },
+            };
+            if (result.sopClassUID) item['00081150'] = { vr: 'UI', Value: [result.sopClassUID] };
+            if (result.sopUID) item['00081155'] = { vr: 'UI', Value: [result.sopUID] };
+            failed.push(item);
+          }
+        }
+        const host = req.headers.host ?? '127.0.0.1';
+        const response = {
+          '00081190': { vr: 'UR', Value: [`http://${host}/studies`] },
+          '00081199': { vr: 'SQ', Value: stored },
+        };
+        if (failed.length > 0) response['00081198'] = { vr: 'SQ', Value: failed };
+        sendJson(res, failed.length > 0 ? 202 : 200, response);
       });
       return;
     }
@@ -387,7 +638,7 @@ export function startMockDicomwebServer(port = 0, options = {}) {
     }
 
     if (req.method !== 'GET') {
-      sendError(res, 405, 'Only GET is supported by the mock server');
+      sendError(res, 405, 'Only GET, and STOW-RS POST /studies[/:studyUID], are supported by the mock server');
       return;
     }
 
@@ -408,7 +659,17 @@ export function startMockDicomwebServer(port = 0, options = {}) {
           sendError(res, 403, 'PACS viewer session is not scoped to this study');
           return;
         }
-        sendJson(res, 200, studies.filter((s) => requested.includes(s.studyUID)).map(studyJson));
+        // P4 (v0.2.0): scope first, then the same QIDO filters as the
+        // unscoped branch — a PatientID filter cannot pull a study
+        // outside the requested (in-scope) UIDs into the answer.
+        let scopedList = studies.filter((s) => requested.includes(s.studyUID));
+        const scopedPatientID = url.searchParams.get('PatientID');
+        const scopedPatientName = url.searchParams.get('PatientName');
+        const scopedModality = url.searchParams.get('Modality');
+        if (scopedPatientID) scopedList = scopedList.filter((s) => s.patientID === scopedPatientID);
+        if (scopedPatientName) scopedList = scopedList.filter((s) => s.patientName.includes(scopedPatientName));
+        if (scopedModality) scopedList = scopedList.filter((s) => s.series.some((se) => se.modality === scopedModality));
+        sendJson(res, 200, scopedList.map(studyJson));
         return;
       }
       let list = studies;
@@ -416,6 +677,12 @@ export function startMockDicomwebServer(port = 0, options = {}) {
       const patientName = url.searchParams.get('PatientName');
       const modality = url.searchParams.get('Modality');
       const studyDate = url.searchParams.get('StudyDate');
+      // P4 (v0.2.0): QIDO StudyInstanceUID(s) filter (the unscoped
+      // branch previously ignored it and returned the whole list).
+      const studyUIDsRaw =
+        url.searchParams.get('StudyInstanceUIDs') ?? url.searchParams.get('StudyInstanceUID') ?? '';
+      const studyUIDs = [...new Set(studyUIDsRaw.split(',').map((u) => u.trim()).filter(Boolean))];
+      if (studyUIDs.length > 0) list = list.filter((s) => studyUIDs.includes(s.studyUID));
       if (patientID) list = list.filter((s) => s.patientID === patientID);
       if (patientName) list = list.filter((s) => s.patientName.includes(patientName));
       if (modality) list = list.filter((s) => s.series.some((se) => se.modality === modality));
@@ -471,7 +738,7 @@ export function startMockDicomwebServer(port = 0, options = {}) {
             sendError(res, 404, `Frame not found: ${parts[7]} (single-frame instances only)`);
             return;
           }
-          const pixels = readPixelData(instance.file);
+          const pixels = readPixelDataBytes(instance.bytes ?? fs.readFileSync(instance.file));
           if (url.searchParams.get('multipart') === '1') {
             const boundary = 'viara-mock-boundary';
             const head = Buffer.from(
@@ -491,9 +758,10 @@ export function startMockDicomwebServer(port = 0, options = {}) {
           res.end(pixels);
           return;
         }
-        // GET .../instances/:sopUID — whole DICOM file.
+        // GET .../instances/:sopUID — whole DICOM file (P4: a STOWed
+        // instance returns its stored bytes verbatim).
         if (parts.length === 6) {
-          const file = fs.readFileSync(instance.file);
+          const file = instance.bytes ?? fs.readFileSync(instance.file);
           res.writeHead(200, { 'Content-Type': 'application/dicom', 'Content-Length': file.length });
           res.end(file);
           return;

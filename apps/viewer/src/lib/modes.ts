@@ -143,7 +143,7 @@ export const MODE_CAPABILITY_KEYS: readonly (keyof ModeCapabilities)[] = [
 /**
  * The capability matrix, as DATA (modes.md §2). `web` and `desktop`
  * share the full row in this workstream (see the header note);
- * `patient` is read-only: 6 allowed, 11 refused. `reportView` is
+ * `patient` is read-only: 6 allowed, 12 refused. `reportView` is
  * true ONLY for patient — PatientView (M4) is the report panel;
  * web/desktop have no report panel yet.
  */

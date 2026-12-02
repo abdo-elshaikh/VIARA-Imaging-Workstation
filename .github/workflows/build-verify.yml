@@ -1,0 +1,101 @@
+# VIARA Imaging Workstation — Build + mount verification (v0.2.0, P5)
+#
+# Produces the exact production viewer dist and proves it mounts before
+# anything else may consume it. This is the REQUIRED shipping step
+# (apps/viewer README, `npm run build:verified`):
+#   1. `npm run build` (tsc -b + vite build),
+#   2. serve dist/ over HTTP on 127.0.0.1,
+#   3. load it in headless Chromium, wait for the mount signal
+#      ('Viewer ready' + populated #root),
+#   4. drive a first interaction: import the 5-file synthetic CT
+#      phantom, wait for Slice 1/5, change frame to Slice 3/5.
+# A build that does not mount here must never be shipped, packaged
+# into the desktop shell, or zipped for the GPU-machine test.
+# The dist is uploaded as an artifact with its SHA-256 so downstream
+# jobs (packaging, provenance) can verify they use this exact build.
+#
+# LIVE EXECUTION IS BLOCKED: never run on GitHub. A live run requires
+# pushing this directory to GitHub, which the user has NOT authorized.
+
+name: Build and mount verification
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-verify-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-verify:
+    name: Build + mount gate + SHA-256
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      LIBGL_ALWAYS_SOFTWARE: "1"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Setup Node.js 24
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: |
+            apps/viewer/package-lock.json
+            tests/headless/package-lock.json
+      - name: Install viewer + harness dependencies (npm ci)
+        run: |
+          npm --prefix apps/viewer ci --no-audit --no-fund
+          npm --prefix tests/headless ci --no-audit --no-fund
+      # playwright-core ships no browser; the mount gate needs one.
+      - name: Install Playwright Chromium 1.49.1
+        working-directory: tests/headless
+        run: npx --yes playwright@1.49.1 install chromium --with-deps
+      # Baseline dist (2026-12-02): apps/viewer/dist/assets/index-CdvEGHc6.js
+      # md5 7231b5c063e260d9b8057a8dadb8d4ec, mount gate PASS.
+      - name: Build + mount gate
+        working-directory: apps/viewer
+        run: npm run build:verified
+      - name: SHA-256 the exact dist
+        run: |
+          (cd apps/viewer/dist && find . -type f -exec sha256sum {} + | sort -k 2) \
+            > dist-SHA256SUMS.txt
+          cat dist-SHA256SUMS.txt
+          echo "--- bundle ---"
+          ls -la apps/viewer/dist/assets/
+      - name: Upload verified dist
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: viewer-dist
+          path: apps/viewer/dist
+          if-no-files-found: error
+          retention-days: 90
+      - name: Upload dist checksums
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: viewer-dist-SHA256SUMS
+          path: dist-SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 90
+      - name: Workflow summary
+        if: always()
+        run: |
+          {
+            echo "## Build + mount verification — ${{ github.sha }}"
+            echo ""
+            echo "Result: ${{ job.status }}"
+            echo ""
+            echo "Baseline dist: index-CdvEGHc6.js md5 7231b5c063e260d9b8057a8dadb8d4ec"
+            echo ""
+            cat dist-SHA256SUMS.txt 2>/dev/null || echo "(checksums unavailable — build failed)"
+          } >> "$GITHUB_STEP_SUMMARY"

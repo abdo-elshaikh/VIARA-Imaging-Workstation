@@ -284,11 +284,11 @@ export default function InspectorSidebar(props: InspectorSidebarProps) {
       </div>
       {auditError && (
         <div className="import-errors" role="alert">
-          <strong>Audit log error:</strong> {auditError}
+          <strong>{t(preferences.language, 'inspAuditError')}</strong> {auditError}
         </div>
       )}
       <div className={`inspector-pane${activeTab === 'info' ? '' : ' is-tab-hidden'}`}>
-        <MetadataPanel image={currentImage} />
+        <MetadataPanel image={currentImage} language={preferences.language} />
         <ExportPanel
           metadata={buildExportMetadata({
             studyUID: currentImage?.studyInstanceUID,
@@ -301,11 +301,12 @@ export default function InspectorSidebar(props: InspectorSidebarProps) {
           label={exportLabel()}
           onDownload={onExportPng}
           disabled={!canExport(activeImagesCount > 0)}
-          reason="No image loaded in this viewport."
+          language={preferences.language}
+          reason={t(preferences.language, 'inspExportNoImage')}
         />
         {exportError ? (
           <div className="import-errors" role="alert">
-            PNG export failed: {exportError}
+            {t(preferences.language, 'inspExportFailed')} {exportError}
           </div>
         ) : null}
       </div>
@@ -335,6 +336,7 @@ export default function InspectorSidebar(props: InspectorSidebarProps) {
           onClearStudy={onClearStudyData}
           persistenceBackend={persistenceBackend}
           persistenceStatus={persistenceStatus}
+          language={preferences.language}
         />
       </div>
       <div className={`inspector-pane${activeTab === 'advanced' ? '' : ' is-tab-hidden'}`}>
@@ -365,6 +367,7 @@ export default function InspectorSidebar(props: InspectorSidebarProps) {
           onKeepLargestComponent={onKeepLargestComponent}
           onExportStl={onExportStl}
           onExportDicomSeg={onExportDicomSeg}
+          language={preferences.language}
         />
         <RegistrationPanel
           seriesOptions={seriesOptions}
@@ -395,6 +398,7 @@ export default function InspectorSidebar(props: InspectorSidebarProps) {
           onFitMethodChange={onFitMethodChange}
           fusionMode={fusionMode}
           onFusionModeChange={onFusionModeChange}
+          language={preferences.language}
         />
       </div>
       <div className={`inspector-pane${activeTab === 'system' ? '' : ' is-tab-hidden'}`}>
@@ -404,8 +408,8 @@ export default function InspectorSidebar(props: InspectorSidebarProps) {
           open={prefsOpen}
           onToggleOpen={onTogglePrefsOpen}
         />
-        <DicomWebSettings launchActive={launchActive} onOpenStudy={onOpenDicomWebStudy} />
-        <AuditLog />
+        <DicomWebSettings launchActive={launchActive} onOpenStudy={onOpenDicomWebStudy} language={preferences.language} />
+        <AuditLog language={preferences.language} />
       </div>
     </aside>
   );

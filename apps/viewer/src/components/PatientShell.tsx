@@ -19,6 +19,7 @@ import type { ModeCapabilities } from '../lib/modes';
 import type { ModeGuardFn, PatientRestrictedAction } from '../lib/patientScope';
 import type { KeyImage } from '../lib/persistence';
 import type { MouseBindings } from '../lib/shortcuts';
+import type { UiLanguage } from '../lib/i18n';
 import type { WindowPreset } from '../lib/windowing';
 import ErrorBoundary from './ErrorBoundary';
 import PatientView, { type PatientSeriesOption, type PatientStudyInfo, type PatientTool } from './PatientView';
@@ -34,6 +35,9 @@ export interface PatientShellProps {
   frameIndex: number;
   onFrameChange: (index: number, image: ParsedDicom | null) => void;
   onVoiChange: (voi: Voi) => void;
+  /** P2 (v0.2.0) — UI language for the patient viewport chrome;
+      optional, defaults to English (P3 wires preferences.language). */
+  language?: UiLanguage;
   activeTool: ActiveTool;
   onToolChange: (tool: PatientTool) => void;
   ready: boolean;
@@ -76,6 +80,7 @@ export default function PatientShell(props: PatientShellProps) {
     frameIndex,
     onFrameChange,
     onVoiChange,
+    language,
     activeTool,
     onToolChange,
     ready,
@@ -132,6 +137,8 @@ export default function PatientShell(props: PatientShellProps) {
       cineFps={cineFps}
       frameIndex={frameIndex}
       onFrameChange={onFrameChange}
+      onVoiChange={onVoiChange}
+      language={language}
       measurements={[]}
       readOnlyHint
       onAddMeasurement={onRefusedMeasure}

@@ -508,10 +508,27 @@ try {
     await page.getByLabel('New preset window level').fill('100');
     await page.getByRole('button', { name: 'Add preset' }).click();
     await sleep(400);
-    const inSelect = await page.evaluate(() => {
-      const sel = document.querySelector('select[aria-label="Window preset"]');
-      return [...(sel?.options ?? [])].map((o) => o.textContent);
-    });
+    // P2 (v0.2.0, T7) — the toolbar preset picker is no longer a
+    // <select>: it is one button per preset inside the Window/Cine
+    // popover. The check's intent is unchanged (the custom preset is
+    // offered by the picker and survives a reload); only the DOM query
+    // follows the new control.
+    const presetButtonLabels = async () => {
+      const toggle = page.getByLabel('Window Level & Cine controls', { exact: true });
+      if ((await page.locator('.toolbar-group.toolbar-popover.is-open').count()) === 0) {
+        await toggle.click();
+        await sleep(300);
+      }
+      const labels = await page.evaluate(() =>
+        [...document.querySelectorAll('.toolbar-popover button[aria-label^="Window preset:"]')].map((b) => b.getAttribute('aria-label') ?? ''),
+      );
+      if ((await page.locator('.toolbar-group.toolbar-popover.is-open').count()) > 0) {
+        await toggle.click();
+        await sleep(200);
+      }
+      return labels;
+    };
+    const inSelect = await presetButtonLabels();
     check('W4-14 A4-15 custom preset appears in the toolbar preset select', inSelect.some((t) => t.includes('W4Test')), inSelect.join(' | '));
     const shortcutsPresent = await page.evaluate(() => {
       const table = document.querySelector('.prefs-shortcuts');
@@ -522,10 +539,7 @@ try {
     await page.reload({ waitUntil: 'domcontentloaded' });
     await page.getByText('Viewer ready', { exact: false }).first().waitFor({ timeout: 30000 });
     await sleep(500);
-    const persisted = await page.evaluate(() => {
-      const sel = document.querySelector('select[aria-label="Window preset"]');
-      return [...(sel?.options ?? [])].map((o) => o.textContent);
-    });
+    const persisted = await presetButtonLabels();
     check('W4-14 A4-15 custom preset persists across reload', persisted.some((t) => t.includes('W4Test')), persisted.join(' | '));
     // Re-import the phantom for the MPR legs (reload cleared the study).
     await importFiles(page, PHANTOM, 'Slice 1 / 5');
@@ -729,7 +743,10 @@ try {
     await p.goto('http://localhost:4173/?mode=patient', { waitUntil: 'domcontentloaded' });
     await p.locator('.patient-toolbar select').first().waitFor({ timeout: 30000 });
     const preset = await p.evaluate(() => {
-      const sel = document.querySelector('.patient-toolbar select[aria-label="Window preset"]');
+      // P2 (v0.2.0) — the patient preset select keeps its class; its
+      // aria-label is now the bilingual 'الإعداد الجاهز للنافذة /
+      // Window preset', so select by class, not by the old EN-only label.
+      const sel = document.querySelector('.patient-toolbar select.patient-preset-select');
       if (!sel) return null;
       const opt = sel.options[sel.selectedIndex];
       const cs = getComputedStyle(sel);

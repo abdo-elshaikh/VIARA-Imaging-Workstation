@@ -18,6 +18,8 @@ import type { KeyImage } from '../lib/persistence';
 import type { OverlayConfig } from '../lib/preferences';
 import type { MouseBindings } from '../lib/shortcuts';
 import type { SlotAssignment, SlotState } from '../lib/slots';
+import type { UiLanguage } from '../lib/i18n';
+import type { Voi } from './Viewport';
 import ErrorBoundary from './ErrorBoundary';
 import Viewport, {
   type ActiveTool,
@@ -46,6 +48,28 @@ export interface StackGridProps {
   viewportIdForSlot: (slot: number) => string;
   toolGroupIdForSlot: (slot: number) => string;
   handleFrameChange: (slot: number) => (index: number, image: ParsedDicom | null) => void;
+  /**
+   * P2 (v0.2.0) — stale WW/WL readout fix: per-slot live-VOI report
+   * from the Viewport (drag-driven). OPTIONAL until App wires it —
+   * App owns slot state; the P3 wiring request is one line in
+   * App.tsx (StackGrid usage): onVoiChange={(slot, voi) =>
+   * updateSlotState(slot, { voi })}. Until then the pill still shows
+   * the live drag values via the Viewport's local liveVoi.
+   */
+  onVoiChange?: (slot: number, voi: Voi) => void;
+  /**
+   * Wave 2 design pass — per-viewport cine transport (Design 1).
+   * Optional; App wires it to per-slot cine state. Until then the
+   * Viewport renders no transport buttons.
+   */
+  onCineToggle?: (slot: number) => void;
+  /**
+   * P2 (v0.2.0) — UI language for the viewport chrome. Optional so
+   * App still compiles; App threads preferences.language here (P3
+   * wiring request) — until then the English default preserves the
+   * legacy strings exactly.
+   */
+  language?: UiLanguage;
   handleAddMeasurement: (m: StoredMeasurement) => void;
   bookmarkKeyImage: (image: ParsedDicom, frameIndex: number) => void;
   handleDropSeries: (slot: number, studyUID: string, seriesUID: string) => void;
@@ -79,6 +103,9 @@ export default function StackGrid(props: StackGridProps) {
     viewportIdForSlot,
     toolGroupIdForSlot,
     handleFrameChange,
+    onVoiChange,
+    onCineToggle,
+    language,
     handleAddMeasurement,
     bookmarkKeyImage,
     handleDropSeries,
@@ -140,6 +167,9 @@ export default function StackGrid(props: StackGridProps) {
             cineFps={state.cineFps}
             frameIndex={state.frameIndex}
             onFrameChange={handleFrameChange(slot)}
+            onVoiChange={onVoiChange ? (voi) => onVoiChange(slot, voi) : undefined}
+            onCineToggle={onCineToggle ? () => onCineToggle(slot) : undefined}
+            language={language}
             measurements={slotMeasurements}
             onAddMeasurement={handleAddMeasurement}
             onBookmarkKeyImage={

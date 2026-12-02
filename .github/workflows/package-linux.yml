@@ -1,0 +1,126 @@
+# VIARA Imaging Workstation — Packaging: Linux AppImage (v0.2.0, P5)
+#
+# Builds the Linux desktop AppImage from the EXACT viewer dist produced
+# by build-verify.yml (verified by SHA-256 before packaging — a dist
+# that fails the mount gate can never be packaged).
+#
+# Steps mirror the verified local procedure (apps/desktop/package.json):
+#   npm run generate-notice && npm run build:main &&
+#   npm run copy-viewer-dist && electron-builder --linux
+# (script `dist:linux`). The AppImage is smoke-tested headless with
+# xvfb + ELECTRON_DISABLE_SANDBOX, then SHA-256-summed and uploaded as
+# an artifact. NO release is created and nothing is published.
+#
+# Baseline (2026-12-02): AppImage 128,761,832 bytes,
+# sha256 7165479f91cbe5b33f9b188eadd9fee870258819c4aae6e3289a9c807c464d18,
+# smoke exit 0 (mounted, 0 page errors), IPC 15/15, nav 7/7,
+# upgrade/rollback PASS.
+#
+# LIVE EXECUTION IS BLOCKED: never run on GitHub. A live run requires
+# pushing this directory to GitHub, which the user has NOT authorized.
+
+name: Package Linux AppImage
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Git ref to package (default: the workflow's own ref)"
+        required: false
+        default: ""
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: package-linux-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  package-linux:
+    name: AppImage (ubuntu, Electron 45)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      ELECTRON_DISABLE_SANDBOX: "1"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.ref || github.ref }}
+      - name: Setup Node.js 24
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: |
+            apps/viewer/package-lock.json
+            apps/desktop/package-lock.json
+            tests/headless/package-lock.json
+      - name: Install viewer + desktop + harness dependencies (npm ci)
+        run: |
+          npm --prefix apps/viewer ci --no-audit --no-fund
+          npm --prefix apps/desktop ci --no-audit --no-fund
+          npm --prefix tests/headless ci --no-audit --no-fund
+      - name: Install Playwright Chromium 1.49.1 (mount gate)
+        working-directory: tests/headless
+        run: npx --yes playwright@1.49.1 install chromium --with-deps
+      # Rebuild + mount-gate the viewer dist here so the packaged dist
+      # is provably the verified one even when this workflow runs alone.
+      - name: Build + mount-gate viewer dist
+        working-directory: apps/viewer
+        run: npm run build:verified
+      - name: Record viewer dist hash
+        run: |
+          sha256sum apps/viewer/dist/assets/*.js | tee viewer-dist-sha256.txt
+          md5sum apps/viewer/dist/assets/*.js | tee -a viewer-dist-sha256.txt
+      # electron-builder --linux (script `dist:linux`). Runs on the
+      # ubuntu runner; no Wine, no Windows tooling involved.
+      - name: Build AppImage
+        working-directory: apps/desktop
+        run: npm run dist:linux
+      - name: Verify packaged viewer-dist is byte-identical to apps/viewer/dist
+        run: diff -rq apps/viewer/dist apps/desktop/viewer-dist
+      # --appimage-extract-and-run: FUSE is not guaranteed on the
+      # runner (nor in this VM — direct execution fails with
+      # "AppImages require FUSE to run"), so extract-and-run is the
+      # smoke path. Verified locally 2026-12-02: exit 0.
+      - name: Smoke-test the AppImage (headless, xvfb)
+        working-directory: apps/desktop
+        run: |
+          ls -la release/*.AppImage
+          VIARA_DESKTOP_SMOKE_TEST=1 xvfb-run -a ./release/*.AppImage --appimage-extract-and-run --no-sandbox
+      - name: SHA-256 the AppImage
+        run: |
+          sha256sum apps/desktop/release/*.AppImage | tee appimage-SHA256SUMS.txt
+          stat -c '%n %s bytes' apps/desktop/release/*.AppImage
+      - name: Upload AppImage
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: viara-desktop-linux-appimage
+          path: apps/desktop/release/*.AppImage
+          if-no-files-found: error
+          retention-days: 90
+      - name: Upload checksums
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: appimage-SHA256SUMS
+          path: appimage-SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 90
+      - name: Workflow summary
+        if: always()
+        run: |
+          {
+            echo "## Linux AppImage — ${{ github.sha }}"
+            echo ""
+            echo "Result: ${{ job.status }}"
+            echo ""
+            cat viewer-dist-sha256.txt 2>/dev/null || true
+            cat appimage-SHA256SUMS.txt 2>/dev/null || echo "(AppImage checksums unavailable)"
+            echo ""
+            echo "Baseline: 128,761,832 bytes, sha256 7165479f91cbe5b33f9b188eadd9fee870258819c4aae6e3289a9c807c464d18"
+          } >> "$GITHUB_STEP_SUMMARY"

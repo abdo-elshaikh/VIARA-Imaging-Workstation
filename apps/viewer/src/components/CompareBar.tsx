@@ -3,6 +3,7 @@
  */
 
 import type { Study } from '../lib/dicom';
+import { t, type UiLanguage } from '../lib/i18n';
 import type { SyncEligibility } from '../lib/sync';
 import Icon from './Icon';
 
@@ -22,6 +23,8 @@ interface Props {
   onChangeLinkWindow: (v: boolean) => void;
   onStartComparison: () => void;
   onExitComparison: () => void;
+  /** P2 (v0.2.0) — UI language; optional, defaults to English. */
+  language?: UiLanguage;
 }
 
 export default function CompareBar({
@@ -40,32 +43,34 @@ export default function CompareBar({
   onChangeLinkWindow,
   onStartComparison,
   onExitComparison,
+  language = 'en',
 }: Props) {
+  const lang: UiLanguage = language;
   if (visibleStudies.length < 2 && !compareMode) {
     return (
       <div className="comparison-picker mp-group comparison-compact">
-        <div className="mp-group-title">Compare studies</div>
+        <div className="mp-group-title">{t(lang, 'cmpTitle')}</div>
         <button
           type="button"
           className="mp-mini"
           disabled
-          title="Import a second study of the same patient to enable side-by-side comparison"
+          title={t(lang, 'cmpEnableTitle')}
         >
           <Icon name="compare" />
-          <span>Compare</span>
+          <span>{t(lang, 'cmpCompare')}</span>
         </button>
-        <p className="panel-note">Import a second study of the same patient to compare.</p>
+        <p className="panel-note">{t(lang, 'cmpNote')}</p>
       </div>
     );
   }
 
   return (
     <div className="comparison-picker mp-group">
-      <div className="mp-group-title">Compare studies</div>
+      <div className="mp-group-title">{t(lang, 'cmpTitle')}</div>
       <label className="comparison-row">
-        Current
+        {t(lang, 'cmpCurrent')}
         <select
-          aria-label="Current study for comparison"
+          aria-label={t(lang, 'cmpCurrentAria')}
           value={currentStudyUID ?? selectedStudyUID ?? ''}
           onChange={(e) => onChangeCurrent(e.target.value || null)}
         >
@@ -77,9 +82,9 @@ export default function CompareBar({
         </select>
       </label>
       <label className="comparison-row">
-        Prior
+        {t(lang, 'cmpPrior')}
         <select
-          aria-label="Prior study for comparison"
+          aria-label={t(lang, 'cmpPriorAria')}
           value={
             priorStudyUID ??
             visibleStudies.find(
@@ -89,7 +94,7 @@ export default function CompareBar({
           }
           onChange={(e) => onChangePrior(e.target.value || null)}
         >
-          <option value="">— pick a prior study —</option>
+          <option value="">{t(lang, 'cmpPickPrior')}</option>
           {visibleStudies.map((s) => (
             <option key={s.studyInstanceUID} value={s.studyInstanceUID}>
               {s.patientName ?? s.patientID ?? s.studyInstanceUID} · {s.studyDate ?? '—'}
@@ -100,7 +105,7 @@ export default function CompareBar({
       {compareMode ? (
         <button onClick={onExitComparison}>
           <Icon name="arrowLeft" />
-          <span>Exit comparison</span>
+          <span>{t(lang, 'cmpExit')}</span>
         </button>
       ) : (
         <button
@@ -108,16 +113,16 @@ export default function CompareBar({
           disabled={visibleStudies.length < 2}
           title={
             visibleStudies.length < 2
-              ? 'Select two different studies of the same patient — import a second study to compare'
-              : 'Compare the current and prior studies'
+              ? t(lang, 'cmpNeedTwoTitle')
+              : t(lang, 'cmpCompareTitle')
           }
         >
           <Icon name="compare" />
-          <span>Compare</span>
+          <span>{t(lang, 'cmpCompare')}</span>
         </button>
       )}
       {visibleStudies.length < 2 && !compareMode && (
-        <p className="empty-note">Import a second study of the same patient to compare.</p>
+        <p className="empty-note">{t(lang, 'cmpNote')}</p>
       )}
       {compareMode && syncEligibilityResult ? (
         <div className="comparison-sync-controls">
@@ -128,7 +133,7 @@ export default function CompareBar({
               disabled={!syncEligibilityResult.scroll}
               onChange={(e) => onChangeLinkScroll(e.target.checked)}
             />{' '}
-            Link scroll
+            {t(lang, 'cmpLinkScroll')}
           </label>
           <label>
             <input
@@ -136,7 +141,7 @@ export default function CompareBar({
               checked={linkWindow}
               onChange={(e) => onChangeLinkWindow(e.target.checked)}
             />{' '}
-            Link window
+            {t(lang, 'cmpLinkWindow')}
           </label>
           {!syncEligibilityResult.scroll && syncEligibilityResult.reason ? (
             <p className="empty-note">{syncEligibilityResult.reason}</p>

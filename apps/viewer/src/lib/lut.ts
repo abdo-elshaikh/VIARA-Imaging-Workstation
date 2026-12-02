@@ -24,7 +24,14 @@ export interface ParsedLut {
   entries: number;
   firstMapped: number;
   bitsPerEntry: number;
-  data: Uint16Array;
+  /**
+   * LUT entries as SIGNED 32-bit values (P1 v0.2.0): LUT Data (0028,3006)
+   * is US or SS per DICOM PS3.3 C.11 — an SS LUT with negative entries
+   * (e.g. -100) must NOT be read as an unsigned 65436. Int32Array holds
+   * both. All readers treat entries as plain numbers; the array type is
+   * never written back to a file.
+   */
+  data: Int32Array;
   explanation?: string;
   modalityLutType?: string;
   error?: string;
@@ -97,7 +104,7 @@ export function parseLutItem(
       entries: 0,
       firstMapped: 0,
       bitsPerEntry: 0,
-      data: new Uint16Array(0),
+      data: new Int32Array(0),
       explanation,
       modalityLutType,
       error: 'LUTDescriptor (0028,3002) or LUTData (0028,3006) is missing or incomplete.',
@@ -111,7 +118,7 @@ export function parseLutItem(
       entries: 0,
       firstMapped: 0,
       bitsPerEntry,
-      data: new Uint16Array(0),
+      data: new Int32Array(0),
       explanation,
       modalityLutType,
       error: `Unsupported LUT bits-per-entry ${bitsPerEntry} (expected 8..16).`,
@@ -128,7 +135,7 @@ export function parseLutItem(
       entries,
       firstMapped,
       bitsPerEntry,
-      data: new Uint16Array(0),
+      data: new Int32Array(0),
       explanation,
       modalityLutType,
       error: 'LUTData (0028,3006) is empty.',
@@ -143,7 +150,7 @@ export function parseLutItem(
       entries,
       firstMapped,
       bitsPerEntry,
-      data: new Uint16Array(0),
+      data: new Int32Array(0),
       explanation,
       modalityLutType,
       error: `LUTData byte length ${dataElement.length} is odd for ${bitsPerEntry}-bit LUT.`,
@@ -158,19 +165,47 @@ export function parseLutItem(
       entries,
       firstMapped,
       bitsPerEntry,
-      data: new Uint16Array(0),
+      data: new Int32Array(0),
       explanation,
       modalityLutType,
       error: `LUTData has ${available} entries, fewer than LUTDescriptor count ${entries}.`,
     };
   }
 
-  const data = new Uint16Array(entries);
+  const data = new Int32Array(entries);
   let identity = true;
   if (isPacked8Bit) {
     const start = dataElement.dataOffset;
     for (let i = 0; i < entries; i++) {
       const v = item.byteArray[start + i]!;
+      data[i] = v;
+      if (v !== firstMapped + i) identity = false;
+    }
+  } else if (
+    // P1 v0.2.0: LUT Data (0028,3006) is US or SS (DICOM PS3.3 C.11).
+    // An SS LUT's negative entries must be read signed: the old code
+    // always read uint16, so -100 came back as 65436 — the probe then
+    // reported 65436 and the display hook refused the (bogus) range.
+    // VR is absent in Implicit VR files: unsigned is the safe default
+    // there, matching the old behaviour for every existing fixture.
+    dataElement.vr === 'SS' &&
+    typeof item.int16 === 'function'
+  ) {
+    for (let i = 0; i < entries; i++) {
+      const v = item.int16('x00283006', i);
+      if (v === undefined) {
+        return {
+          valid: false,
+          identity: false,
+          entries,
+          firstMapped,
+          bitsPerEntry,
+          data: new Int32Array(0),
+          explanation,
+          modalityLutType,
+          error: `LUTData entry ${i} could not be read.`,
+        };
+      }
       data[i] = v;
       if (v !== firstMapped + i) identity = false;
     }
@@ -184,7 +219,7 @@ export function parseLutItem(
           entries,
           firstMapped,
           bitsPerEntry,
-          data: new Uint16Array(0),
+          data: new Int32Array(0),
           explanation,
           modalityLutType,
           error: `LUTData entry ${i} could not be read.`,
@@ -371,24 +406,147 @@ export function applyModalityLutInPlace(
   }
 }
 
-/** True iff every value of a validated Modality LUT fits in the given typed array without wrapping. */
+/**
+ * True iff every value of a validated Modality LUT fits in the given typed
+ * array without wrapping. P1 v0.2.0: the old check looked at the MAXIMUM
+ * only, and did not handle Int8Array at all (it fell through to `true`).
+ * Both gaps wrap silently: a LUT with a -100 entry assigned to a
+ * Uint8Array becomes 156, and a LUT up to 200 assigned to an Int8Array
+ * becomes -56. The minimum is now checked against every array kind the
+ * loader can produce (getPixelDataTypeFromMinMax: Uint8/Uint16/Uint32/
+ * Int8/Int16/Float32). Signed LUT data (SS, see parseLutItem) is what
+ * makes the minimum check load-bearing: an unsigned LUT's minimum is
+ * always >= 0.
+ */
 export function modalityLutFitsArray(
   values: ArrayLike<number>,
   lut: ParsedLut,
 ): boolean {
   if (!lut.valid || lut.identity) return true;
-  let maxEntry = 0;
+  let minEntry = Infinity;
+  let maxEntry = -Infinity;
   for (let i = 0; i < lut.entries; i++) {
     const v = lut.data[i]!;
+    if (v < minEntry) minEntry = v;
     if (v > maxEntry) maxEntry = v;
   }
-  if (values instanceof Uint8Array) return maxEntry <= 255;
-  if (values instanceof Uint16Array) return maxEntry <= 65535;
-  if (values instanceof Int16Array) return maxEntry <= 32767;
+  if (values instanceof Uint8Array) return minEntry >= 0 && maxEntry <= 255;
+  if (values instanceof Int8Array) return minEntry >= -128 && maxEntry <= 127;
+  if (values instanceof Uint16Array) return minEntry >= 0 && maxEntry <= 65535;
+  if (values instanceof Int16Array) return minEntry >= -32768 && maxEntry <= 32767;
   if (values instanceof Uint32Array || values instanceof Int32Array) return true;
   if (values instanceof Float32Array || values instanceof Float64Array) return true;
   // Plain arrays / unknown typed arrays: assignment does not wrap.
   return true;
+}
+
+/**
+ * The inverse of a validated Modality LUT: stored value(s) for a modality
+ * value. P1 v0.2.0 — pixel-padding exclusion after an in-place LUT
+ * (item 3): the display hook overwrites stored values with LUT outputs,
+ * so the padding predicate (defined on STORED values) cannot be evaluated
+ * from the array directly. The inverse reconstructs the stored value
+ * exactly when the forward map is unambiguous for that output.
+ *
+ * Forward map (evaluateLut): stored <= firstMapped clamps to data[0],
+ * stored >= lastMapped clamps to data[last]. So the preimage of data[0]
+ * is every stored value in [range.min, firstMapped] and the preimage of
+ * data[last] is every stored value in [lastMapped, range.max]; interior
+ * entries map 1:1. `storedRange` is the stored-value domain the image
+ * can actually hold (unsigned 16-bit: [0, 65535]; signed: [-32768, 32767];
+ * or the BitsStored range) — without it the clamp plateaus cannot be
+ * sized, so the LUT domain itself is assumed (exact only inside it).
+ * A modality value with zero preimages (not a LUT output) or more than
+ * one (folded LUT, or a plateau wider than one stored value) inverts to
+ * null: the caller must treat it as "not excludable", never guess.
+ * Returns null when the LUT is invalid or identity (identity needs no
+ * inversion: stored == modality).
+ */
+export interface ModalityLutInverse {
+  /** Unique stored value for a modality value, or null when ambiguous/unknown. */
+  storedFor(modalityValue: number): number | null;
+  /** False when any LUT-produced value has more than one preimage in range. */
+  exact: boolean;
+}
+
+const AMBIGUOUS = Number.NaN;
+
+export function buildModalityLutInverse(
+  lut: ParsedLut,
+  storedRange?: { min: number; max: number },
+): ModalityLutInverse | null {
+  if (!lut.valid || lut.identity || lut.entries === 0) return null;
+  const firstMapped = lut.firstMapped;
+  const lastMapped = firstMapped + lut.entries - 1;
+  const range = storedRange ?? { min: firstMapped, max: lastMapped };
+  const map = new Map<number, number>();
+  let exact = true;
+  const record = (modalityValue: number, stored: number | typeof AMBIGUOUS): void => {
+    const prev = map.get(modalityValue);
+    if (prev === undefined) {
+      map.set(modalityValue, stored);
+      if (Number.isNaN(stored)) exact = false;
+      return;
+    }
+    if (prev !== stored) {
+      map.set(modalityValue, AMBIGUOUS);
+      exact = false;
+    }
+  };
+  // Low clamp plateau: every stored value in [range.min, firstMapped]
+  // maps to data[0]. Exactly one such value -> unique; more -> ambiguous.
+  const lowCount = Math.max(0, Math.min(firstMapped, range.max) - range.min + 1);
+  if (lowCount === 1) record(lut.data[0]!, range.min);
+  else if (lowCount > 1) record(lut.data[0]!, AMBIGUOUS);
+  // High clamp plateau: every stored value in [lastMapped, range.max]
+  // maps to data[last]. (When the LUT has one entry, low and high are
+  // the same plateau: record() merges them into one ambiguous entry
+  // unless the range holds exactly one stored value.)
+  const highCount = Math.max(0, range.max - Math.max(lastMapped, range.min) + 1);
+  if (lut.entries === 1) {
+    const total = Math.max(0, range.max - range.min + 1);
+    if (total === 1) record(lut.data[0]!, range.min);
+    else if (total > 1) record(lut.data[0]!, AMBIGUOUS);
+  } else if (highCount === 1) {
+    record(lut.data[lut.entries - 1]!, range.max);
+  } else if (highCount > 1) {
+    record(lut.data[lut.entries - 1]!, AMBIGUOUS);
+  }
+  // Interior entries: stored = firstMapped + i, when inside the range.
+  for (let i = 0; i < lut.entries; i++) {
+    const stored = firstMapped + i;
+    if (stored < range.min || stored > range.max) continue;
+    // Entries already covered by a singleton plateau keep their value;
+    // record() only flips to ambiguous on a genuine conflict.
+    record(lut.data[i]!, stored);
+  }
+  return {
+    storedFor(modalityValue: number): number | null {
+      if (!Number.isInteger(modalityValue)) return null;
+      const stored = map.get(modalityValue);
+      if (stored === undefined || Number.isNaN(stored)) return null;
+      return stored;
+    },
+    exact,
+  };
+}
+
+/**
+ * Is this modality value (a LUT output sitting in the pixel array) a
+ * pixel-padding value? Inverts through `inverse` first; ambiguous or
+ * unknown values are NOT padding (conservative: the pixel stays in the
+ * stats, exactly as it does today when no exclusion is available).
+ * A null inverse means "no inversion possible" — never padding.
+ */
+export function modalityValueIsPadding(
+  modalityValue: number,
+  inverse: ModalityLutInverse | null,
+  padding: PixelPaddingRange | undefined,
+): boolean {
+  if (!padding || !inverse) return false;
+  const stored = inverse.storedFor(modalityValue);
+  if (stored === null) return false;
+  return isPixelPadding(stored, padding);
 }
 
 /**

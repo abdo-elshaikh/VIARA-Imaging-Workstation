@@ -6,6 +6,7 @@ import {
   type ParsedDicom,
   type Study,
 } from '../lib/dicom';
+import { t, type UiLanguage } from '../lib/i18n';
 
 interface Props {
   studies: Study[];
@@ -16,6 +17,8 @@ interface Props {
   studyIndex: number;
   onPrevStudy: () => void;
   onNextStudy: () => void;
+  /** Wave 2 design pass — UI language for the current-study block. */
+  language?: UiLanguage;
 }
 
 function SeriesThumbnail({ image }: { image: ParsedDicom }) {
@@ -47,7 +50,9 @@ export default function StudyBrowser({
   studyIndex,
   onPrevStudy,
   onNextStudy,
+  language = 'en',
 }: Props) {
+  const lang: UiLanguage = language;
   if (studies.length === 0) {
     return (
       <div>
@@ -72,11 +77,22 @@ export default function StudyBrowser({
           Next ›
         </button>
       </div>
-      {studies.map((study) => (
+      {studies.map((study) => {
+        // Wave 2 design pass — Figma CURRENT STUDY strip, relocated:
+        // a separate full-width strip row would cost T4/T5/T6 their
+        // pass margins (see the design report), so the strip's
+        // content lives on the selected study card instead — same
+        // patient / ID / date / modality / series-count data, same
+        // Figma styling, no new vertical chrome in the center.
+        const isSelected = study.studyInstanceUID === selectedStudyUID;
+        return (
         <div
           key={study.studyInstanceUID}
-          className={`study-card${study.studyInstanceUID === selectedStudyUID ? ' study-selected' : ''}`}
+          className={`study-card${isSelected ? ' study-selected current-study-card' : ''}`}
         >
+          {isSelected && (
+            <div className="current-study-eyebrow">{t(lang, 'sbCurrentStudy')}</div>
+          )}
           <button
             className="study-header"
             onClick={() => onSelectStudy(study.studyInstanceUID)}
@@ -84,14 +100,48 @@ export default function StudyBrowser({
           >
             <span className="patient ltr">
               {study.patientName ?? '—'}
+              {isSelected && study.modalities.length > 0 ? ` / ${study.modalities.join(', ')}` : ''}
             </span>
           </button>
-          <div className="sub ltr">
-            ID: {study.patientID ?? '—'}
-            {study.issuerOfPatientID ? ` (Issuer: ${study.issuerOfPatientID})` : ''}
-            {study.studyDate ? ` · ${study.studyDate}` : ''}
-            {study.modalities.length > 0 ? ` · ${study.modalities.join(', ')}` : ''}
-          </div>
+          {isSelected ? (
+            <>
+              <div className="current-study-grid">
+                <div className="cs-cell">
+                  <span className="cs-label">{t(lang, 'sbPatientId')}</span>
+                  <span
+                    className="cs-value ltr"
+                    title={study.issuerOfPatientID ? `Issuer: ${study.issuerOfPatientID}` : undefined}
+                  >
+                    {study.patientID ?? '—'}
+                  </span>
+                </div>
+                <div className="cs-cell">
+                  <span className="cs-label">{t(lang, 'sbStudyDate')}</span>
+                  <span className="cs-value ltr">{study.studyDate ?? '—'}</span>
+                </div>
+                <div className="cs-cell">
+                  <span className="cs-label">{t(lang, 'sbModality')}</span>
+                  <span className="cs-value ltr">
+                    {study.modalities.length > 0 ? study.modalities.join(', ') : '—'}
+                  </span>
+                </div>
+              </div>
+              {/* Wave 2 design fix — the issuer must stay VISIBLE text on the
+                  selected card, not only a title tooltip: the pre-pass card
+                  showed "(Issuer: …)" in its sub-line, and the P4 STOW E2E
+                  (U6) asserts "Issuer: …" in the workspace text. */}
+              {study.issuerOfPatientID && (
+                <div className="current-study-issuer ltr">Issuer: {study.issuerOfPatientID}</div>
+              )}
+            </>
+          ) : (
+            <div className="sub ltr">
+              ID: {study.patientID ?? '—'}
+              {study.issuerOfPatientID ? ` (Issuer: ${study.issuerOfPatientID})` : ''}
+              {study.studyDate ? ` · ${study.studyDate}` : ''}
+              {study.modalities.length > 0 ? ` · ${study.modalities.join(', ')}` : ''}
+            </div>
+          )}
           <div className="sub ltr" title={study.studyInstanceUID}>
             Study UID:{' '}
             {study.studyInstanceUID === MISSING_STUDY_UID
@@ -137,7 +187,8 @@ export default function StudyBrowser({
             );
           })}
         </div>
-      ))}
+        );
+      })}
     </div>
   );
 }

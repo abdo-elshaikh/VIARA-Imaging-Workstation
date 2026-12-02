@@ -23,6 +23,7 @@ import { useState } from 'react';
 import type { SegmentRecord } from '../lib/persistence';
 import { SEGMENT_COLORS, segmentColor } from '../lib/annotationTokens';
 import Icon from './Icon';
+import { t, tf, type UiLanguage } from '../lib/i18n';
 
 /**
  * Distinct overlay colours, cycled per segment — re-exported from
@@ -60,6 +61,8 @@ interface Props {
   onToggleSegmentVisible: (id: string) => void;
   onDeleteSegment: (id: string) => void;
   onSegmentOpacity: (id: string, opacity: number) => void;
+  /** P2 (v0.2.0) — UI language; optional, defaults to English. */
+  language?: UiLanguage;
   onBrushArm: (mode: BrushMode | null) => void;
   onBrushRadiusChange: (radiusMm: number) => void;
   onUndoSegments: () => void;
@@ -82,6 +85,7 @@ function statsSummary(s: SegmentRecord): string {
 }
 
 export default function SegmentationPanel(props: Props) {
+  const lang: UiLanguage = props.language ?? 'en';
   const {
     studyUID,
     studyLabel,
@@ -122,7 +126,7 @@ export default function SegmentationPanel(props: Props) {
     if (!Number.isFinite(lo) || !Number.isFinite(hi) || lo > hi) return null;
     return { lower: lo, upper: hi };
   };
-  const t = thresholdsValid();
+  const thr = thresholdsValid();
 
   const startEdit = (s: SegmentRecord) => {
     setEditingId(s.id);
@@ -135,104 +139,102 @@ export default function SegmentationPanel(props: Props) {
   };
 
   return (
-    <section className="measure-panel seg-panel" aria-label="Segmentation">
-      <h2>Segmentation</h2>
+    <section className="measure-panel seg-panel" aria-label={t(lang, 'segAria')}>
+      <h2>{t(lang, 'segTitle')}</h2>
       {!studyUID && (
-        <p className="empty-note">No study open — import DICOM files to begin.</p>
+        <p className="empty-note">{t(lang, 'mpNoStudy')}</p>
       )}
       {studyUID && (
         <>
           <div className="mp-study ltr">{studyLabel}</div>
           <p className="empty-note">
-            Segmentation overlay is a visual aid — not for diagnostic use.
-            Segments are computed from the validated volume of the active
-            series (rescaled HU values, never rescaled twice).
+            {t(lang, 'segNote')}
           </p>
           <div className="mp-actions">
             <label>
-              Lower (HU)
+              {t(lang, 'segLower')}
               <input
                 type="number"
                 value={lower}
-                aria-label="Lower threshold (HU)"
+                aria-label={t(lang, 'segLowerAria')}
                 onChange={(e) => setLower(e.target.value)}
               />
             </label>
             <label>
-              Upper (HU)
+              {t(lang, 'segUpper')}
               <input
                 type="number"
                 value={upper}
-                aria-label="Upper threshold (HU)"
+                aria-label={t(lang, 'segUpperAria')}
                 onChange={(e) => setUpper(e.target.value)}
               />
             </label>
           </div>
           <div className="mp-actions">
             <button
-              onClick={() => t && onThresholdSegment(t.lower, t.upper)}
-              disabled={!canSegment || !t || segmentBusy}
+              onClick={() => thr && onThresholdSegment(thr.lower, thr.upper)}
+              disabled={!canSegment || !thr || segmentBusy}
               title={
                 canSegment
-                  ? 'Segment every voxel in the volume whose HU lies in [lower, upper]'
-                  : 'Load a series with at least 2 slices in the active viewport first'
+                  ? t(lang, 'segThresholdTitle')
+                  : t(lang, 'segNeedSeries')
               }
             >
               <Icon name="sliders" />
-              <span>{segmentBusy ? 'Segmenting…' : 'Threshold segment'}</span>
+              <span>{segmentBusy ? t(lang, 'segSegmenting') : t(lang, 'segThreshold')}</span>
             </button>
             <button
-              onClick={() => t && onRegionGrow(t.lower, t.upper)}
-              disabled={!canSegment || !t || segmentBusy}
-              title="Region-grow from the centre voxel of the active slice (6-connected, same thresholds)"
+              onClick={() => thr && onRegionGrow(thr.lower, thr.upper)}
+              disabled={!canSegment || !thr || segmentBusy}
+              title={t(lang, 'segRegionGrowTitle')}
             >
               <Icon name="target" />
-              <span>Region grow from centre seed</span>
+              <span>{t(lang, 'segRegionGrow')}</span>
             </button>
             <button
               onClick={onNewEmptySegment}
               disabled={!canSegment || segmentBusy}
-              title="Create an empty segment to paint with the brush"
+              title={t(lang, 'segNewEmptyTitle')}
             >
               <Icon name="plusSquare" />
-              <span>New empty segment</span>
+              <span>{t(lang, 'segNewEmpty')}</span>
             </button>
             <button
               onClick={onUndoSegments}
               disabled={!canUndoSegments}
-              title="Undo last segmentation action"
+              title={t(lang, 'segUndoTitle')}
             >
               <Icon name="undo" />
-              <span>Undo</span>
+              <span>{t(lang, 'mpUndo')}</span>
             </button>
             {onKeepLargestComponent && (
               <button
                 onClick={onKeepLargestComponent}
                 disabled={!activeSegmentId || segmentBusy}
-                title="Run 3D connected-component analysis and keep the largest island"
+                title={t(lang, 'segLargestTitle')}
               >
                 <Icon name="layers" />
-                <span>Keep largest island</span>
+                <span>{t(lang, 'segLargest')}</span>
               </button>
             )}
             {onExportStl && (
               <button
                 onClick={onExportStl}
                 disabled={!activeSegmentId || segmentBusy}
-                title="Extract boundary surface mesh and export ASCII STL"
+                title={t(lang, 'segStlTitle')}
               >
                 <Icon name="cube" />
-                <span>Export STL</span>
+                <span>{t(lang, 'segStl')}</span>
               </button>
             )}
             {onExportDicomSeg && (
               <button
                 onClick={onExportDicomSeg}
                 disabled={segments.length === 0 || segmentBusy}
-                title="Export standard DICOM Segmentation IOD (.dcm)"
+                title={t(lang, 'segSegTitle')}
               >
                 <Icon name="download" />
-                <span>Export DICOM SEG</span>
+                <span>{t(lang, 'segSeg')}</span>
               </button>
             )}
           </div>
@@ -241,9 +243,9 @@ export default function SegmentationPanel(props: Props) {
               {componentSummary}
             </p>
           )}
-          {!t && (
+          {!thr && (
             <div className="import-errors" role="alert">
-              Thresholds must be finite numbers with lower ≤ upper.
+              {t(lang, 'segThresholdsInvalid')}
             </div>
           )}
           {segmentError && (
@@ -252,16 +254,16 @@ export default function SegmentationPanel(props: Props) {
             </div>
           )}
 
-          <h2>Brush</h2>
+          <h2>{t(lang, 'segBrush')}</h2>
           <div className="mp-actions">
             <label>
-              Radius (mm)
+              {t(lang, 'segRadius')}
               <input
                 type="number"
                 min={0.5}
                 step={0.5}
                 value={brushRadiusMm}
-                aria-label="Brush radius (mm)"
+                aria-label={t(lang, 'segBrushRadiusAria')}
                 onChange={(e) => {
                   const v = Number(e.target.value);
                   if (Number.isFinite(v) && v > 0) onBrushRadiusChange(v);
@@ -272,38 +274,35 @@ export default function SegmentationPanel(props: Props) {
               className={brushArmed && brushMode === 'add' ? 'active' : ''}
               onClick={() => onBrushArm(brushArmed && brushMode === 'add' ? null : 'add')}
               disabled={!activeSegmentId}
-              title="Arm the brush: click on the image to paint the active segment"
+              title={t(lang, 'segBrushAddTitle')}
             >
               <Icon name="brush" />
-              <span>Brush add</span>
+              <span>{t(lang, 'segBrushAdd')}</span>
             </button>
             <button
               className={brushArmed && brushMode === 'erase' ? 'active' : ''}
               onClick={() => onBrushArm(brushArmed && brushMode === 'erase' ? null : 'erase')}
               disabled={!activeSegmentId}
-              title="Arm the brush: click on the image to erase from the active segment"
+              title={t(lang, 'segBrushEraseTitle')}
             >
               <Icon name="eraser" />
-              <span>Brush erase</span>
+              <span>{t(lang, 'segBrushErase')}</span>
             </button>
           </div>
           {brushArmed && (
             <p className="empty-note">
-              Brush {brushMode === 'add' ? 'add' : 'erase'} armed (radius{' '}
-              {brushRadiusMm} mm) — click on the image to paint the active
-              segment. Click the button again to disarm.
+              {tf(lang, 'segBrushArmed', { mode: brushMode === 'add' ? t(lang, 'segBrushAddMode') : t(lang, 'segBrushEraseMode'), r: brushRadiusMm })}
             </p>
           )}
           {!activeSegmentId && segments.length > 0 && (
             <p className="empty-note">
-              Select a segment below to brush on it.
+              {t(lang, 'segSelectSegment')}
             </p>
           )}
 
           {segments.length === 0 ? (
             <p className="empty-note">
-              No segments yet. Threshold-segment or region-grow the active
-              series, or create an empty segment and brush on it.
+              {t(lang, 'segNoSegments')}
             </p>
           ) : (
             <ul className="mp-keylist">
@@ -312,15 +311,15 @@ export default function SegmentationPanel(props: Props) {
                   <span
                     className="seg-color-dot"
                     style={{ background: s.color }}
-                    title={`Overlay colour ${s.color}`}
+                    title={tf(lang, 'segOverlayColour', { c: s.color })}
                   />
                   <button
                     className="mp-item-main"
                     onClick={() => onSelectSegment(s.id)}
                     title={
                       s.id === activeSegmentId
-                        ? 'Active segment (brush target)'
-                        : 'Make this the active segment (brush target)'
+                        ? t(lang, 'segActiveSeg')
+                        : t(lang, 'segMakeActive')
                     }
                   >
                     <span className="mp-kind">
@@ -330,7 +329,7 @@ export default function SegmentationPanel(props: Props) {
                           className="mp-edit"
                           value={draft}
                           autoFocus
-                          aria-label="Rename segment"
+                          aria-label={t(lang, 'segRenameAria')}
                           onChange={(e) => setDraft(e.target.value)}
                           onBlur={() => commitEdit(s)}
                           onKeyDown={(e) => {
@@ -349,36 +348,36 @@ export default function SegmentationPanel(props: Props) {
                     <button
                       className="mp-mini"
                       onClick={() => startEdit(s)}
-                      title="Rename segment"
+                      title={t(lang, 'segRenameTitle')}
                     >
                       <Icon name="pencil" />
-                      <span>Edit</span>
+                      <span>{t(lang, 'mpEdit')}</span>
                     </button>
                   )}
                   <button
                     className="mp-mini"
                     onClick={() => onToggleSegmentVisible(s.id)}
-                    title={s.visible ? 'Hide overlay' : 'Show overlay'}
+                    title={s.visible ? t(lang, 'segHideOverlay') : t(lang, 'segShowOverlay')}
                   >
-                    {s.visible ? 'Hide' : 'Show'}
+                    {s.visible ? t(lang, 'segHide') : t(lang, 'segShow')}
                   </button>
                   <button
                     className="mp-mini mp-danger"
                     onClick={() => onDeleteSegment(s.id)}
-                    title="Delete this segment"
+                    title={t(lang, 'segDeleteTitle')}
                   >
                     <Icon name="trash" />
-                    <span>Delete</span>
+                    <span>{t(lang, 'mpDelete')}</span>
                   </button>
                   <label className="seg-opacity">
-                    Opacity
+                    {t(lang, 'segOpacity')}
                     <input
                       type="range"
                       min={0}
                       max={1}
                       step={0.05}
                       value={s.opacity}
-                      aria-label={`Opacity for ${s.name}`}
+                      aria-label={tf(lang, 'segOpacityAria', { name: s.name })}
                       onChange={(e) => onSegmentOpacity(s.id, Number(e.target.value))}
                     />
                   </label>

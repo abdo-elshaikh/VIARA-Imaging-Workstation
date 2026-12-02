@@ -25,6 +25,7 @@ import { useRef, useState } from 'react';
 import type { StoredMeasurement } from './Viewport';
 import type { KeyImage } from '../lib/persistence';
 import type { ParsedDicom } from '../lib/dicom';
+import { t, tf, type UiLanguage } from '../lib/i18n';
 import Icon from './Icon';
 
 interface Props {
@@ -62,51 +63,53 @@ interface Props {
   persistenceBackend: string;
   /** Last persistence status line (loaded/saved counts), or null. */
   persistenceStatus: string | null;
+  /** P2 (v0.2.0) — UI language; optional, defaults to English. */
+  language?: UiLanguage;
 }
 
 function shortUid(uid: string): string {
   return uid.length > 18 ? `…${uid.slice(-16)}` : uid;
 }
 
-function kindLabel(m: StoredMeasurement): string {
+function kindLabel(lang: UiLanguage, m: StoredMeasurement): string {
   switch (m.kind) {
     case 'distance':
-      return 'Distance';
+      return t(lang, 'mpKindDistance');
     case 'angle':
-      return 'Angle';
+      return t(lang, 'mpKindAngle');
     case 'cobb-angle':
-      return 'Cobb Angle';
+      return t(lang, 'mpKindCobb');
     case 'bidirectional':
-      return 'Bidirectional';
+      return t(lang, 'mpKindBidirectional');
     case 'ellipse-roi':
-      return 'Ellipse ROI';
+      return t(lang, 'mpKindEllipse');
     case 'rect-roi':
-      return 'Rect ROI';
+      return t(lang, 'mpKindRect');
     case 'polygon-roi':
-      return 'Polygon ROI';
+      return t(lang, 'mpKindPolygon');
     case 'freehand-roi':
-      return 'Freehand ROI';
+      return t(lang, 'mpKindFreehand');
     case 'point':
-      return 'Point';
+      return t(lang, 'mpKindPoint');
     case 'text':
-      return 'Note';
+      return t(lang, 'mpKindText');
     default:
-      return 'Measurement';
+      return t(lang, 'mpKindDefault');
   }
 }
 
-function valueSummary(m: StoredMeasurement): string {
+function valueSummary(lang: UiLanguage, m: StoredMeasurement): string {
   switch (m.kind) {
     case 'distance':
       return m.valueMm !== null
         ? `${m.valueMm.toFixed(1)} mm`
         : `${m.valuePx.toFixed(1)} px`;
     case 'angle':
-      return m.valueDeg !== null ? `${m.valueDeg.toFixed(1)}°` : 'no value';
+      return m.valueDeg !== null ? `${m.valueDeg.toFixed(1)}°` : t(lang, 'mpNoValue');
     case 'cobb-angle':
       return m.valueDeg !== null
         ? `${m.valueDeg.toFixed(1)}°`
-        : `${m.valuePxDeg.toFixed(1)}° (px)`;
+        : `${m.valuePxDeg.toFixed(1)}° ${t(lang, 'vpSumPx')}`;
     case 'bidirectional':
       return m.longMm !== null && m.shortMm !== null
         ? `${m.longMm.toFixed(1)} × ${m.shortMm.toFixed(1)} mm`
@@ -179,7 +182,9 @@ export default function MeasurementPanel(props: Props) {
     onClearStudy,
     persistenceBackend,
     persistenceStatus,
+    language = 'en',
   } = props;
+  const lang: UiLanguage = language;
 
   // In-place editing: which annotation is being edited + its draft text.
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -212,7 +217,7 @@ export default function MeasurementPanel(props: Props) {
   const confirmDeleteAll = () => {
     if (
       window.confirm(
-        `Delete all ${measurements.length} measurement(s) for this study? This cannot be undone except with Undo.`,
+        tf(lang, 'mpDeleteAllConfirm', { n: measurements.length }),
       )
     ) {
       onDeleteAllMeasurements();
@@ -220,30 +225,26 @@ export default function MeasurementPanel(props: Props) {
   };
 
   const confirmClearStudy = () => {
-    if (
-      window.confirm(
-        'Delete all saved measurements and key images for this study (including the stored copy)? This cannot be undone.',
-      )
-    ) {
+    if (window.confirm(t(lang, 'mpClearStudyConfirm'))) {
       onClearStudy();
     }
   };
 
   return (
-    <section className="measure-panel" aria-label="Measurements and key images">
-      <h2>Measurements</h2>
-      {!studyUID && <p className="empty-note">No study open — import DICOM files to begin.</p>}
+    <section className="measure-panel" aria-label={t(lang, 'mpAria')}>
+      <h2>{t(lang, 'mpTitle')}</h2>
+      {!studyUID && <p className="empty-note">{t(lang, 'mpNoStudy')}</p>}
       {studyUID && (
         <>
           <div className="mp-study ltr">{studyLabel}</div>
           <div className="mp-actions">
-            <button onClick={onUndo} disabled={!canUndo} title="Undo last annotation action">
+            <button onClick={onUndo} disabled={!canUndo} title={t(lang, 'mpUndoTitle')}>
               <Icon name="undo" />
-              <span>Undo</span>
+              <span>{t(lang, 'mpUndo')}</span>
             </button>
-            <button onClick={onRedo} disabled={!canRedo} title="Redo last undone annotation action">
+            <button onClick={onRedo} disabled={!canRedo} title={t(lang, 'mpRedoTitle')}>
               <Icon name="redo" />
-              <span>Redo</span>
+              <span>{t(lang, 'mpRedo')}</span>
             </button>
             <button
               onClick={onBookmarkCurrentFrame}
@@ -251,48 +252,48 @@ export default function MeasurementPanel(props: Props) {
               title={
                 currentImage
                   ? isCurrentFrameKeyImage
-                    ? 'This frame is already a key image'
-                    : 'Bookmark the current frame as a key image'
-                  : 'No image loaded in the active viewport'
+                    ? t(lang, 'mpBookmarkDoneTitle')
+                    : t(lang, 'mpBookmarkTitle')
+                  : t(lang, 'mpBookmarkNoImage')
               }
             >
               <Icon name={isCurrentFrameKeyImage ? 'starFilled' : 'star'} />
-              <span>{isCurrentFrameKeyImage ? '★ Key image' : '☆ Bookmark frame'}</span>
+              <span>{isCurrentFrameKeyImage ? t(lang, 'mpKeyImageDone') : t(lang, 'mpBookmarkFrame')}</span>
             </button>
           </div>
 
           {measurements.length === 0 ? (
             <p className="empty-note">
-              No measurements yet. Use the Measure, Angle, ROI, Point or Text tool on the image.
+              {t(lang, 'mpNoMeasurements')}
             </p>
           ) : (
             <>
               {groups.map((group) => (
                 <div key={group.seriesUID} className="mp-group">
                   <div className="mp-group-title ltr">
-                    Series {shortUid(group.seriesUID)}
+                    {t(lang, 'mpSeries')} {shortUid(group.seriesUID)}
                   </div>
                   {group.frames.map((frame) => (
                     <div key={frame.frameNumber} className="mp-frame">
-                      <div className="mp-frame-title">Frame {frame.frameNumber + 1}</div>
+                      <div className="mp-frame-title">{t(lang, 'mpFrame')} {frame.frameNumber + 1}</div>
                       {frame.items.map((m) => (
                         <div key={m.id} className="mp-item">
                           <button
                             className="mp-item-main"
                             onClick={() => onJumpToMeasurement(m)}
-                            title="Jump to this measurement's frame"
+                            title={t(lang, 'mpJumpFrameTitle')}
                           >
-                            <span className="mp-kind">{kindLabel(m)}</span>
-                            <span className="mp-value ltr">{valueSummary(m)}</span>
+                            <span className="mp-kind">{kindLabel(lang, m)}</span>
+                            <span className="mp-value ltr">{valueSummary(lang, m)}</span>
                             <span
                               className={`mp-badge ${m.calibrated ? 'mp-cal' : 'mp-uncal'}`}
                               title={
                                 m.calibrated
-                                  ? 'Calibrated: values are in mm / mm² / degrees'
-                                  : 'Uncalibrated: pixel values only, no mm value'
+                                  ? t(lang, 'mpCalTitle')
+                                  : t(lang, 'mpUncalTitle')
                               }
                             >
-                              {m.calibrated ? 'calibrated' : 'uncalibrated'}
+                              {m.calibrated ? t(lang, 'mpCal') : t(lang, 'mpUncal')}
                             </span>
                           </button>
                           {(m.kind === 'text' || m.kind === 'point') &&
@@ -301,7 +302,7 @@ export default function MeasurementPanel(props: Props) {
                                 className="mp-edit"
                                 value={draft}
                                 autoFocus
-                                aria-label={m.kind === 'text' ? 'Edit annotation text' : 'Edit point label'}
+                                aria-label={m.kind === 'text' ? t(lang, 'mpEditTextTitle') : t(lang, 'mpEditPointAria')}
                                 onChange={(e) => setDraft(e.target.value)}
                                 onBlur={() => commitEdit(m)}
                                 onKeyDown={(e) => {
@@ -313,19 +314,19 @@ export default function MeasurementPanel(props: Props) {
                               <button
                                 className="mp-mini"
                                 onClick={() => startEdit(m)}
-                                title="Edit annotation text"
+                                title={t(lang, 'mpEditTextTitle')}
                               >
                                 <Icon name="pencil" />
-                                <span>Edit</span>
+                                <span>{t(lang, 'mpEdit')}</span>
                               </button>
                             ))}
                           <button
                             className="mp-mini mp-danger"
                             onClick={() => onDeleteMeasurement(m.id)}
-                            title="Delete this measurement"
+                            title={t(lang, 'mpDeleteTitle')}
                           >
                             <Icon name="trash" />
-                            <span>Delete</span>
+                            <span>{t(lang, 'mpDelete')}</span>
                           </button>
                         </div>
                       ))}
@@ -335,17 +336,17 @@ export default function MeasurementPanel(props: Props) {
               ))}
               <button className="mp-danger-btn" onClick={confirmDeleteAll}>
                 <Icon name="trash" />
-                <span>Delete all {measurements.length} measurement(s)</span>
+                <span>{tf(lang, 'mpDeleteAll', { n: measurements.length })}</span>
               </button>
             </>
           )}
 
-          <h2>Key images</h2>
+          <h2>{t(lang, 'mpKeyImages')}</h2>
           {keyImages.length === 0 ? (
             <p className="empty-note">
-              No key images yet.
+              {t(lang, 'mpNoKeyImages')}
               {currentImage
-                ? ` Bookmark frame ${currentFrameIndex + 1} to add one.`
+                ? ` ${tf(lang, 'mpBookmarkHint', { n: currentFrameIndex + 1 })}`
                 : ''}
             </p>
           ) : (
@@ -355,54 +356,54 @@ export default function MeasurementPanel(props: Props) {
                   <button
                     className="mp-item-main"
                     onClick={() => onJumpToKeyImage(k)}
-                    title="Jump to this key image's frame"
+                    title={t(lang, 'mpJumpKeyTitle')}
                   >
-                    <span className="mp-kind">★ Key image</span>
+                    <span className="mp-kind">{t(lang, 'mpKeyImageDone')}</span>
                     <span className="mp-value ltr">
-                      {k.label ?? `Frame ${k.frameNumber + 1}`} · Series{' '}
+                      {k.label ?? `${t(lang, 'mpFrame')} ${k.frameNumber + 1}`} · {t(lang, 'mpSeries')}{' '}
                       {shortUid(k.seriesInstanceUID)}
                     </span>
                   </button>
                   <button
                     className="mp-mini mp-danger"
                     onClick={() => onDeleteKeyImage(k.id)}
-                    title="Delete this key image only"
+                    title={t(lang, 'mpDeleteKeyTitle')}
                   >
                     <Icon name="trash" />
-                    <span>Delete</span>
+                    <span>{t(lang, 'mpDelete')}</span>
                   </button>
                 </li>
               ))}
             </ul>
           )}
 
-          <h2>Saved data</h2>
+          <h2>{t(lang, 'mpSavedData')}</h2>
           <div className="mp-storage">
-            <div>Storage: <span className="ltr">{persistenceBackend}</span></div>
+            <div>{t(lang, 'mpStorage')} <span className="ltr">{persistenceBackend}</span></div>
             {persistenceStatus && <div>{persistenceStatus}</div>}
             {persistenceError && (
               <div className="import-errors" role="alert">{persistenceError}</div>
             )}
           </div>
           <div className="mp-actions">
-            <button onClick={onExport} title="Download this study's measurements and key images as JSON">
+            <button onClick={onExport} title={t(lang, 'mpExportTitle')}>
               <Icon name="download" />
-              <span>Export JSON</span>
+              <span>{t(lang, 'mpExport')}</span>
             </button>
             <button
               onClick={() => importInputRef.current?.click()}
-              title="Import measurements and key images from a JSON export"
+              title={t(lang, 'mpImportTitle')}
             >
               <Icon name="upload" />
-              <span>Import JSON</span>
+              <span>{t(lang, 'mpImport')}</span>
             </button>
             <button
               className="mp-danger-btn"
               onClick={confirmClearStudy}
-              title="Delete all saved measurements and key images for this study"
+              title={t(lang, 'mpClearTitle')}
             >
               <Icon name="trash" />
-              <span>Clear saved data</span>
+              <span>{t(lang, 'mpClearSaved')}</span>
             </button>
             <input
               ref={importInputRef}

@@ -88,7 +88,7 @@ interface Props {
   isOverride?: boolean;
   labelsVisible?: boolean;
   onLabelsToggle?: () => void;
-  /** Window presets for the preset select (built-ins + user customs, A4-15). */
+  /** Window presets for the preset buttons (built-ins + user customs, A4-15). */
   presets?: WindowPreset[];
   /** Hidden tool IDs from PreferencesPanel toolbar customization. */
   hiddenTools?: ActiveTool[];
@@ -277,7 +277,7 @@ export default function Toolbar({
           title={t(lang, 'viewStackTitle')}
         >
           <Icon name="stack" />
-          <span className="mode-text-label">Stack</span>
+          <span className="mode-text-label">{t(lang, 'viewStack')}</span>
         </button>
         <button
           className={viewMode === 'mpr' ? 'active' : ''}
@@ -474,26 +474,38 @@ export default function Toolbar({
                 disabled={!hasImages}
               />
             </label>
-            <select
+            {/* P2 (v0.2.0) — T7: the preset <select> needed TWO clicks
+                inside the popover (open dropdown + pick option), so a
+                preset apply cost 3 clicks total (toggle + open + pick).
+                One button per preset applies it in ONE click: toggle
+                (1) + preset button (2) = 2 clicks. The buttons carry
+                the same names/values as the old options (built-ins +
+                user customs), so custom presets keep working; the
+                full WW/WL shows in the title tooltip. A <select>
+                cannot be one click — this is the smallest change that
+                meets the target without widening the main toolbar row
+                (toolbar slack is 0 px at 1280x720, so a main-row
+                select would force horizontal scrolling). */}
+            <span
+              className="preset-buttons"
+              role="group"
               aria-label={t(lang, 'presetAria')}
-              value=""
-              onChange={(e) => {
-                const preset = presets.find((p) => p.name === e.target.value);
-                if (preset) {
-                  onVoiChange({ windowWidth: preset.windowWidth, windowCenter: preset.windowCenter });
-                }
-              }}
-              disabled={!hasImages}
             >
-              <option value="" disabled>
-                {t(lang, 'presetPlaceholder')}
-              </option>
               {presets.map((p) => (
-                <option key={p.name} value={p.name}>
-                  {p.name} ({p.windowWidth}/{p.windowCenter})
-                </option>
+                <button
+                  key={p.name}
+                  type="button"
+                  onClick={() => {
+                    onVoiChange({ windowWidth: p.windowWidth, windowCenter: p.windowCenter });
+                  }}
+                  disabled={!hasImages}
+                  title={`${p.name} (${p.windowWidth}/${p.windowCenter})`}
+                  aria-label={`${t(lang, 'presetAria')}: ${p.name} (${p.windowWidth}/${p.windowCenter})`}
+                >
+                  {p.name}
+                </button>
               ))}
-            </select>
+            </span>
           </span>
         </div>
         <button onClick={onClearMeasurements} disabled={!hasImages} title={t(lang, 'clearMeasuresTitle')} aria-label={t(lang, 'clearMeasures')}>

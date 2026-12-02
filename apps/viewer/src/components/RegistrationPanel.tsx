@@ -28,6 +28,7 @@ import type { RegistrationRecord } from '../lib/persistence';
 import type { Vec3 } from '../lib/geometry';
 import type { Volume } from '../lib/volume';
 import FusionView from './FusionView';
+import { t, tf, type UiLanguage } from '../lib/i18n';
 import Icon from './Icon';
 
 export interface SeriesOption {
@@ -61,6 +62,8 @@ interface Props {
   onFusionBlend: (blend: number) => void;
   showFusion: boolean;
   onToggleFusion: (show: boolean) => void;
+  /** P2 (v0.2.0) — UI language; optional, defaults to English. */
+  language?: UiLanguage;
   /** Volumes for the fusion view (null while being built / unavailable). */
   fusionFixedVolume: Volume | null;
   fusionMovingVolume: Volume | null;
@@ -77,6 +80,7 @@ function fmtPoint(p: Vec3): string {
 }
 
 export default function RegistrationPanel(props: Props) {
+  const lang: UiLanguage = props.language ?? 'en';
   const {
     seriesOptions,
     sourceStudyUID,
@@ -136,8 +140,8 @@ export default function RegistrationPanel(props: Props) {
   }
 
   return (
-    <section className="measure-panel reg-panel" aria-label="Registration">
-      <h2>Registration (rigid)</h2>
+    <section className="measure-panel reg-panel" aria-label={t(lang, 'regAria')}>
+      <h2>{t(lang, 'regTitle')}</h2>
       <p className="empty-note">
         Rigid registration only — rotation + translation, no deformable
         registration. Landmarks are picked by clicking in the viewports.
@@ -148,7 +152,7 @@ export default function RegistrationPanel(props: Props) {
         <label>
           Source series
           <select
-            aria-label="Source series"
+            aria-label={t(lang, 'regSourceAria')}
             value={sourceSeriesUID ? `${sourceStudyUID}|${sourceSeriesUID}` : ''}
             onChange={(e) => {
               const sel = parseSelection(e.target.value);
@@ -166,7 +170,7 @@ export default function RegistrationPanel(props: Props) {
         <label>
           Target series
           <select
-            aria-label="Target series"
+            aria-label={t(lang, 'regTargetAria')}
             value={targetSeriesUID ? `${targetStudyUID}|${targetSeriesUID}` : ''}
             onChange={(e) => {
               const sel = parseSelection(e.target.value);
@@ -188,7 +192,7 @@ export default function RegistrationPanel(props: Props) {
           className={forCheck.matched ? 'for-ok' : 'for-warn'}
           role={forCheck.matched ? undefined : 'alert'}
         >
-          {forCheck.matched ? 'Frame of Reference matched. ' : 'Frame of Reference NOT matched — '}
+          {forCheck.matched ? t(lang, 'regForMatched') : t(lang, 'regForNotMatched')}
           <span className="ltr">{forCheck.message}</span>
         </div>
       )}
@@ -199,58 +203,54 @@ export default function RegistrationPanel(props: Props) {
             <button
               onClick={onAddPair}
               disabled={arming !== 'idle'}
-              title="Arm landmark picking: click a landmark in the source viewport, then its pair in the target viewport"
+              title={t(lang, 'regAddPairTitle')}
             >
               <Icon name="pinPlus" />
-              <span>Add landmark pair</span>
+              <span>{t(lang, 'regAddPair')}</span>
             </button>
             {arming !== 'idle' && (
-              <button onClick={onCancelPair} title="Stop picking this landmark pair">
+              <button onClick={onCancelPair} title={t(lang, 'regCancelPairTitle')}>
                 <Icon name="close" />
-                <span>Cancel</span>
+                <span>{t(lang, 'regCancel')}</span>
               </button>
             )}
             <button
               onClick={onCompute}
               disabled={pairs.length === 0}
-              title="Fit the rigid transform from the landmark pairs (needs at least 3)"
+              title={t(lang, 'regComputeTitle')}
             >
               <Icon name="swap" />
-              <span>Compute transform</span>
+              <span>{t(lang, 'regCompute')}</span>
             </button>
             <button
               className="mp-danger-btn"
               onClick={onClearRegistration}
               disabled={pairs.length === 0 && !transform && !transformError}
-              title="Delete all landmark pairs and the transform for this series pair"
+              title={t(lang, 'regClearTitle')}
             >
               <Icon name="trash" />
-              <span>Clear</span>
+              <span>{t(lang, 'regClear')}</span>
             </button>
           </div>
           {arming === 'awaiting-source' && (
             <p className="empty-note">
-              Click a landmark in the <strong>source</strong> viewport (the
-              viewport showing the source series).
+              {t(lang, 'regAwaitSource')}
             </p>
           )}
           {arming === 'awaiting-target' && (
             <p className="empty-note">
-              Source landmark picked — now click the matching landmark in
-              the <strong>target</strong> viewport.
+              {t(lang, 'regAwaitTarget')}
             </p>
           )}
           {pairs.length === 0 ? (
             <p className="empty-note">
-              No landmark pairs yet. Add at least 3 non-collinear pairs to
-              compute a transform. Use two viewports (layout 1×2): source
-              series in one, target series in the other.
+              {t(lang, 'regNoPairs')}
             </p>
           ) : (
             <ul className="mp-keylist">
               {pairs.map((lm, i) => (
                 <li key={`${i}-${lm.source.join(',')}`} className="mp-item">
-                  <span className="mp-kind">Pair {i + 1}</span>
+                  <span className="mp-kind">{tf(lang, 'regPair', { n: i + 1 })}</span>
                   <span className="mp-value ltr">
                     src {fmtPoint(lm.source)} → tgt {fmtPoint(lm.target)}
                     {residuals ? ` · residual ${residuals.perPointMm[i]?.toFixed(2) ?? '—'} mm` : ''}
@@ -258,10 +258,10 @@ export default function RegistrationPanel(props: Props) {
                   <button
                     className="mp-mini mp-danger"
                     onClick={() => onDeletePair(i)}
-                    title={`Delete landmark pair ${i + 1}`}
+                    title={tf(lang, 'regDeletePairTitle', { n: i + 1 })}
                   >
                     <Icon name="trash" />
-                    <span>Delete</span>
+                    <span>{t(lang, 'mpDelete')}</span>
                   </button>
                 </li>
               ))}
@@ -270,19 +270,18 @@ export default function RegistrationPanel(props: Props) {
           {transformError && (
             <div className="import-errors" role="alert">
               {transformError}
-              {' '}No transform was produced.
+              {' '}{t(lang, 'regNoTransform')}
             </div>
           )}
           {transform && (
             <div className="mp-storage">
               <div>
-                <strong>Transform</strong>
+                <strong>{t(lang, 'regTransform')}</strong>
               </div>
               <div className="ltr">{transformToString(transform)}</div>
               {residuals && (
                 <div className="ltr">
-                  Residuals: RMS {residuals.rmsMm.toFixed(2)} mm · max{' '}
-                  {residuals.maxMm.toFixed(2)} mm over {pairs.length} pair(s).
+                  {tf(lang, 'regResiduals', { rms: residuals.rmsMm.toFixed(2), max: residuals.maxMm.toFixed(2), n: pairs.length })}
                   {/* A3-09 — RMS semantics, stated where the number is
                       read: the fit is determined by the FIRST THREE
                       landmark pairs (orthonormal-basis fit, not a
@@ -295,22 +294,20 @@ export default function RegistrationPanel(props: Props) {
                       small RMS therefore does not prove all landmarks
                       agree. */}
                   <div className="empty-note">
-                    RMS is the fit residual over all pairs; the fit is determined by the first
-                    three pairs (first pair exact, first three define the rotation), so the
-                    RMS mostly reflects the remaining pairs.
+                    {t(lang, 'regRmsNote')}
                   </div>
                 </div>
               )}
             </div>
           )}
 
-          <h2>Fusion</h2>
+          <h2>{t(lang, 'regFusionTitle')}</h2>
           <div className="mp-actions">
             {onFitMethodChange && (
               <label>
-                Solver
+                {t(lang, 'regSolver')}
                 <select
-                  aria-label="Registration solver"
+                  aria-label={t(lang, 'regSolverAria')}
                   value={fitMethod}
                   onChange={(e) =>
                     onFitMethodChange(e.target.value as '3-point-basis' | 'kabsch-svd')
@@ -324,33 +321,29 @@ export default function RegistrationPanel(props: Props) {
             <button
               onClick={() => onToggleFusion(!showFusion)}
               disabled={!transform}
-              title={
-                transform
-                  ? 'Show the registered moving image over the fixed image'
-                  : 'Compute a transform first'
-              }
+              title={transform ? t(lang, 'regShowFusionTitle') : t(lang, 'regComputeFirst')}
             >
 <Icon name="layers" />
-              <span>{showFusion ? 'Hide fusion' : 'Show fusion'}</span>
+              <span>{showFusion ? t(lang, 'regHideFusion') : t(lang, 'regShowFusion')}</span>
             </button>
             {onFusionModeChange && (
               <label>
-                Mode
+                {t(lang, 'cprMode')}
                 <select
-                  aria-label="Fusion display mode"
+                  aria-label={t(lang, 'regFusionModeAria')}
                   value={fusionMode}
                   disabled={!showFusion || !transform}
                   onChange={(e) => onFusionModeChange(e.target.value as FusionMode)}
                 >
-                  <option value="alpha">Alpha tint</option>
-                  <option value="checkerboard">Checkerboard</option>
-                  <option value="difference">Difference</option>
-                  <option value="hot">Hot overlay</option>
+                  <option value="alpha">{t(lang, 'regAlpha')}</option>
+                  <option value="checkerboard">{t(lang, 'regChecker')}</option>
+                  <option value="difference">{t(lang, 'regDifference')}</option>
+                  <option value="hot">{t(lang, 'regHot')}</option>
                 </select>
               </label>
             )}
             <label>
-              Blend
+              {t(lang, 'regBlend')}
               <input
                 type="range"
                 min={0}
@@ -358,7 +351,7 @@ export default function RegistrationPanel(props: Props) {
                 step={0.05}
                 value={fusionBlend}
                 disabled={!showFusion || !transform}
-                aria-label="Fusion blend"
+                aria-label={t(lang, 'regBlendAria')}
                 onChange={(e) => onFusionModeChange ? onFusionBlend(Number(e.target.value)) : onFusionBlend(Number(e.target.value))}
               />
             </label>
@@ -367,10 +360,10 @@ export default function RegistrationPanel(props: Props) {
             <strong>{deformableGate.label}:</strong> {deformableGate.status} — {deformableGate.reason}
           </p>
           {showFusion && !transform && (
-            <p className="empty-note">Compute a transform first to show fusion.</p>
+            <p className="empty-note">{t(lang, 'regNeedTransform')}</p>
           )}
           {showFusion && transform && fusionBusy && (
-            <p className="empty-note">Building volumes for fusion…</p>
+            <p className="empty-note">{t(lang, 'regBuilding')}</p>
           )}
           {showFusion && transform && !fusionBusy && fusionFixedVolume && fusionMovingVolume && (
             <FusionView
@@ -380,12 +373,12 @@ export default function RegistrationPanel(props: Props) {
               sliceIndex={fusionSliceIndex}
               blend={fusionBlend}
               mode={fusionMode}
+              language={lang}
             />
           )}
           {showFusion && transform && !fusionBusy && (!fusionFixedVolume || !fusionMovingVolume) && (
             <div className="import-errors" role="alert">
-              Fusion volumes could not be built — the series geometry may
-              have failed validation. No fusion is shown.
+              {t(lang, 'regFusionBuildError')}
             </div>
           )}
         </>

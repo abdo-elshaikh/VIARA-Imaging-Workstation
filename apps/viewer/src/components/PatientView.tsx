@@ -221,6 +221,12 @@ export const PATIENT_LABELS = {
   studyInfo: 'معلومات الدراسة / Study information',
   seriesSelect: 'السلسلة / Series',
   imageOf: (index: number, total: number) => `الصورة ${index + 1} من ${total} / Image ${index + 1} of ${total}`,
+  toolbarAria: 'أدوات عارض المريض / Patient viewer controls',
+  zoomTitle: 'تكبير: اسحب لتكبير الصورة / Zoom: drag to enlarge the image',
+  panTitle: 'تحريك: اسحب لنقل الصورة / Pan: drag to move the image',
+  brightnessTitle: 'السطوع: اسحب لتغيير عرض النافذة / المستوى / Brightness: drag to change window width / level',
+  presetAria: 'الإعداد الجاهز للنافذة / Window preset',
+  measureTitle: 'القياس غير متاح في عارض المريض / Measurement is not available in Patient Viewer',
 } as const;
 
 /** Phase 4 (§13) — one entry of the patient series selector. The list
@@ -350,6 +356,7 @@ export default function PatientView({
               <select
                 data-testid="patient-series-select"
                 aria-label={PATIENT_LABELS.seriesSelect}
+                dir="ltr"
                 value={activeSeriesUID ?? ''}
                 disabled={seriesOptions.length <= 1 || !onSeriesChange}
                 onChange={(e) => {
@@ -455,10 +462,10 @@ export default function PatientView({
       </div>
 
       {/* Large, calm controls: navigate + window level + zoom/pan only. */}
-      <div className="patient-toolbar" aria-label="Patient viewer controls">
+      <div className="patient-toolbar" aria-label={PATIENT_LABELS.toolbarAria}>
         <button
           type="button"
-          className="patient-btn patient-btn-large"
+          className="patient-btn patient-btn-large patient-nav-prev"
           onClick={() => onFrameChange(clampFrame(frameIndex - 1))}
           disabled={!hasImages || frameIndex <= 0}
         >
@@ -470,7 +477,7 @@ export default function PatientView({
         </span>
         <button
           type="button"
-          className="patient-btn patient-btn-large"
+          className="patient-btn patient-btn-large patient-nav-next"
           onClick={() => onFrameChange(clampFrame(frameIndex + 1))}
           disabled={!hasImages || frameIndex >= frameCount - 1}
         >
@@ -482,33 +489,33 @@ export default function PatientView({
 
         <button
           type="button"
-          className="patient-btn patient-btn-large"
+          className="patient-btn patient-btn-large patient-tool-zoom"
           onClick={() => onToolChange('zoom')}
           disabled={!hasImages}
           aria-pressed={activeTool === 'zoom'}
-          title="Zoom: drag to enlarge the image"
+          title={PATIENT_LABELS.zoomTitle}
         >
           <Icon name="zoom" size={20} />
           <span>{PATIENT_LABELS.zoomIn}</span>
         </button>
         <button
           type="button"
-          className="patient-btn patient-btn-large"
+          className="patient-btn patient-btn-large patient-tool-pan"
           onClick={() => onToolChange('pan')}
           disabled={!hasImages}
           aria-pressed={activeTool === 'pan'}
-          title="Pan: drag to move the image"
+          title={PATIENT_LABELS.panTitle}
         >
           <Icon name="move" size={20} />
           <span>{PATIENT_LABELS.pan}</span>
         </button>
         <button
           type="button"
-          className="patient-btn patient-btn-large"
+          className="patient-btn patient-btn-large patient-tool-brightness"
           onClick={() => onToolChange('windowlevel')}
           disabled={!hasImages}
           aria-pressed={activeTool === 'windowlevel'}
-          title="Brightness: drag to change window width / level"
+          title={PATIENT_LABELS.brightnessTitle}
         >
           <Icon name="sun" size={20} />
           <span>{PATIENT_LABELS.brightness}</span>
@@ -516,11 +523,11 @@ export default function PatientView({
 
         <span className="patient-sep" />
 
-        <label className="patient-voi">
+        <label className="patient-voi patient-voi-ww">
           {PATIENT_LABELS.windowWidth}
           <input
             type="range"
-            aria-label="Window width"
+            aria-label={PATIENT_LABELS.windowWidth}
             min={1}
             max={4000}
             value={voi.windowWidth}
@@ -532,11 +539,11 @@ export default function PatientView({
           />
           <span className="ltr">{voi.windowWidth}</span>
         </label>
-        <label className="patient-voi">
+        <label className="patient-voi patient-voi-wl">
           {PATIENT_LABELS.windowCenter}
           <input
             type="range"
-            aria-label="Window level"
+            aria-label={PATIENT_LABELS.windowCenter}
             min={-1000}
             max={1000}
             value={voi.windowCenter}
@@ -549,7 +556,8 @@ export default function PatientView({
           <span className="ltr">{voi.windowCenter}</span>
         </label>
         <select
-          aria-label="Window preset"
+          className="patient-preset-select"
+          aria-label={PATIENT_LABELS.presetAria}
           value=""
           disabled={!hasImages}
           onChange={(e) => {
@@ -660,7 +668,7 @@ export default function PatientView({
           className="patient-btn"
           data-testid="patient-attempt-measure"
           onClick={() => attemptRestricted('measure')}
-          title="Measurement is not available in Patient Viewer"
+          title={PATIENT_LABELS.measureTitle}
         >
           <Icon name="ruler" size={20} />
           <span>

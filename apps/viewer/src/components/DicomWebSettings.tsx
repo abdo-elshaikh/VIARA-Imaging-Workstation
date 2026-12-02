@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { t, tf, type UiLanguage } from '../lib/i18n';
 import {
   DIMSE_ARCHITECTURAL_BOUNDARY,
   DicomWebError,
@@ -6,6 +7,7 @@ import {
   DICOMWEB_TOKEN_KEY,
   resolveDicomWebToken,
   searchStudies,
+  storeInstances,
   type DicomWebStudy,
 } from '../lib/dicomweb';
 import { loadRuntimeConfig } from '../lib/runtimeConfig';
@@ -17,6 +19,17 @@ type TestState =
   | { status: 'ok'; studies: DicomWebStudy[] }
   | { status: 'error'; message: string };
 
+/**
+ * P4 (v0.2.0) — STOW-RS upload state. `ok` carries the counts the
+ * server actually reported (stored vs failed from the Referenced /
+ * Failed SOP Sequences), never an assumption that every part landed.
+ */
+type StowState =
+  | { status: 'idle' }
+  | { status: 'uploading' }
+  | { status: 'ok'; stored: number; failed: number; total: number }
+  | { status: 'error'; message: string };
+
 export interface DicomWebSettingsProps {
   /**
    * A5-02 / A6-01 — true while a VIARA launch is active. In launched
@@ -26,6 +39,8 @@ export interface DicomWebSettingsProps {
    * (runtime config). Both fields are locked to the launch values.
    */
   launchActive?: boolean;
+  /** P2 (v0.2.0) — UI language; optional, defaults to English. */
+  language?: UiLanguage;
   /**
    * A3-02 — open a study found by the QIDO-RS search: the parent
    * fetches its instances over WADO-RS (scope-checked, same checks
@@ -84,7 +99,8 @@ export interface OpenStudyOptions {
  *   events (visible in the Audit log below); an audit write failure
  *   is shown next to the connection error instead of swallowed.
  */
-export default function DicomWebSettings({ launchActive = false, onOpenStudy }: DicomWebSettingsProps) {
+export default function DicomWebSettings({ launchActive = false, onOpenStudy, language = 'en' }: DicomWebSettingsProps) {
+  const lang: UiLanguage = language;
   const [baseUrl, setBaseUrl] = useState(
     () => sessionStorage.getItem(DICOMWEB_BASE_URL_KEY) ?? '',
   );
@@ -113,6 +129,68 @@ export default function DicomWebSettings({ launchActive = false, onOpenStudy }: 
   const [openRetryNote, setOpenRetryNote] = useState<string | null>(null);
   /** A3-14 — aborts the in-flight open (Cancel button). */
   const openAbortRef = useRef<AbortController | null>(null);
+
+  /**
+   * P4 (v0.2.0) — STOW-RS upload: send locally chosen Part-10 files
+   * to the configured PACS. Offered ONLY outside a VIARA launch:
+   * a launched session is a study-scoped READ session and the
+   * reference gateway answers any DICOMweb write with 405 ("DICOMweb
+   * writes are not supported through the viewer proxy"), so the panel
+   * must not offer a write there. The patient shell never renders
+   * this panel at all. Files are read as bytes and posted with
+   * lib/dicomweb.ts `storeInstances`; the result shows the server's
+   * own stored/failed counts.
+   */
+  const stowInputRef = useRef<HTMLInputElement | null>(null);
+  const [stowFiles, setStowFiles] = useState<File[]>([]);
+  const [stow, setStow] = useState<StowState>({ status: 'idle' });
+  const uploadToPacs = async (): Promise<void> => {
+    const base = effectiveBaseUrl().trim().replace(/\/+$/, '');
+    if (!base) {
+      setStow({ status: 'error', message: 'Enter a DICOMweb base URL first — the upload has nowhere to go.' });
+      return;
+    }
+    if (stowFiles.length === 0) {
+      setStow({ status: 'error', message: 'Choose one or more .dcm files first.' });
+      return;
+    }
+    setStow({ status: 'uploading' });
+    try {
+      const instances: Uint8Array[] = [];
+      for (const file of stowFiles) {
+        instances.push(new Uint8Array(await file.arrayBuffer()));
+      }
+      const result = await storeInstances(base, effectiveToken(), instances);
+      setStow({ status: 'ok', stored: result.storedCount, failed: result.failedCount, total: stowFiles.length });
+      void recordAuditEvent(
+        resolveAuditStore().adapter,
+        result.failedCount > 0 ? 'error' : 'import',
+        '',
+        `STOW-RS upload to DICOMweb: stored ${result.storedCount} of ${stowFiles.length} instance(s)` +
+          (result.failedCount > 0 ? `, ${result.failedCount} failed (see server Failed SOP Sequence).` : '.'),
+        getLaunchUserId(),
+      );
+    } catch (err) {
+      const message =
+        err instanceof DicomWebError
+          ? err.kind === 'token-expired'
+            ? err.message
+            : err.kind === 'http'
+              ? `HTTP ${err.status ?? '?'} — the server refused the upload. Check the base URL and token.`
+              : err.kind === 'timeout'
+                ? 'Upload timed out — the server did not answer within the timeout.'
+                : `Upload failed: ${err.message}`
+          : `Upload failed: ${err instanceof Error ? err.message : String(err)}.`;
+      setStow({ status: 'error', message });
+      void recordAuditEvent(
+        resolveAuditStore().adapter,
+        'error',
+        '',
+        `STOW-RS upload failed: ${err instanceof DicomWebError ? err.kind : 'network'}.`,
+        getLaunchUserId(),
+      );
+    }
+  };
 
   /**
    * A5-09 — report a transient-failure retry to the UI and the audit
@@ -316,7 +394,7 @@ export default function DicomWebSettings({ launchActive = false, onOpenStudy }: 
 
   return (
     <div className="settings">
-      <h2>DICOMweb</h2>
+      <h2>{t(lang, 'dwTitle')}</h2>
       <p className="panel-note">
         Local import is the primary MVP path. This panel stores a
         DICOMweb base URL + study-scoped bearer token (session only)
@@ -329,9 +407,13 @@ export default function DicomWebSettings({ launchActive = false, onOpenStudy }: 
         clears the stored settings token and base URL. Each search
         result has an “Open study” button (A3-02): it retrieves the
         study over WADO-RS and loads it, scope-checked like a launch.
+        Outside a launch the panel also offers a STOW-RS upload (P4):
+        chosen .dcm files are stored on the PACS and become searchable
+        immediately; a launched session never offers an upload (the
+        reference gateway 405s DICOMweb writes).
       </p>
       <div className="row">
-        <label htmlFor="dicomweb-base">Base URL</label>
+        <label htmlFor="dicomweb-base">{t(lang, 'dwBaseUrl')}</label>
         <input
           id="dicomweb-base"
           type="text"
@@ -342,18 +424,18 @@ export default function DicomWebSettings({ launchActive = false, onOpenStudy }: 
           disabled={launchActive}
           title={
             launchActive
-              ? 'A VIARA launch is active — the gateway origin configured for this deployment is used, and the launch token is never sent to a stored base URL.'
+              ? t(lang, 'dwBaseUrlTitle')
               : undefined
           }
         />
       </div>
       <div className="row">
-        <label htmlFor="dicomweb-token">Bearer token (session only)</label>
+        <label htmlFor="dicomweb-token">{t(lang, 'dwTokenLabel')}</label>
         <input
           id="dicomweb-token"
           type="password"
           className="ltr"
-          placeholder="study-scoped token (only used when no VIARA launch is active — a launch token always wins)"
+          placeholder={t(lang, 'dwTokenPh')}
           value={launchActive ? '' : token}
           onChange={(e) => saveToken(e.target.value)}
           disabled={launchActive}
@@ -364,11 +446,11 @@ export default function DicomWebSettings({ launchActive = false, onOpenStudy }: 
       <button
         onClick={testConnection}
         disabled={test.status === 'loading'}
-        title="Test the DICOMweb connection with a real QIDO-RS search"
+        title={t(lang, 'dwTestTitle')}
       >
-        {test.status === 'loading' ? 'Searching…' : 'Test connection (QIDO-RS search)'}
+        {test.status === 'loading' ? t(lang, 'dwSearching') : t(lang, 'dwTestBtn')}
       </button>
-      {test.status === 'loading' && <div className="status loading">Contacting server…</div>}
+      {test.status === 'loading' && <div className="status loading">{t(lang, 'dwContacting' )}</div>}
       {/* A5-09 — a transient failure is retried (bounded, 2 retries);
           the retry is visible while the search is still running. */}
       {test.status === 'loading' && retryNote && (
@@ -383,19 +465,23 @@ export default function DicomWebSettings({ launchActive = false, onOpenStudy }: 
       )}
       {auditError && (
         <div className="status error" role="alert">
-          Audit log error: {auditError}
+          {t(lang, 'inspAuditError')} {auditError}
         </div>
       )}
       {test.status === 'ok' && (
         <div className="status ok">
           {test.studies.length === 0
-            ? 'Server reachable — no studies returned for this query.'
-            : `Server reachable — ${test.studies.length} studie(s) found:`}
+            ? t(lang, 'dwNoStudies')
+            : tf(lang, 'dwStudiesFound', { n: test.studies.length })}
           <ul style={{ margin: '6px 0 0', paddingLeft: 16, overflowWrap: 'anywhere' }}>
             {test.studies.map((study) => (
               <li key={study.studyInstanceUID}>
                 {study.patientName ?? '—'}
                 {study.patientID ? ` (${study.patientID})` : ''}
+                {/* P4 (v0.2.0, B-13) — show the issuer the server
+                    reports, so a same-PatientID/different-issuer pair
+                    is visible as two different patients, not one. */}
+                {study.issuerOfPatientID ? ` · issuer ${study.issuerOfPatientID}` : ''}
                 {study.studyDate ? ` · ${study.studyDate}` : ''}
                 {study.modality ? ` · ${study.modality}` : ''}
                 {study.numberOfInstances !== undefined
@@ -414,15 +500,11 @@ export default function DicomWebSettings({ launchActive = false, onOpenStudy }: 
                       type="button"
                       onClick={() => void openStudy(study)}
                       disabled={openingStudyUID !== null}
-                      title={
-                        launchActive
-                          ? 'Open this study (only when it is part of this VIARA launch — out-of-scope studies are refused)'
-                          : 'Open this study: retrieve its instances over WADO-RS and load it'
-                      }
+                      title={launchActive ? t(lang, 'dwOpenTitleLaunch') : t(lang, 'dwOpenTitle')}
                     >
                       {openingStudyUID === study.studyInstanceUID
-                        ? 'Opening…'
-                        : 'Open study'}
+                        ? t(lang, 'dwOpening')
+                        : t(lang, 'dwOpenStudy')}
                     </button>
                   </span>
                 )}
@@ -433,9 +515,9 @@ export default function DicomWebSettings({ launchActive = false, onOpenStudy }: 
               (no partial study shown as loaded). */}
           {openingStudyUID && (
             <div className="status loading" role="status">
-              Opening study…{' '}
+              {t(lang, 'dwOpeningStudy')}{' '}
               <button type="button" onClick={cancelOpen}>
-                Cancel opening
+                {t(lang, 'dwCancelOpening')}
               </button>
             </div>
           )}
@@ -446,7 +528,55 @@ export default function DicomWebSettings({ launchActive = false, onOpenStudy }: 
           )}
           {openError && (
             <div className="status error" role="alert">
-              Could not open the study: {openError}
+              {t(lang, 'dwOpenError')} {openError}
+            </div>
+          )}
+        </div>
+      )}
+      {/* P4 (v0.2.0) — STOW-RS upload. Outside a launch only: a
+          launched session is a scoped read session and the reference
+          gateway 405s DICOMweb writes, so no upload control is
+          rendered while a launch is active. The patient shell never
+          renders this panel. */}
+      {!launchActive && (
+        <div style={{ marginTop: 12 }}>
+          <h3>{t(lang, 'dwStowTitle')}</h3>
+          <p className="panel-note">
+            Send local Part-10 .dcm files to the PACS above
+            (POST /studies, multipart/related). The server stores them
+            and they become searchable with “Test connection” right
+            after. A re-upload of an already-stored instance is
+            refused by the server instead of silently replacing it.
+          </p>
+          <input
+            ref={stowInputRef}
+            type="file"
+            accept=".dcm,application/dicom"
+            multiple
+            data-testid="stow-file-input"
+            onChange={(e) => {
+              setStowFiles(Array.from(e.target.files ?? []));
+              setStow({ status: 'idle' });
+            }}
+          />
+          <button
+            type="button"
+            onClick={() => void uploadToPacs()}
+            disabled={stow.status === 'uploading' || stowFiles.length === 0}
+            data-testid="stow-upload-button"
+            title={t(lang, 'dwStowBtnTitle')}
+          >
+            {stow.status === 'uploading' ? t(lang, 'dwUploading') : stowFiles.length > 0 ? tf(lang, 'dwUploadFiles', { n: stowFiles.length }) : t(lang, 'dwUpload')}
+          </button>
+          {stow.status === 'ok' && (
+            <div className="status ok" role="status" data-testid="stow-result">
+              {tf(lang, 'dwStored', { s: stow.stored, t: stow.total })}
+              {stow.failed > 0 ? tf(lang, 'dwStoredFailed', { f: stow.failed }) : '.'}
+            </div>
+          )}
+          {stow.status === 'error' && (
+            <div className="status error" role="alert" data-testid="stow-error">
+              {stow.message}
             </div>
           )}
         </div>

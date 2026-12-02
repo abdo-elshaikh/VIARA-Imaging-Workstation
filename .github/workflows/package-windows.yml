@@ -1,0 +1,138 @@
+# VIARA Imaging Workstation — Packaging: Windows installer (v0.2.0, P5)
+#
+# Builds the Windows NSIS installer with electron-builder on a REAL
+# Windows runner. THIS JOB IS WINDOWS-ONLY BY DESIGN and must never be
+# expected to run on a Linux runner.
+#
+# Why it cannot be validated in this VM (recorded 2026-12-02):
+#  - Wine 9.0 64-bit exists, but wine32:i386 is missing and
+#    uninstallable in this VM, so `electron-builder --win` fails with
+#    `spawn wine ENOENT`.
+#  - The v0.1.0 installer was therefore built on the user's own Windows
+#    host (recorded by hash only in VIARA/release-manifest.json:
+#    sha256 e60f7e8a96036d0c14f75780d63dad55565db1a4a7fd99ed2cff3aedac218b47,
+#    124,125,634 bytes, status NOT_IN_REPO, NOT VERIFIED from this VM).
+#  - The user builds the Windows installer himself on his Windows
+#    machine; this workflow is the CI equivalent for when a Windows
+#    runner is available. Do NOT "fix" it by running it under Wine.
+#
+# Steps mirror the verified local procedure (apps/desktop/package.json):
+#   npm run generate-notice && npm run build:main &&
+#   npm run copy-viewer-dist && electron-builder --win nsis
+# (script `dist:win-installer`). The installer is unsigned without a
+# code-signing certificate — that is expected and must be stated in the
+# release notes, not silently worked around. NO release is created and
+# nothing is published by this workflow.
+#
+# LIVE EXECUTION IS BLOCKED: never run on GitHub. A live run requires
+# pushing this directory to GitHub, which the user has NOT authorized.
+
+name: Package Windows installer
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Git ref to package (default: the workflow's own ref)"
+        required: false
+        default: ""
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: package-windows-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  package-windows:
+    name: NSIS installer (windows-latest, Electron 45)
+    # WINDOWS-ONLY. Do not change this to ubuntu-*; electron-builder
+    # --win needs native Windows tooling (NSIS) and fails under Wine
+    # on Linux (spawn wine ENOENT — wine32:i386 missing).
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.ref || github.ref }}
+      - name: Setup Node.js 24
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: |
+            apps/viewer/package-lock.json
+            apps/desktop/package-lock.json
+            tests/headless/package-lock.json
+      - name: Install viewer + desktop + harness dependencies (npm ci)
+        run: |
+          npm --prefix apps/viewer ci --no-audit --no-fund
+          npm --prefix apps/desktop ci --no-audit --no-fund
+          npm --prefix tests/headless ci --no-audit --no-fund
+        shell: pwsh
+      # The mount gate needs Playwright Chromium; on windows-latest the
+      # playwright CLI installs it. (The mount gate itself is exercised
+      # on Linux in build-verify.yml; here it is re-run so the packaged
+      # dist is provably the verified one even when this workflow runs
+      # alone.)
+      - name: Install Playwright Chromium 1.49.1 (mount gate)
+        working-directory: tests/headless
+        run: npx --yes playwright@1.49.1 install chromium
+        shell: pwsh
+      - name: Build + mount-gate viewer dist
+        working-directory: apps/viewer
+        run: npm run build:verified
+        shell: pwsh
+      - name: Record viewer dist hash
+        run: |
+          Get-FileHash apps/viewer/dist/assets/*.js -Algorithm SHA256 | Format-Table -AutoSize | Out-String | Tee-Object -FilePath viewer-dist-sha256.txt
+        shell: pwsh
+      # electron-builder --win nsis (script `dist:win-installer`).
+      # NSIS is downloaded by electron-builder on first run. The
+      # installer is UNSIGNED without a code-signing certificate.
+      - name: Build Windows NSIS installer
+        working-directory: apps/desktop
+        run: npm run dist:win-installer
+        shell: pwsh
+      - name: Verify packaged viewer-dist is byte-identical to apps/viewer/dist
+        run: |
+          $a = Get-ChildItem -Recurse -File apps/viewer/dist | ForEach-Object { (Get-FileHash $_.FullName -Algorithm SHA256).Hash + ' ' + $_.FullName.Replace((Resolve-Path apps/viewer/dist).Path, '') }
+          $b = Get-ChildItem -Recurse -File apps/desktop/viewer-dist | ForEach-Object { (Get-FileHash $_.FullName -Algorithm SHA256).Hash + ' ' + $_.FullName.Replace((Resolve-Path apps/desktop/viewer-dist).Path, '') }
+          Compare-Object $a $b | ForEach-Object { throw "viewer-dist mismatch: $($_.InputObject)" }
+          Write-Host "viewer-dist byte-identical to apps/viewer/dist"
+        shell: pwsh
+      - name: SHA-256 the installer
+        run: |
+          Get-FileHash apps/desktop/release/*-setup.exe -Algorithm SHA256 | Format-Table -AutoSize | Out-String | Tee-Object -FilePath installer-SHA256SUMS.txt
+          Get-ChildItem apps/desktop/release/*-setup.exe | Select-Object Name, Length | Format-Table -AutoSize
+        shell: pwsh
+      - name: Upload installer
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: viara-desktop-windows-installer
+          path: apps/desktop/release/*-setup.exe
+          if-no-files-found: error
+          retention-days: 90
+      - name: Upload checksums
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: installer-SHA256SUMS
+          path: installer-SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 90
+      - name: Workflow summary
+        if: always()
+        run: |
+          Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "## Windows installer — ${{ github.sha }}"
+          Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value ""
+          Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "Result: ${{ job.status }}"
+          Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value ""
+          Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "Installer is UNSIGNED without a code-signing certificate."
+          Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "Baseline v0.1.0 (user's Windows host, hash only): sha256 e60f7e8a96036d0c14f75780d63dad55565db1a4a7fd99ed2cff3aedac218b47, 124,125,634 bytes, NOT_IN_REPO, NOT VERIFIED from this VM."
+          if (Test-Path installer-SHA256SUMS.txt) { Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value (Get-Content installer-SHA256SUMS.txt -Raw) }
+        shell: pwsh

@@ -336,10 +336,11 @@ try {
   // selected explicitly via its study header.
   await page.locator('input[type=file]').first().setInputFiles(VOLUME);
   try {
-    // Wave 4 A4-10: the topbar hint is 'Viewer ready · N file(s)'
-    // (the '(s) imported' suffix was dropped to keep the hint
-    // readable at 1280 px) — wait for the new text.
-    await page.getByText('24 file(s)').first().waitFor({ timeout: 60000 });
+    // Wave 2 design pass: the topbar hint is now the study count
+    // ("Viewer ready · 2 studies" — phantom + Phantom^Volume), not
+    // 'Viewer ready · N file(s)'. Waiting for the 2-study text is the
+    // same import-settled signal under the new hint.
+    await page.getByText('Viewer ready · 2 studies').first().waitFor({ timeout: 60000 });
   } catch (e) {
     const body = (await page.locator('body').innerText().catch(() => '')) || '';
     console.log('VOLUME IMPORT DIAGNOSTIC — body text:', body.slice(0, 600).replace(/\n/g, ' | '));
@@ -399,8 +400,11 @@ try {
   // SERIES in that study, not a new study. Click its series item
   // (not a study header) to load it into the active viewport.
   await page.locator('input[type=file]').first().setInputFiles([OBLIQUE]);
-  // Wave 4 A4-10: hint is now 'Viewer ready · N file(s)'.
-  await page.getByText('1 file(s)').first().waitFor({ timeout: 60000 });
+  // Wave 2 design pass: the oblique file joins the EXISTING phantom
+  // study (second series, not a new study), so the header hint stays
+  // "Viewer ready · 2 studies" and cannot signal the import — wait
+  // for the new series button itself, the same 60 s settle window.
+  await page.getByRole('button', { name: /oblique\/anisotropic variant/ }).first().waitFor({ timeout: 60000 });
   await page.getByRole('button', { name: /oblique\/anisotropic variant/ }).first().click();
   await page.getByText('Slice 1 / 1').first().waitFor({ timeout: 60000 });
   await sleep(800);

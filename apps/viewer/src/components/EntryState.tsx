@@ -52,6 +52,7 @@ import {
   launchErrorMessage,
   type LaunchErrorCode,
 } from '../lib/launch';
+import { t, tf, type UiLanguage, type UiStringKey } from '../lib/i18n';
 
 export type EntryStatus = 'loading' | 'error' | 'empty';
 
@@ -63,7 +64,21 @@ export interface EntryStateProps {
   launchErrorMessage?: string | null;
   /** Study UID being loaded (shown truncated, loading state only). */
   studyInstanceUID?: string | null;
+  /** P2 (v0.2.0) — UI language; optional, defaults to English. */
+  language?: UiLanguage;
 }
+
+/** Plain-language title + next step per launch error code (i18n keys). */
+export const LAUNCH_ERROR_GUIDANCE_KEYS: Record<
+  LaunchErrorCode,
+  { title: UiStringKey; guidance: UiStringKey }
+> = {
+  'missing-token': { title: 'entryMissingTokenTitle', guidance: 'entryMissingTokenGuidance' },
+  'missing-study-uid': { title: 'entryMissingStudyTitle', guidance: 'entryMissingStudyGuidance' },
+  'malformed-study-uid': { title: 'entryMalformedUidTitle', guidance: 'entryMalformedUidGuidance' },
+  'token-expired': { title: 'entryTokenExpiredTitle', guidance: 'entryTokenExpiredGuidance' },
+  'out-of-scope': { title: 'entryOutOfScopeTitle', guidance: 'entryOutOfScopeGuidance' },
+};
 
 /** Plain-language title + next step per launch error code. */
 export const LAUNCH_ERROR_GUIDANCE: Record<
@@ -102,17 +117,19 @@ export default function EntryState({
   launchErrorCode,
   launchErrorMessage: messageProp,
   studyInstanceUID,
+  language = 'en',
 }: EntryStateProps) {
+  const lang: UiLanguage = language;
   if (status === 'loading') {
     return (
       <div className="entry-state" data-testid="entry-state" data-entry-status="loading">
         <div role="status" data-testid="entry-loading">
-          <strong>Loading study…</strong>
+          <strong>{t(lang, 'entryLoading')}</strong>
           {studyInstanceUID ? (
-            <div className="ltr">Study: {studyInstanceUID.slice(0, 24)}…</div>
+            <div className="ltr">{t(lang, 'entryStudyLabel')} {studyInstanceUID.slice(0, 24)}…</div>
           ) : null}
           <div className="empty-note">
-            This may take a moment. No study content is shown until the load finishes.
+            {t(lang, 'entryLoadingNote')}
           </div>
         </div>
       </div>
@@ -121,16 +138,16 @@ export default function EntryState({
 
   if (status === 'error') {
     const code = launchErrorCode ?? 'missing-token';
-    const guidance = LAUNCH_ERROR_GUIDANCE[code];
+    const guidance = LAUNCH_ERROR_GUIDANCE_KEYS[code];
     const message = messageProp ?? launchErrorMessage(code);
     return (
       <div className="entry-state" data-testid="entry-state" data-entry-status="error">
         <div className="import-errors" role="alert" data-testid="entry-error">
-          <strong>{guidance.title}</strong>
+          <strong>{t(lang, guidance.title)}</strong>
           <div>{message}</div>
-          <div className="empty-note">{guidance.guidance}</div>
+          <div className="empty-note">{t(lang, guidance.guidance)}</div>
           <div className="empty-note ltr" data-testid="entry-error-code">
-            Launch failed ({code}). No study was loaded.
+            {tf(lang, 'entryLaunchFailed', { code })}
           </div>
         </div>
       </div>
@@ -141,9 +158,9 @@ export default function EntryState({
   return (
     <div className="entry-state" data-testid="entry-state" data-entry-status="empty">
       <div data-testid="entry-empty">
-        <strong>No study loaded</strong>
+        <strong>{t(lang, 'entryNoStudy')}</strong>
         <p className="empty-note">
-          Import DICOM files or launch from VIARA.
+          {t(lang, 'entryImportHint')}
         </p>
       </div>
     </div>

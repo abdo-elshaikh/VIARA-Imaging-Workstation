@@ -112,7 +112,7 @@ import {
   type TextAnnotation,
 } from '../lib/measurements';
 import { isModalityLutApplied } from '../lib/modalityLutDisplay';
-import { isPixelPadding, transformMeasuredValue } from '../lib/lut';
+import { isPixelPadding, transformMeasuredValue, buildModalityLutInverse, modalityValueIsPadding } from '../lib/lut';
 import {
   DEFAULT_OVERLAY_CONFIG,
   type OverlayConfig,
@@ -122,6 +122,7 @@ import {
   type MouseBindings,
 } from '../lib/shortcuts';
 import { voiRange } from '../lib/windowing';
+import { t, tf, type UiLanguage } from '../lib/i18n';
 import {
   ANNOTATION_COLORS,
   ANNOTATION_DASH,
@@ -227,10 +228,37 @@ interface Props {
   slotLabel: string;
   images: ParsedDicom[];
   voi: Voi;
+  /**
+   * P2 (v0.2.0) — stale WW/WL readout fix. ROOT CAUSE (verified
+   * 2026-12-02): the stack Viewport never reported drag-driven VOI
+   * changes back to App. The WindowLevelTool drag mutates the
+   * Cornerstone viewport's voiRange directly and core fires
+   * VOI_MODIFIED on the element, but this component only listened to
+   * IMAGE_RENDERED / CAMERA_MODIFIED and had no onVoiChange prop at
+   * all — App passed onVoiChange only to the Toolbar and to
+   * PatientShell/PatientView. So the status pill (which renders the
+   * App-owned `voi` prop) kept showing the last preset/typed values
+   * after every W/L drag, and the Toolbar WW/WL inputs went stale
+   * the same way. This callback reports the live VOI (rounded to
+   * whole HU — DICOM WW/WL are integers; the drag itself keeps full
+   * precision in the viewport) so App state follows the drag; the
+   * pill also keeps a local live copy so it stays correct even
+   * before the parent wires this callback in.
+   */
+  onVoiChange?: (voi: Voi) => void;
   invert: boolean;
   activeTool: ActiveTool;
   cinePlaying: boolean;
   cineFps: number;
+  /**
+   * Wave 2 design pass — Design 1 borrowing: per-viewport cine
+   * transport (play/pause + skip) in the bottom bar. Optional: only
+   * the stack grid wires it (App owns per-slot cine state); the
+   * patient shell and the comparison prior viewport do not, so no
+   * transport buttons render there. When absent the bottom bar is
+   * unchanged.
+   */
+  onCineToggle?: () => void;
   frameIndex: number;
   onFrameChange: (index: number, image: ParsedDicom | null) => void;
   /** Measurements for this viewport's CURRENT image (App filters by imageId). */
@@ -258,6 +286,12 @@ interface Props {
    */
   readOnlyHint?: boolean;
   /** Configurable overlay flags (preferences.overlays). */
+  /** P2 (v0.2.0) — UI language for the viewport chrome (empty state,
+      hints, readouts). Optional so existing callers still compile;
+      App threads preferences.language through StackGrid (P3 wiring
+      request) — until then the English default preserves the legacy
+      strings exactly. */
+  language?: UiLanguage;
   overlays?: OverlayConfig;
   /**
    * Phase 4 (§12) — mouse button / wheel assignments from preferences.
@@ -337,10 +371,12 @@ export default function Viewport({
   slotLabel,
   images,
   voi,
+  onVoiChange,
   invert,
   activeTool,
   cinePlaying,
   cineFps,
+  onCineToggle,
   frameIndex,
   onFrameChange,
   measurements,
@@ -359,7 +395,9 @@ export default function Viewport({
   mouseBindings = DEFAULT_MOUSE_BINDINGS,
   fullscreen = false,
   onToggleFullscreen,
+  language = 'en',
 }: Props) {
+  const lang: UiLanguage = language;
   const elementRef = useRef<HTMLDivElement>(null);
   const viewportRef = useRef<StackViewport | null>(null);
   const columnRef = useRef<HTMLDivElement | null>(null);
@@ -431,6 +469,7 @@ export default function Viewport({
   const handlersRef = useRef<{
     onRendered: () => void;
     onCameraModified: () => void;
+    onVoiModified: (ev: Event) => void;
     onImageLoadError?: (ev: Event) => void;
   } | null>(null);
   const currentIndexRef = useRef(0);
@@ -442,6 +481,25 @@ export default function Viewport({
   cineFpsRef.current = cineFps;
   const onFrameChangeRef = useRef(onFrameChange);
   onFrameChangeRef.current = onFrameChange;
+  // P2 (v0.2.0) — stale WW/WL readout: the VOI_MODIFIED handler is
+  // registered once at mount, so it reads the live prop/callback
+  // through refs (same pattern as onFrameChangeRef above).
+  const voiRef = useRef(voi);
+  voiRef.current = voi;
+  const onVoiChangeRef = useRef(onVoiChange);
+  onVoiChangeRef.current = onVoiChange;
+  /**
+   * P2 (v0.2.0) — live VOI as last reported by the Cornerstone
+   * viewport itself (drag-driven). Null = the App-owned `voi` prop
+   * is current. Cleared whenever the prop changes (App accepted the
+   * change or applied a preset), so the prop stays the source of
+   * truth and this is only a bridge until the parent wires
+   * onVoiChange — the pill never shows a stale value either way.
+   */
+  const [liveVoi, setLiveVoi] = useState<Voi | null>(null);
+  useEffect(() => {
+    setLiveVoi(null);
+  }, [voi.windowWidth, voi.windowCenter]);
   const nextMeasurementId = useRef(1);
 
   const imageIds = images.map((i) => i.imageId);
@@ -608,8 +666,84 @@ export default function Viewport({
         const onCameraModified = () => {
           setRenderTick((t) => t + 1);
         };
+        // P2 (v0.2.0) — stale WW/WL readout fix: a W/L drag changes
+        // the viewport's voiRange inside Cornerstone and core fires
+        // VOI_MODIFIED with detail.range {lower, upper} (the inverse
+        // of lib/windowing voiRange: WW = upper-lower,
+        // WL = (upper+lower)/2). Report it so App state — and the
+        // status pill, Toolbar inputs and PNG-export audit — follow
+        // the drag instead of the last preset. Echo guard: an
+        // App-driven setProperties fires this event too; when the
+        // values already match the prop there is nothing to report
+        // (and reporting them would loop App setState → setProperties
+        // → event) — but the prop IS current then, so any earlier
+        // live value is dropped: at load the viewport first fires
+        // this event for its own default VOI, which can sit 1 HU off
+        // the preset (WW 399 vs 400), and leaving it on the pill
+        // would show a value the engine no longer holds.
+        // Rounds to whole HU (see the onVoiChange prop).
+        const onVoiModified = (ev: Event) => {
+          const detail = (ev as CustomEvent).detail as
+            | { range?: { lower?: number; upper?: number } }
+            | undefined;
+          const lower = detail?.range?.lower;
+          const upper = detail?.range?.upper;
+          if (!Number.isFinite(lower) || !Number.isFinite(upper)) return;
+          const windowWidth = Math.round((upper as number) - (lower as number));
+          const windowCenter = Math.round(((upper as number) + (lower as number)) / 2);
+          if (!(windowWidth > 0)) return;
+          const current = voiRef.current;
+          // P3 (v0.2.0) — VOI-LUT default guard: for an image with a
+          // valid VOI LUT, Cornerstone's OWN initial VOI range is the
+          // LUT's native range [firstMapped, firstMapped+entries-1]
+          // (`_getInitialVOIRange`), NOT the image's WindowWidth /
+          // Center that App seeds the slot with — and the viewport
+          // reports that default via VOI_MODIFIED at load. Adopting
+          // it would silently replace the user's window with the LUT
+          // range (measured: VOI-max fixture flipped from the
+          // P1-verified 183.6 gray to 127.5 gray once StackGrid
+          // wiring let the report reach App) and change the display
+          // itself, since App's voi is the sampler domain for the
+          // LUT. A report that exactly equals the LUT's native range
+          // is therefore the viewport default, not user intent: drop
+          // it (and any earlier live value). A real W/L drag reports
+          // continuously, so at most one drag step landing exactly
+          // on the LUT range is ever dropped; the next drag or
+          // preset resyncs. Non-LUT images are unaffected (no LUT
+          // range exists to match).
+          const lutImg = imagesRef.current[frameIndexRef.current] ?? null;
+          const voiLut = lutImg?.voiLut;
+          if (voiLut?.valid && voiLut.entries > 1) {
+            const lutWidth = voiLut.entries - 1;
+            const lutCenter = Math.round(
+              voiLut.firstMapped + (voiLut.entries - 1) / 2,
+            );
+            if (windowWidth === lutWidth && windowCenter === lutCenter) {
+              setLiveVoi(null);
+              return;
+            }
+          }
+          // Echo/noise guard: an App-driven setProperties fires this
+          // event too, and at load the viewport first fires it for
+          // its own default VOI, which can sit 1 HU off the preset
+          // (WW 399 vs 400 — the DICOMweb patient launch showed the
+          // 399 baked into App state). Anything within 2 HU of the
+          // prop is float/default noise, not user intent: drop any
+          // earlier live value and do not report it (a real W/L drag
+          // moves WW/WL by tens of HU per pixel, so no drag is lost).
+          if (
+            Math.abs(windowWidth - current.windowWidth) < 2 &&
+            Math.abs(windowCenter - current.windowCenter) < 2
+          ) {
+            setLiveVoi(null);
+            return;
+          }
+          setLiveVoi({ windowWidth, windowCenter });
+          onVoiChangeRef.current?.({ windowWidth, windowCenter });
+        };
         element.addEventListener(Enums.Events.IMAGE_RENDERED, onRendered);
         element.addEventListener(Enums.Events.CAMERA_MODIFIED, onCameraModified);
+        element.addEventListener(Enums.Events.VOI_MODIFIED, onVoiModified);
         // AUD-10: core fires IMAGE_LOAD_ERROR on its shared eventTarget
         // when a stack image fails to decode (setStack itself resolves
         // via allSettled). Surface a failure of the CURRENTLY DISPLAYED
@@ -648,6 +782,7 @@ export default function Viewport({
         handlersRef.current = {
           onRendered,
           onCameraModified,
+          onVoiModified,
           onImageLoadError,
         };
         // Load whatever stack App already assigned (covers late mount).
@@ -701,6 +836,7 @@ export default function Viewport({
       if (el && h) {
         el.removeEventListener(Enums.Events.IMAGE_RENDERED, h.onRendered);
         el.removeEventListener(Enums.Events.CAMERA_MODIFIED, h.onCameraModified);
+        el.removeEventListener(Enums.Events.VOI_MODIFIED, h.onVoiModified);
       }
       if (h?.onImageLoadError) {
         eventTarget.removeEventListener(
@@ -1149,6 +1285,46 @@ export default function Viewport({
     }
   };
 
+  /**
+   * P4-D1 (v0.2.0 P3) — the viewport has image data only once
+   * `setStack` has loaded the first image. Until then
+   * `viewport.getImageData()` returns `undefined` on BOTH render
+   * paths (CPU: `getImageDataCPU` returns early when there is no
+   * metadata; GPU: `getImageDataGPU` returns early with no default
+   * actor) — and on the CPU path `worldToCanvas` destructures that
+   * `undefined` (`Cannot destructure property 'spacing' ...`) and
+   * throws. The render below calls `toCanvas` (scale bar,
+   * measurement / segment overlays) as soon as a calibrated image
+   * is assigned, i.e. one React render BEFORE the `setStack` effect
+   * can load anything — so on any machine without WebGL2 (CPU
+   * fallback; `useCPURendering` is auto-set from WebGL capability)
+   * the FIRST import of any calibrated study crashed the viewport,
+   * and "Try again" could never recover: the retry re-renders with
+   * the same props, throws again before any effect runs, and the
+   * image never loads. It was reported as DICOMweb-only because
+   * the P4 probe launched Chromium without SwiftShader while the
+   * mount gate and the P1/P2 probes all use SwiftShader (GPU
+   * path, where `worldToCanvas` never touches `getImageData`);
+   * a local import crashes identically without SwiftShader, and
+   * both paths render with it — so this was never DICOMweb-
+   * specific. Guard: no image data → no canvas mapping (the
+   * overlays simply stay hidden until IMAGE_RENDERED re-renders).
+   */
+  const viewportHasImageData = (): boolean => {
+    const vp = viewportRef.current;
+    if (!vp) return false;
+    try {
+      const data = vp.getImageData() as unknown as {
+        origin?: unknown;
+        direction?: unknown;
+        spacing?: unknown;
+      } | null | undefined;
+      return !!data?.origin && !!data?.direction && !!data?.spacing;
+    } catch {
+      return false;
+    }
+  };
+
   const canvasPointToPixel = (clientX: number, clientY: number): PixelCoord | null => {
     const vp = viewportRef.current;
     const element = elementRef.current;
@@ -1160,7 +1336,11 @@ export default function Viewport({
     const geom = img.geometry ?? displayGeometry();
     if (!geom) return null;
     const rect = element.getBoundingClientRect();
+    // P4-D1: on the CPU path canvasToWorld returns undefined while
+    // no image is loaded — a click in that window must be dropped,
+    // not throw on world[0].
     const world = vp.canvasToWorld([clientX - rect.left, clientY - rect.top]);
+    if (!world) return null;
     return patientToPixel(geom, [world[0], world[1], world[2]]);
   };
 
@@ -1296,17 +1476,24 @@ export default function Viewport({
   };
 
   /**
-   * RB-B-09 (Phase 3): pixel-padding exclusion for ROI stats. Padding
-   * is defined on STORED values, while ROI stats run on measured
-   * (transformed) values — so the predicate reconstructs the stored
-   * value per pixel: the raw array already holds stored values when
-   * the loader did not rescale; when it did, the rescale is inverted
-   * (slope !== 0) and rounded. Returns null — no exclusion — when the
-   * image has no Pixel Padding Value/Range, or when the stored values
-   * are unrecoverable (a Modality LUT was applied in place to this
-   * array, so the raw values are LUT outputs, not stored values).
-   * The returned counter counts how many pixels the predicate
-   * excluded inside the region it was called for.
+   * RB-B-09 (Phase 3) + P1 v0.2.0 item 3 (P3 wiring): pixel-padding
+   * exclusion for ROI stats. Padding is defined on STORED values,
+   * while ROI stats run on measured (transformed) values — so the
+   * predicate reconstructs the stored value per pixel: the raw array
+   * already holds stored values when the loader did not rescale;
+   * when it did, the rescale is inverted (slope !== 0) and rounded.
+   * When the display hook applied a Modality LUT in place, the raw
+   * values are LUT outputs, not stored values — the stored value is
+   * then recovered through the LUT inverse (`buildModalityLutInverse`
+   * over the image's stored-value domain from `pixelRepresentation`
+   * / `bitsStored`); a modality value with no unique preimage
+   * (folded LUT, clamp plateau wider than one stored value, or a
+   * value the LUT never produces) inverts to null and is NOT
+   * excluded (conservative — it stays in the stats, exactly as it
+   * did before this wiring when exclusion was unavailable). Returns
+   * null — no exclusion — only when the image has no Pixel Padding
+   * Value/Range. The returned counter counts how many pixels the
+   * predicate excluded inside the region it was called for.
    */
   const paddingExclusionForCurrentSlice = (): {
     exclude: (row: number, col: number) => boolean;
@@ -1316,19 +1503,41 @@ export default function Viewport({
     const img = currentImage;
     const padding = img?.pixelPadding;
     if (!px || !img || !padding) return null;
-    if (px.modalityLutApplied) return null;
     const { values, cols } = px;
     const slope = img.rescaleSlope ?? 1;
     const intercept = img.rescaleIntercept ?? 0;
+    // P1 v0.2.0: the LUT inverse is built once per slice, over the
+    // stored-value domain the image can actually hold (unsigned
+    // [0, 2^bits-1], signed [-2^(bits-1), 2^(bits-1)-1]); without
+    // bitsStored the helper falls back to the LUT domain itself.
+    const bits = img.bitsStored;
+    const storedRange =
+      typeof bits === 'number' && Number.isFinite(bits) && bits > 0 && bits <= 32
+        ? img.pixelRepresentation === 1
+          ? { min: -(2 ** (bits - 1)), max: 2 ** (bits - 1) - 1 }
+          : { min: 0, max: 2 ** bits - 1 }
+        : undefined;
+    const inverse =
+      px.modalityLutApplied && img.modalityLut
+        ? buildModalityLutInverse(img.modalityLut, storedRange)
+        : null;
     const counter = { n: 0 };
     const exclude = (row: number, col: number): boolean => {
       const raw = values[row * cols + col]!;
-      const stored = px.alreadyRescaled
-        ? slope !== 0
-          ? Math.round((raw - intercept) / slope)
-          : NaN
-        : raw;
-      const hit = Number.isFinite(stored) && isPixelPadding(stored, padding);
+      let hit: boolean;
+      if (px.modalityLutApplied) {
+        // Raw is a modality value (a LUT output): invert to the
+        // stored value first. Ambiguous/unknown values are not
+        // padding (modalityValueIsPadding returns false for them).
+        hit = modalityValueIsPadding(raw, inverse, padding);
+      } else {
+        const stored = px.alreadyRescaled
+          ? slope !== 0
+            ? Math.round((raw - intercept) / slope)
+            : NaN
+          : raw;
+        hit = Number.isFinite(stored) && isPixelPadding(stored, padding);
+      }
       if (hit) counter.n += 1;
       return hit;
     };
@@ -1901,14 +2110,26 @@ export default function Viewport({
     const vp = viewportRef.current;
     const img = currentImage;
     if (!vp || !img) return null;
+    // P4-D1: never call worldToCanvas before the viewport holds
+    // image data — on the CPU path it throws inside React render
+    // (see viewportHasImageData). The overlays re-render on
+    // IMAGE_RENDERED once the image is loaded.
+    if (!viewportHasImageData()) return null;
     // A2-09: the same display-grid fallback as canvasPointToPixel —
     // without it a measurement created on an uncalibrated image
     // would have no visible overlay.
     const geom = img.geometry ?? displayGeometry();
     if (!geom) return null;
     const world = pixelToPatient(geom, pixel);
-    const [x, y] = vp.worldToCanvas(world);
-    return { x, y };
+    try {
+      const [x, y] = vp.worldToCanvas(world);
+      return { x, y };
+    } catch {
+      // P4-D1: image data can vanish between the guard above and
+      // the call (cache eviction); a render-time throw here would
+      // trip the viewport error boundary, so drop the point instead.
+      return null;
+    }
   };
 
   const visibleMeasurements = measurements.filter(
@@ -1931,19 +2152,19 @@ export default function Viewport({
     if (!latest) return null;
     switch (latest.kind) {
       case 'distance':
-        return `Distance: ${distanceLabel(latest)}${calib.calibrated ? '' : ' (uncalibrated — pixels only)'}`;
+        return `${t(lang, 'vpSumDistance')} ${distanceLabel(latest)}${calib.calibrated ? '' : ` ${t(lang, 'vpSumUncal')}`}`;
       case 'angle':
         return latest.valueDeg !== null
-          ? `Angle: ${latest.valueDeg.toFixed(1)}°`
-          : 'Angle: uncalibrated — no value';
+          ? `${t(lang, 'vpSumAngle')} ${latest.valueDeg.toFixed(1)}°`
+          : t(lang, 'vpSumAngleUncal');
       case 'cobb-angle':
         return latest.valueDeg !== null
-          ? `Cobb Angle: ${latest.valueDeg.toFixed(1)}°`
-          : `Cobb Angle: ${latest.valuePxDeg.toFixed(1)}° (px)`;
+          ? `${t(lang, 'vpSumCobb')} ${latest.valueDeg.toFixed(1)}°`
+          : `${t(lang, 'vpSumCobb')} ${latest.valuePxDeg.toFixed(1)}° ${t(lang, 'vpSumPx')}`;
       case 'bidirectional':
         return latest.longMm !== null && latest.shortMm !== null
-          ? `Bidirectional: ${latest.longMm.toFixed(1)} × ${latest.shortMm.toFixed(1)} mm`
-          : `Bidirectional: ${latest.longPx.toFixed(1)} × ${latest.shortPx.toFixed(1)} px`;
+          ? `${t(lang, 'vpSumBidirectional')} ${latest.longMm.toFixed(1)} × ${latest.shortMm.toFixed(1)} mm`
+          : `${t(lang, 'vpSumBidirectional')} ${latest.longPx.toFixed(1)} × ${latest.shortPx.toFixed(1)} px`;
       case 'ellipse-roi':
       case 'rect-roi':
       case 'polygon-roi':
@@ -1952,12 +2173,24 @@ export default function Viewport({
           latest.areaMm2 !== null
             ? `${latest.areaMm2.toFixed(1)} mm²`
             : `${latest.areaPx.toFixed(0)} px²`;
-        return `ROI (${latest.kind}): mean ${latest.mean.toFixed(1)}, SD ${latest.stddev.toFixed(1)}, min ${latest.min}, max ${latest.max}, n=${latest.count}, area ${area}`;
+        return tf(lang, 'vpSumRoi', {
+          kind: latest.kind,
+          mean: latest.mean.toFixed(1),
+          sd: latest.stddev.toFixed(1),
+          min: latest.min,
+          max: latest.max,
+          n: latest.count,
+          area,
+        });
       }
       case 'point':
-        return `${latest.label} @ row ${latest.point.row.toFixed(0)}, col ${latest.point.col.toFixed(0)}`;
+        return tf(lang, 'vpSumPoint', {
+          label: latest.label,
+          row: latest.point.row.toFixed(0),
+          col: latest.point.col.toFixed(0),
+        });
       case 'text':
-        return `Note: ${latest.text}`;
+        return tf(lang, 'vpSumNote', { text: latest.text });
       default:
         return null;
     }
@@ -1965,35 +2198,35 @@ export default function Viewport({
 
   const toolHint = (): string => {
     if (readOnlyHint) {
-      return 'View only — use Previous / Next to move through the images, drag to adjust brightness.';
+      return t(lang, 'vpReadOnlyHint');
     }
     switch (activeTool) {
       case 'probe':
-        return 'Probe: hover or click to inspect pixel intensity and coordinates.';
+        return t(lang, 'vpHintProbe');
       case 'magnify':
-        return 'Magnify: move cursor over the image to inspect 2.5× zoom lens.';
+        return t(lang, 'vpHintMagnify');
       case 'measure':
-        return 'Measure: click two points on the image.';
+        return t(lang, 'vpHintMeasure');
       case 'angle':
-        return 'Angle: click the vertex first, then two points.';
+        return t(lang, 'vpHintAngle');
       case 'cobb':
-        return 'Cobb Angle: click two points for line 1, then two points for line 2.';
+        return t(lang, 'vpHintCobb');
       case 'bidirectional':
-        return 'Bidirectional: click long axis (2 pts), then short axis (2 pts).';
+        return t(lang, 'vpHintBidirectional');
       case 'roiEllipse':
-        return 'Ellipse ROI: drag to draw an ellipse.';
+        return t(lang, 'vpHintRoiEllipse');
       case 'roiRect':
-        return 'Rectangle ROI: drag to draw a rectangle.';
+        return t(lang, 'vpHintRoiRect');
       case 'roiPolygon':
-        return 'Polygon ROI: click vertices, click start point or double-click to close.';
+        return t(lang, 'vpHintRoiPolygon');
       case 'roiFreehand':
-        return 'Freehand ROI: drag to trace a closed region.';
+        return t(lang, 'vpHintRoiFreehand');
       case 'point':
-        return 'Point: click to drop a labelled point.';
+        return t(lang, 'vpHintPoint');
       case 'text':
-        return 'Text: click, then type the annotation.';
+        return t(lang, 'vpHintText');
       default:
-        return 'Select a measurement tool to annotate.';
+        return t(lang, 'vpHintDefault');
     }
   };
 
@@ -2243,6 +2476,9 @@ export default function Viewport({
     return { widthPx: Math.max(24, Math.min(120, 20 * pxPerMm)), label: '20 mm' };
   };
   const scaleBar = computeScaleBar();
+  // P2 (v0.2.0) — the status pill shows the LIVE window (drag-driven
+  // VOI from liveVoi) when one is pending, else the App prop.
+  const displayVoi = liveVoi ?? voi;
 
   const onDrop = (e: React.DragEvent) => {
     e.preventDefault();
@@ -2260,6 +2496,28 @@ export default function Viewport({
     }
   };
 
+  // Wave 2 design pass — Figma slot header "01 / OSAMA": the number
+  // comes from the slotLabel prop ("Viewport N" — the prop itself is
+  // unchanged so harnesses and the empty-state check keep working),
+  // the series name from the current image (studyInfo overlay gate).
+  // A non-numeric label ("Prior study") renders as-is.
+  const slotNumMatch = slotLabel.match(/(\d+)/);
+  const slotNumber = slotNumMatch ? slotNumMatch[1]!.padStart(2, '0') : slotLabel;
+  const slotSeriesName =
+    overlays.studyInfo && currentImage
+      ? (currentImage.seriesDescription ?? currentImage.modality ?? 'Series')
+      : null;
+  // Wave 2 design pass — per-viewport cine transport (Design 1):
+  // skip wraps like the cine engine itself
+  // ((currentIndex + 1) % n in the cine effect above).
+  const stepFrame = (delta: number) => {
+    const n = imageIds.length;
+    if (n < 2) return;
+    const next = (clampedIndex + delta + n) % n;
+    setFrameRangeNotice(null);
+    onFrameChange(next, images[next] ?? null);
+  };
+
   return (
     <div
       ref={columnRef}
@@ -2274,19 +2532,20 @@ export default function Viewport({
       data-drop-highlight={dropHighlight ? 'true' : undefined}
       role="button"
       tabIndex={0}
-      aria-label={`Viewport ${slotLabel}${active ? ' (active)' : ''}`}
+      aria-label={`Viewport ${slotLabel}${active ? ` ${t(lang, 'vpActive')}` : ''}`}
       onKeyDown={(e) => {
         if (e.key === 'Enter') onActivate();
       }}
     >
       <div className="viewport-slot-label">
-        <span>{slotLabel}</span>
-        {active && <span className="active-tag">active</span>}
-        {overlays.studyInfo && currentImage && (
-          <span className="slot-series ltr">
-            {currentImage.seriesDescription ?? currentImage.modality ?? 'Series'}
-          </span>
+        <span className="slot-num">{slotNumber}</span>
+        {slotSeriesName && (
+          <>
+            <span className="slot-sep">/</span>
+            <span className="slot-name ltr">{slotSeriesName}</span>
+          </>
         )}
+        {active && <span className="active-tag">ACTIVE</span>}
         {overlays.patientInfo && currentImage?.patientName && (
           <span className="slot-patient ltr" title={currentImage.patientID ?? ''}>
             {currentImage.patientName}
@@ -2465,17 +2724,17 @@ export default function Viewport({
             </>
           ) : (
             currentImage && (
-              <span className="orientation-marker om-top">orientation unknown</span>
+              <span className="orientation-marker om-top">{t(lang, 'vpOrientationUnknown')}</span>
             )
           )
         )}
         {imageIds.length > 0 && !initError && (overlays.sliceInfo || overlays.windowLevel) && (
           <div className="viewport-status ltr">
-            {overlays.sliceInfo && `Slice ${clampedIndex + 1} / ${imageIds.length}`}
+            {overlays.sliceInfo && `${t(lang, 'vpSlice')} ${clampedIndex + 1} / ${imageIds.length}`}
             {overlays.sliceInfo && overlays.windowLevel && '  ·  '}
-            {overlays.windowLevel && `WW ${voi.windowWidth} / WL ${voi.windowCenter}`}
-            {invert ? '  ·  inverted' : ''}
-            {cinePlaying ? `  ·  cine ${cineFps} fps` : ''}
+            {overlays.windowLevel && `WW ${displayVoi.windowWidth} / WL ${displayVoi.windowCenter}`}
+            {invert ? `  ·  ${t(lang, 'vpInverted')}` : ''}
+            {cinePlaying ? `  ·  ${tf(lang, 'vpCine', { fps: cineFps })}` : ''}
           </div>
         )}
         {imageIds.length === 0 && !initError && (
@@ -2483,12 +2742,12 @@ export default function Viewport({
             {slotLabel === '1' || slotLabel === 'Viewport 1' ? (
               <div className="viewport-empty-card">
                 <Icon name="stack" size={26} />
-                <strong>No series assigned</strong>
+                <strong>{t(lang, 'vpNoSeries')}</strong>
                 <span>
-                  Drop DICOM files / DICOMDIR folder here, or select a series from Studies.
+                  {t(lang, 'vpDropHint')}
                 </span>
                 <div className="viewport-empty-keys">
-                  <kbd>1–9</kbd> Tools · <kbd>F</kbd> Fullscreen · <kbd>M</kbd> MPR · <kbd>Space</kbd> Cine
+                  <kbd>1–9</kbd> {t(lang, 'vpToolsWord')} · <kbd>F</kbd> {t(lang, 'vpFullscreenWord')} · <kbd>M</kbd> MPR · <kbd>Space</kbd> {t(lang, 'vpCineWord')}
                 </div>
               </div>
             ) : (
@@ -2510,8 +2769,7 @@ export default function Viewport({
         {contextLost && (
           <div className="viewport-empty" data-testid="context-loss-banner">
             <div className="viewport-error" role="alert">
-              Graphics context lost — the image may be blank. The graphics
-              processor was reset or the tab lost its WebGL context.
+              {t(lang, 'vpContextLost')}
             </div>
             <div>
               <button
@@ -2520,13 +2778,13 @@ export default function Viewport({
                   reinitialiseRendering();
                 }}
               >
-                Re-initialise rendering
+                {t(lang, 'vpReinit')}
               </button>{' '}
               <button type="button" onClick={() => window.location.reload()}>
-                Reload viewer
+                {t(lang, 'vpReloadViewer')}
               </button>
             </div>
-            <div>If the image stays blank after re-initialising, reload the viewer.</div>
+            <div>{t(lang, 'vpContextLostHint')}</div>
           </div>
         )}
       </div>
@@ -2540,14 +2798,18 @@ export default function Viewport({
       {imageIds.length > 0 && (
       <div className="viewport-framebar measure-readout viewport-bottombar">
         <label className="vb-frame">
-          Frame
+          {/* Wave 2 design pass — the "Frame"/"Slice" word is dropped
+              here: the top-left pill already reads "Slice 1 / 5" and
+              the number below says the same, so the word only cost
+              30 px the cine transport now needs. The input keeps its
+              "Frame slider" aria-label. */}
           <input
             type="range"
             min={0}
             max={Math.max(0, imageIds.length - 1)}
             value={clampedIndex}
             disabled={imageIds.length === 0}
-            aria-label={`Frame slider, viewport ${slotLabel}`}
+            aria-label={tf(lang, 'vpFrameSliderAria', { slot: slotLabel })}
             onChange={(e) => {
               const idx = Number(e.target.value);
               if (Number.isFinite(idx)) {
@@ -2565,7 +2827,7 @@ export default function Viewport({
             max={imageIds.length}
             value={imageIds.length === 0 ? '' : clampedIndex + 1}
             disabled={imageIds.length === 0}
-            aria-label={`Frame number, viewport ${slotLabel}`}
+            aria-label={tf(lang, 'vpFrameNumberAria', { slot: slotLabel })}
             onChange={(e) => {
               const v = Number(e.target.value);
               if (Number.isFinite(v)) {
@@ -2578,7 +2840,7 @@ export default function Viewport({
                 if (v < 1 || v > imageIds.length) {
                   const clamped = Math.max(1, Math.min(imageIds.length, v));
                   setFrameRangeNotice(
-                    `Frame ${v} is out of range — valid frames are 1–${imageIds.length}; showing frame ${clamped}.`,
+                    tf(lang, 'vpFrameOutOfRange', { v, n: imageIds.length, c: clamped }),
                   );
                   onFrameChange(clamped - 1, images[clamped - 1] ?? null);
                 } else {
@@ -2591,6 +2853,54 @@ export default function Viewport({
           />
           <span className="ltr">/ {imageIds.length}</span>
         </label>
+        {/* Wave 2 design pass — Design 1 borrowing: per-viewport cine
+            transport, wired to the real per-slot cine engine (play /
+            pause toggles this slot's cinePlaying via onCineToggle;
+            skip steps the frame and wraps like the engine). Rendered
+            only when the parent wires onCineToggle — the patient
+            shell and the prior viewport do not, so they keep their
+            existing bottom bar. */}
+        {onCineToggle && (
+          <span className="vb-cine" role="group" aria-label={t(lang, 'cineLabel')}>
+            <button
+              type="button"
+              className={cinePlaying ? 'vb-cine-playing' : ''}
+              onClick={(e) => {
+                e.stopPropagation();
+                onCineToggle();
+              }}
+              disabled={imageIds.length < 2}
+              title={cinePlaying ? t(lang, 'vpCinePause') : t(lang, 'vpCinePlay')}
+              aria-label={cinePlaying ? t(lang, 'vpCinePause') : t(lang, 'vpCinePlay')}
+            >
+              <Icon name={cinePlaying ? 'pause' : 'play'} size={13} />
+            </button>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                stepFrame(-1);
+              }}
+              disabled={imageIds.length < 2}
+              title={t(lang, 'vpCinePrevFrame')}
+              aria-label={t(lang, 'vpCinePrevFrame')}
+            >
+              <Icon name="chevronLeft" size={13} />
+            </button>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                stepFrame(1);
+              }}
+              disabled={imageIds.length < 2}
+              title={t(lang, 'vpCineNextFrame')}
+              aria-label={t(lang, 'vpCineNextFrame')}
+            >
+              <Icon name="chevronRight" size={13} />
+            </button>
+          </span>
+        )}
         {frameRangeNotice && (
           <span className="frame-range-notice" role="status">
             {frameRangeNotice}
@@ -2605,7 +2915,7 @@ export default function Viewport({
             <span className="hint">{toolHint()}</span>
           )}
           {!calib.calibrated && currentImage && (
-            <span className="uncalibrated"> · uncalibrated — pixels only</span>
+            <span className="uncalibrated"> · {t(lang, 'vpUncalibrated')}</span>
           )}
         </span>
         {onBookmarkKeyImage && currentImage && (
@@ -2618,12 +2928,12 @@ export default function Viewport({
             disabled={isKeyImage}
             title={
               isKeyImage
-                ? 'This frame is already a key image'
-                : 'Bookmark this frame as a key image'
+                ? t(lang, 'vpKeyImageDoneTitle')
+                : t(lang, 'vpKeyImageTitle')
             }
           >
             <Icon name={isKeyImage ? 'starFilled' : 'star'} />
-            <span>Key image</span>
+            <span>{t(lang, 'vpKeyImage')}</span>
           </button>
         )}
       </div>

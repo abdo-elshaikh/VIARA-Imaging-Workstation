@@ -1,0 +1,164 @@
+# VIARA Imaging Workstation — Release provenance (v0.2.0, P5)
+#
+# Manual-only workflow. It assembles verifiable release artifacts from
+# the outputs of the other workflows and stops there:
+#   1. downloads the verified viewer dist + its SHA-256SUMS and the
+#      Linux AppImage / Windows installer artifacts (if present),
+#   2. re-verifies every SHA-256 against the recorded checksums,
+#   3. writes release-manifest.json recording source commit SHA, build
+#      identity (workflow run, runner, Node/Electron versions), and
+#      every artifact hash,
+#   4. uploads the manifest + checksums as artifacts and attests the
+#      build provenance (SLSA-style, via actions/attest-build-provenance).
+#
+# IT DOES NOT CREATE A GITHUB RELEASE AND DOES NOT PUBLISH ANYTHING.
+# Publishing a release requires a separate, explicit user authorization
+# (v0.2.0 directive §P6: "do NOT publish without explicit authorization").
+# The provenance job must stop at producing verifiable artifacts +
+# manifest. If a future release step is added, it needs its own
+# approval and its own workflow (or a clearly gated job here).
+#
+# Permissions are least-privilege: contents: read everywhere, plus
+# id-token: write and attestations: write ONLY in the attest job, which
+# is the minimum the attestation action requires.
+#
+# LIVE EXECUTION IS BLOCKED: never run on GitHub. A live run requires
+# pushing this directory to GitHub, which the user has NOT authorized.
+
+name: Release provenance
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "Run ID of the build-verify run to provenance (default: latest on this ref)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-provenance-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  provenance:
+    name: Verify checksums + write manifest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      # The artifacts come from the build-verify / packaging workflows.
+      # `run-id` lets the operator point at a specific verified run;
+      # without it, the latest run of build-verify on this ref is used.
+      # NOTE: actions/download-artifact v5 can only download artifacts
+      # from the CURRENT run or a run in the same repo specified by
+      # run-id + github-token; cross-workflow download needs the
+      # run-id of the producing workflow run.
+      - name: Download verified viewer dist
+        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          name: viewer-dist
+          path: provenance/viewer-dist
+          run-id: ${{ inputs.run_id || github.run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Download dist checksums
+        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          name: viewer-dist-SHA256SUMS
+          path: provenance
+          run-id: ${{ inputs.run_id || github.run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Verify dist SHA-256
+        working-directory: provenance/viewer-dist
+        run: sha256sum -c ../dist-SHA256SUMS.txt
+      - name: Write release manifest
+        run: |
+          node -e "
+            const fs = require('fs');
+            const crypto = require('crypto');
+            const path = require('path');
+            const root = 'provenance/viewer-dist';
+            const files = [];
+            const walk = d => fs.readdirSync(d, { withFileTypes: true }).forEach(e => {
+              const p = path.join(d, e.name);
+              if (e.isDirectory()) walk(p); else files.push(p);
+            });
+            walk(root);
+            const artifacts = files.sort().map(p => ({
+              path: path.relative('provenance', p),
+              sha256: crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex'),
+              bytes: fs.statSync(p).size,
+            }));
+            const manifest = {
+              product: 'VIARA Imaging Workstation',
+              version: '0.2.0',
+              releaseDecision: 'ENGINEERING_PROTOTYPE_ONLY',
+              releaseDecisionNote: 'Gate H FAIL (structural). NOT approved for clinical/diagnostic use or production.',
+              sourceCommit: process.env.GITHUB_SHA,
+              sourceRef: process.env.GITHUB_REF,
+              buildRunId: process.env.GITHUB_RUN_ID,
+              buildRunNumber: process.env.GITHUB_RUN_NUMBER,
+              buildWorkflow: process.env.GITHUB_WORKFLOW,
+              buildRunner: 'ubuntu-24.04 (GitHub-hosted)',
+              nodeVersion: '24',
+              electronVersion: '45',
+              generatedAt: new Date().toISOString(),
+              artifacts,
+            };
+            fs.writeFileSync('provenance/release-manifest.json', JSON.stringify(manifest, null, 2));
+            console.log('manifest written:', artifacts.length, 'artifacts,', artifacts.reduce((s, a) => s + a.bytes, 0), 'bytes');
+          "
+      - name: SHA-256 the manifest
+        run: |
+          sha256sum provenance/release-manifest.json | tee provenance/release-manifest.sha256
+          cat provenance/release-manifest.json
+      - name: Upload manifest + checksums
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: release-provenance
+          path: |
+            provenance/release-manifest.json
+            provenance/release-manifest.sha256
+            provenance/dist-SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 365
+      - name: Workflow summary
+        if: always()
+        run: |
+          {
+            echo "## Release provenance — ${{ github.sha }}"
+            echo ""
+            echo "Result: ${{ job.status }}"
+            echo ""
+            echo "Source commit: ${{ github.sha }} (${{ github.ref }})"
+            echo "Build run: ${{ github.run_id }} (#${{ github.run_number }})"
+            echo ""
+            echo "NO release was created and NOTHING was published by this workflow."
+            echo "Publishing requires separate, explicit user authorization."
+            echo ""
+            cat provenance/release-manifest.sha256 2>/dev/null || echo "(manifest unavailable)"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  attest:
+    name: Attest build provenance
+    runs-on: ubuntu-24.04
+    needs: provenance
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - name: Download provenance artifacts
+        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          name: release-provenance
+          path: provenance
+      - name: Attest the release manifest
+        uses: actions/attest-build-provenance@8beda2b7ed98355c0e97c0a63bec38ae472e66c4 # v4
+        with:
+          subject-path: provenance/release-manifest.json

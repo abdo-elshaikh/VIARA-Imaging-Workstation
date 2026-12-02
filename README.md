@@ -94,7 +94,7 @@ node audit/remediation/osv-scan.mjs       # viewer: 0/261 vulnerabilities
 | Final viewer dist | `index-CdvEGHc6.js`, md5 `7231b5c063e260d9b8057a8dadb8d4ec` (rebuilt byte-identical, mount gate PASS) |
 | Desktop IPC & Navigation Policy | **15 / 15 PASS**, **7 / 7 PASS**, Linux AppImage smoke exit **0** (mounted, 0 page errors); upgrade 0.1.0 → 0.1.1 → 0.1.0 **PASS** |
 | Headless harnesses | **370 / 370 PASS** (Phase 4 final sweep, same dist) |
-| Windows installer | Built on a Windows host; recorded by hash only (`e60f7e8a…`) — artifact NOT IN REPO, NOT VERIFIED here (B-16 not closed) |
+| Windows installer | v0.1.0 built on a Windows host; recorded by hash only (`985a4ad8…`, 124,139,168 B) — artifact NOT IN REPO; smoke/IPC/nav-tested on the host, uploaded as GitHub Release v0.1.0 asset (v0.1.0 B-16 closed by the user's own evidence; 0.2.0 installer still pending) |
 | Python Independent Validators | **108 / 108 PASS** |
 | Chromium Multi-Resolution UI (`1280×720`..`3840×2160` + `390×844`) | **0 px overflow**, **0 clipped buttons**, `44 px` primary toolbar |
 | OSV Dependency Scan | **0 / 261** viewer, **0 / 266** desktop (0 hits total after npm overrides `minimatch@11.0.8` + `tar@8.0.2`; pre-override desktop had 19 advisories) |

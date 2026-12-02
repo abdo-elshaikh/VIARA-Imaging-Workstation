@@ -1,4 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   clearSettingsToken,
   clearStoredBaseUrl,
@@ -11,9 +14,13 @@ import {
   parseMultipartRelatedFirstPart,
   resolveDicomWebToken,
   searchStudies,
+  storeInstances,
 } from './dicomweb';
 import { renewLaunchToken } from './launch';
+import { groupIntoStudies, parseDicomFile } from './dicom';
+import { canCompare } from './sync';
 import { startMockDicomwebServer } from '../../tests/mock-dicomweb-server.mjs';
+import { patchDicom, readPixelDataBytes } from '../../tests/dicom-patch.mjs';
 
 // Ground-truth UIDs copied verbatim from datasets/ground-truth.json.
 // The mock server derives its catalogue from that same file.
@@ -816,22 +823,281 @@ describe('Wave 2 — A5-09 bounded retry + A3-14 cancel (fetchImpl injection)', 
   });
 
   it('STOW-RS storeInstances posts multipart/related DICOM payloads to the mock server cleanly', async () => {
-    const { storeInstances, DIMSE_ARCHITECTURAL_BOUNDARY } = await import('./dicomweb');
+    const { DIMSE_ARCHITECTURAL_BOUNDARY } = await import('./dicomweb');
     expect(DIMSE_ARCHITECTURAL_BOUNDARY).toMatch(/C-STORE/);
     const server = await startMockDicomwebServer();
     try {
+      // P4 (v0.2.0): the old 4-byte dummy payload is no longer a
+      // valid STOW — the mock now parses parts, and an unparseable
+      // part is a 202 partial failure (0x0110), not a stored
+      // instance. A real STOW uses a real Part-10 file (see the
+      // P4 describe block below); here the dummy proves the failure
+      // path and that the request itself is a well-formed POST.
       const dummyDcm = new Uint8Array([0x44, 0x49, 0x43, 0x4d]);
       const res = await storeInstances(server.url, TOKEN, [dummyDcm], {
         studyInstanceUID: '1.2.3.4',
       });
-      expect(res.status).toBe(200);
-      expect(res.storedCount).toBe(1);
-      expect(res.failedCount).toBe(0);
+      expect(res.status).toBe(202);
+      expect(res.storedCount).toBe(0);
+      expect(res.failedCount).toBe(1);
+      const failedSeq = (res.responseJson as Record<string, { Value: { '00081197': { Value: number[] } }[] }>)[
+        '00081198'
+      ];
+      expect(failedSeq.Value[0]['00081197'].Value[0]).toBe(0x0110);
       const last = server.requests[server.requests.length - 1];
       expect(last?.method).toBe('POST');
       expect(last?.pathname).toBe('/studies/1.2.3.4');
     } finally {
       await server.close();
     }
+  });
+});
+
+/**
+ * P4 (v0.2.0) — STOW-RS persistence + IssuerOfPatientID (B-13) over
+ * the wire. Each test mints FRESH instances from the synthetic
+ * phantom (tests/dicom-patch.mjs) so a store is a genuinely new
+ * study, never a re-upload of a built-in. Dedicated mocks are used
+ * (never the shared `mock`/`scopedMock` above): STOW mutates the
+ * catalogue, and the other suites assert exact study counts.
+ */
+describe('P4 STOW-RS persistence + issuer (B-13)', () => {
+  const datasetsDir = path.resolve(
+    path.dirname(fileURLToPath(import.meta.url)),
+    '../../../../datasets',
+  );
+  const STOW_ROOT = '1.2.826.0.1.3680043.8.498.91';
+  let sourceBytes: Uint8Array;
+
+  /** Byte equality for ArrayBuffer/Uint8Array pairs (no node Buffer in tests). */
+  function bytesEqual(a: ArrayLike<number>, b: ArrayLike<number>): boolean {
+    if (a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+    return true;
+  }
+
+  /** Clone IM-0001.dcm as a fresh instance (new UIDs / patient / issuer). */
+  function mint(n: number, patientID: string, issuer?: string) {
+    const studyUID = `${STOW_ROOT}${String(n).padStart(2, '0')}1`;
+    const seriesUID = `${STOW_ROOT}${String(n).padStart(2, '0')}2`;
+    const sopUID = `${STOW_ROOT}${String(n).padStart(2, '0')}3`;
+    const changes: { tag: string; vr: string; value: string }[] = [
+      { tag: '0020000D', vr: 'UI', value: studyUID },
+      { tag: '0020000E', vr: 'UI', value: seriesUID },
+      { tag: '00080018', vr: 'UI', value: sopUID },
+      { tag: '00100020', vr: 'LO', value: patientID },
+    ];
+    if (issuer !== undefined) changes.push({ tag: '00100021', vr: 'LO', value: issuer });
+    return { bytes: patchDicom(sourceBytes, changes), studyUID, seriesUID, sopUID };
+  }
+
+  beforeAll(() => {
+    sourceBytes = fs.readFileSync(path.join(datasetsDir, 'synthetic-ct-phantom/IM-0001.dcm'));
+  });
+
+  it('round-trip: store -> QIDO finds it -> WADO returns byte-identical instance and frame', async () => {
+    const server = await startMockDicomwebServer();
+    try {
+      const minted = mint(1, 'VIARA-STOW-001', 'VIARA-HOSP-A');
+      const res = await storeInstances(server.url, TOKEN, [minted.bytes]);
+      expect(res.status).toBe(200);
+      expect(res.storedCount).toBe(1);
+      expect(res.failedCount).toBe(0);
+      const referenced = (
+        res.responseJson as Record<string, { Value: Record<string, { Value: unknown[] }>[] }>
+      )['00081199'];
+      expect(referenced.Value).toHaveLength(1);
+      expect(referenced.Value[0]['00081155'].Value).toEqual([minted.sopUID]);
+      expect(String(referenced.Value[0]['00081190'].Value[0])).toContain(
+        `/studies/${minted.studyUID}/series/${minted.seriesUID}/instances/${minted.sopUID}`,
+      );
+
+      const found = await searchStudies(server.url, TOKEN, { patientID: 'VIARA-STOW-001' });
+      expect(found).toHaveLength(1);
+      expect(found[0].studyInstanceUID).toBe(minted.studyUID);
+      expect(found[0].issuerOfPatientID).toBe('VIARA-HOSP-A');
+      expect(found[0].numberOfInstances).toBe(1);
+
+      const series = await listSeries(server.url, TOKEN, minted.studyUID);
+      expect(series).toHaveLength(1);
+      expect(series[0].seriesInstanceUID).toBe(minted.seriesUID);
+      const instances = await listInstances(server.url, TOKEN, minted.studyUID, minted.seriesUID);
+      expect(instances).toHaveLength(1);
+      expect(instances[0].sopInstanceUID).toBe(minted.sopUID);
+      expect(instances[0].rows).toBe(256);
+      expect(instances[0].columns).toBe(256);
+
+      const retrieved = await fetchInstance(server.url, TOKEN, minted.studyUID, minted.seriesUID, minted.sopUID);
+      expect(bytesEqual(new Uint8Array(retrieved), minted.bytes)).toBe(true);
+      const frame = await fetchFrame(server.url, TOKEN, minted.studyUID, minted.seriesUID, minted.sopUID, 1);
+      expect(bytesEqual(new Uint8Array(frame), readPixelDataBytes(minted.bytes))).toBe(true);
+    } finally {
+      await server.close();
+    }
+  });
+
+  it('duplicate SOP is a 202 partial failure (0x0210) and never overwrites stored pixels', async () => {
+    const server = await startMockDicomwebServer();
+    try {
+      const minted = mint(2, 'VIARA-STOW-002', 'VIARA-HOSP-A');
+      const first = await storeInstances(server.url, TOKEN, [minted.bytes]);
+      expect(first.status).toBe(200);
+      expect(first.storedCount).toBe(1);
+      const second = await storeInstances(server.url, TOKEN, [minted.bytes]);
+      expect(second.status).toBe(202);
+      expect(second.storedCount).toBe(0);
+      expect(second.failedCount).toBe(1);
+      const failed = (
+        second.responseJson as Record<string, { Value: Record<string, { Value: unknown[] }>[] }>
+      )['00081198'];
+      expect(failed.Value).toHaveLength(1);
+      expect(failed.Value[0]['00081197'].Value).toEqual([0x0210]);
+      expect(failed.Value[0]['00081155'].Value).toEqual([minted.sopUID]);
+      // The stored bytes are still the first upload, untouched.
+      const retrieved = await fetchInstance(server.url, TOKEN, minted.studyUID, minted.seriesUID, minted.sopUID);
+      expect(bytesEqual(new Uint8Array(retrieved), minted.bytes)).toBe(true);
+    } finally {
+      await server.close();
+    }
+  });
+
+  it('QIDO-RS carries IssuerOfPatientID for the built-in catalogue (B-13)', async () => {
+    const server = await startMockDicomwebServer();
+    try {
+      const studies = await searchStudies(server.url, TOKEN);
+      const byUID = new Map(studies.map((s) => [s.studyInstanceUID, s]));
+      expect(byUID.get(PHANTOM_STUDY)?.issuerOfPatientID).toBe('VIARA-HOSP-A');
+      expect(byUID.get(ROI_STUDY)?.issuerOfPatientID).toBe('VIARA-HOSP-A');
+      expect(byUID.get(ISO_A_STUDY)?.issuerOfPatientID).toBe('VIARA-HOSP-A');
+      expect(byUID.get(ISO_B_STUDY)?.issuerOfPatientID).toBe('VIARA-HOSP-B');
+    } finally {
+      await server.close();
+    }
+  });
+
+  it('B-13 over the wire: same PatientID under different issuers is never merged', async () => {
+    const server = await startMockDicomwebServer();
+    try {
+      const a = mint(3, 'VIARA-WIRE-001', 'VIARA-HOSP-A');
+      const b = mint(4, 'VIARA-WIRE-001', 'VIARA-HOSP-B');
+      const c = mint(5, 'VIARA-WIRE-001', 'VIARA-HOSP-A');
+      const res = await storeInstances(server.url, TOKEN, [a.bytes, b.bytes, c.bytes]);
+      expect(res.status).toBe(200);
+      expect(res.storedCount).toBe(3);
+
+      const found = await searchStudies(server.url, TOKEN, { patientID: 'VIARA-WIRE-001' });
+      expect(found).toHaveLength(3);
+      const issuers = new Map(found.map((s) => [s.studyInstanceUID, s.issuerOfPatientID]));
+      expect(issuers.get(a.studyUID)).toBe('VIARA-HOSP-A');
+      expect(issuers.get(b.studyUID)).toBe('VIARA-HOSP-B');
+      expect(issuers.get(c.studyUID)).toBe('VIARA-HOSP-A');
+
+      // Full chain: WADO bytes -> viewer parser -> Study objects ->
+      // the app-level identity gate. Same PatientID, different
+      // issuers must be refused; same issuer must compare.
+      const loadStudy = async (m: { bytes: Uint8Array; studyUID: string; seriesUID: string; sopUID: string }) => {
+        const buf = await fetchInstance(server.url, TOKEN, m.studyUID, m.seriesUID, m.sopUID);
+        const file = new File([buf], `${m.sopUID}.dcm`, { type: 'application/dicom' });
+        const parsed = await parseDicomFile(file);
+        expect(parsed.issuerOfPatientID).toBe(m.studyUID === b.studyUID ? 'VIARA-HOSP-B' : 'VIARA-HOSP-A');
+        const grouped = groupIntoStudies([parsed]);
+        expect(grouped).toHaveLength(1);
+        return grouped[0];
+      };
+      const studyA = await loadStudy(a);
+      const studyB = await loadStudy(b);
+      const studyC = await loadStudy(c);
+      const refused = canCompare(studyA, studyB);
+      expect(refused.ok).toBe(false);
+      expect(refused.error).toBe('patient-authority-mismatch');
+      expect(refused.message).toMatch(/VIARA-HOSP-A.*VIARA-HOSP-B|VIARA-HOSP-B.*VIARA-HOSP-A/);
+      expect(canCompare(studyA, studyC).ok).toBe(true);
+    } finally {
+      await server.close();
+    }
+  });
+
+  it('scoped STOW: in-scope stores and retrieves; out-of-scope and expired are refused', async () => {
+    const server = await startMockDicomwebServer(0, {
+      scopedToken: SCOPED_TOKEN,
+      scopedStudyUIDs: [ISO_A_STUDY],
+      expiredToken: SCOPED_EXPIRED_TOKEN,
+      renewedToken: SCOPED_RENEWED_TOKEN,
+    });
+    try {
+      // In-scope: a new series inside the ISO-A study.
+      const inScope = patchDicom(sourceBytes, [
+        { tag: '0020000D', vr: 'UI', value: ISO_A_STUDY },
+        { tag: '0020000E', vr: 'UI', value: `${STOW_ROOT}61` },
+        { tag: '00080018', vr: 'UI', value: `${STOW_ROOT}62` },
+        { tag: '00100020', vr: 'LO', value: 'VIARA-ISO-001' },
+        { tag: '00100021', vr: 'LO', value: 'VIARA-HOSP-A' },
+      ]);
+      const ok = await storeInstances(server.url, SCOPED_TOKEN, [inScope]);
+      expect(ok.status).toBe(200);
+      expect(ok.storedCount).toBe(1);
+      const series = await listSeries(server.url, SCOPED_TOKEN, ISO_A_STUDY);
+      expect(series.map((s) => s.seriesInstanceUID)).toContain(`${STOW_ROOT}61`);
+
+      // Out-of-scope body: a study the token is not scoped to.
+      const outOfScope = mint(7, 'VIARA-STOW-007', 'VIARA-HOSP-A');
+      await expect(storeInstances(server.url, SCOPED_TOKEN, [outOfScope.bytes])).rejects.toMatchObject({
+        kind: 'http',
+        status: 403,
+      });
+      // Out-of-scope path: the part is in scope but the path UID is not.
+      await expect(
+        storeInstances(server.url, SCOPED_TOKEN, [inScope], { studyInstanceUID: ISO_B_STUDY }),
+      ).rejects.toMatchObject({ kind: 'http', status: 403 });
+      // Expired token: refused before anything is stored.
+      await expect(storeInstances(server.url, SCOPED_EXPIRED_TOKEN, [inScope])).rejects.toMatchObject({
+        kind: 'token-expired',
+        status: 401,
+      });
+    } finally {
+      await server.close();
+    }
+  });
+
+  it('scoped STOW refusal is atomic: a mixed batch stores nothing', async () => {
+    const server = await startMockDicomwebServer(0, {
+      scopedToken: SCOPED_TOKEN,
+      scopedStudyUIDs: [ISO_A_STUDY],
+      expiredToken: SCOPED_EXPIRED_TOKEN,
+      renewedToken: SCOPED_RENEWED_TOKEN,
+    });
+    try {
+      const inScope = patchDicom(sourceBytes, [
+        { tag: '0020000D', vr: 'UI', value: ISO_A_STUDY },
+        { tag: '0020000E', vr: 'UI', value: `${STOW_ROOT}71` },
+        { tag: '00080018', vr: 'UI', value: `${STOW_ROOT}72` },
+        { tag: '00100020', vr: 'LO', value: 'VIARA-ISO-001' },
+      ]);
+      const outOfScope = mint(8, 'VIARA-STOW-008', 'VIARA-HOSP-A');
+      await expect(
+        storeInstances(server.url, SCOPED_TOKEN, [inScope, outOfScope.bytes]),
+      ).rejects.toMatchObject({ kind: 'http', status: 403 });
+      // The in-scope part of the refused batch is NOT in the catalogue.
+      const series = await listSeries(server.url, SCOPED_TOKEN, ISO_A_STUDY);
+      expect(series.map((s) => s.seriesInstanceUID)).not.toContain(`${STOW_ROOT}71`);
+    } finally {
+      await server.close();
+    }
+  });
+
+  it('scoped STOW path/body study mismatch is refused 400', async () => {
+    // Shared scoped mock: scope covers PHANTOM + ISO_A, so a path
+    // UID in scope with a body study that differs is a 400, not a
+    // 403. The refusal happens before any store, so the shared
+    // catalogue is untouched.
+    const inScope = patchDicom(sourceBytes, [
+      { tag: '0020000D', vr: 'UI', value: ISO_A_STUDY },
+      { tag: '0020000E', vr: 'UI', value: `${STOW_ROOT}81` },
+      { tag: '00080018', vr: 'UI', value: `${STOW_ROOT}82` },
+      { tag: '00100020', vr: 'LO', value: 'VIARA-ISO-001' },
+    ]);
+    await expect(
+      storeInstances(scopedMock.url, SCOPED_TOKEN, [inScope], { studyInstanceUID: PHANTOM_STUDY }),
+    ).rejects.toMatchObject({ kind: 'http', status: 400 });
   });
 });

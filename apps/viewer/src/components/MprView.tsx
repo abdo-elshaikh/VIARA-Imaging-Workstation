@@ -122,6 +122,7 @@ import {
 } from '../lib/audit';
 import type { Vec3 } from '../lib/geometry';
 import type { ParsedDicom } from '../lib/dicom';
+import { t, type UiLanguage } from '../lib/i18n';
 import type { Voi } from './Viewport';
 import Icon from './Icon';
 import MprPlaneControls from './MprPlaneControls';
@@ -141,6 +142,8 @@ interface Props {
   ready: boolean;
   onRefused: (error: MprRefusal) => void;
   onExit: () => void;
+  /** P2 (v0.2.0) — UI language; optional, defaults to English. */
+  language?: UiLanguage;
 }
 
 type Phase = 'init' | 'loading' | 'webgl-unavailable' | 'ready' | 'error';
@@ -188,7 +191,9 @@ export default function MprView({
   ready,
   onRefused,
   onExit,
+  language = 'en',
 }: Props) {
+  const lang: UiLanguage = language;
   const [phase, setPhase] = useState<Phase>('init');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [volume, setVolume] = useState<Volume | null>(null);
@@ -1029,16 +1034,13 @@ export default function MprView({
     return (
       <div className="mpr-panel" data-mpr-phase="webgl-unavailable">
         <div className="mpr-notice" role="alert">
-          <strong>MPR / 3D requires WebGL — not available in this environment.</strong>
+          <strong>{t(lang, 'mprWebglTitle')}</strong>
           <div>
-            Volume viewports cannot be constructed while CPU fallback rendering is
-            enabled (Cornerstone: “VolumeViewports cannot be used whilst CPU
-            Fallback Rendering is enabled”). This machine / browser reports no
-            WebGL. The stack view is unaffected.
+            {t(lang, 'mprWebglBody')}
           </div>
           <button onClick={onExit}>
             <Icon name="arrowLeft" />
-            <span>Back to stack view</span>
+            <span>{t(lang, 'mprBackToStack')}</span>
           </button>
         </div>
       </div>
@@ -1048,11 +1050,11 @@ export default function MprView({
     return (
       <div className="mpr-panel" data-mpr-phase="error">
         <div className="mpr-notice" role="alert">
-          <strong>MPR could not start.</strong>
-          <div className="ltr">{errorMsg ?? 'Unknown error.'}</div>
+          <strong>{t(lang, 'mprCouldNotStart')}</strong>
+          <div className="ltr">{errorMsg ?? t(lang, 'mprUnknownError')}</div>
           <button onClick={onExit}>
             <Icon name="arrowLeft" />
-            <span>Back to stack view</span>
+            <span>{t(lang, 'mprBackToStack')}</span>
           </button>
         </div>
       </div>
@@ -1075,50 +1077,48 @@ export default function MprView({
         <span className="mpr-series ltr" title={seriesLabel}>{seriesLabel}</span>
         {volume && (
           <span className="mpr-meta ltr">
-            {volume.slices} slices · {volume.rows}×{volume.columns} ·{' '}
-            {volume.sliceSpacing.toFixed(2)} mm spacing
+            {volume.slices} {t(lang, 'mprSlices')} · {volume.rows}×{volume.columns} ·{' '}
+            {volume.sliceSpacing.toFixed(2)} {t(lang, 'mprSpacing')}
           </span>
         )}
         <span className="spacer" />
         <span className="mpr-crosshair ltr">
-          Crosshair: {formatPatientPoint(crosshair)}
+          {t(lang, 'mprCrosshair')} {formatPatientPoint(crosshair)}
         </span>
         <button
           onClick={() => setMeasureMode((v) => !v)}
           disabled={phase !== 'ready' || !volume}
           aria-pressed={measureMode}
-          title="Measure distances on the MPR planes: click two points in a plane (crosshair paused while measuring)"
+          title={t(lang, 'mprMeasureTitle')}
         >
           <Icon name="ruler" />
-          <span>{measureMode ? 'Measuring…' : 'Measure'}</span>
+          <span>{measureMode ? t(lang, 'mprMeasuring') : t(lang, 'mprMeasure')}</span>
         </button>
         <button
           onClick={() => setShowObliqueCpr((v) => !v)}
           disabled={phase !== 'ready' || !volume}
-          title="Open Double-Oblique MPR + Curved Planar Reconstruction (CPR)"
+          title={t(lang, 'mprCprTitle')}
         >
           <Icon name="sliders" />
-          <span>{showObliqueCpr ? 'Hide Oblique/CPR' : 'Oblique / CPR'}</span>
+          <span>{showObliqueCpr ? t(lang, 'mprHideOblique') : t(lang, 'mprShowOblique')}</span>
         </button>
         <button
           onClick={() => setShow3d((v) => !v)}
           disabled={phase !== 'ready'}
-          title="Show a 3D volume render of the same volume in its own slot"
+          title={t(lang, 'mpr3dTitle')}
         >
 <Icon name="cube" />
-          <span>{show3d ? 'Hide 3D' : 'Show 3D'}</span>
+          <span>{show3d ? t(lang, 'mprHide3d') : t(lang, 'mprShow3d')}</span>
         </button>
-        <button onClick={onExit} title="Return to the stack view">
+        <button onClick={onExit} title={t(lang, 'mprExitTitle')}>
           <Icon name="arrowLeft" />
-          <span>Back to stack view</span>
+          <span>{t(lang, 'mprBackToStack')}</span>
         </button>
       </div>
       <div className="mpr-hint">
-        Click / drag in a plane to move the crosshair — the other planes follow the
-        same patient-space point. Mouse wheel or the slider scrolls through
-        reformatted planes. {measureMode
-          ? 'Measure mode: click two points in a plane for a calibrated distance (the crosshair is paused).'
-          : 'Turn on Measure to click two points in a plane for a calibrated distance.'}
+        {t(lang, 'mprHint')} {measureMode
+          ? t(lang, 'mprHintMeasure')
+          : t(lang, 'mprHintMeasureOff')}
       </div>
       {tilt?.tilted && (
         <div className="mpr-notice" role="alert">
@@ -1275,15 +1275,15 @@ export default function MprView({
         {show3d && (
           <div className="mpr-pane" key="3d">
             <div className="mpr-pane-header">
-              <strong>3D volume</strong>
-              <span>Preset: {preset3d}</span>
-              <span className="mpr-plane-index">Drag to rotate</span>
+              <strong>{t(lang, 'mpr3dVolume')}</strong>
+              <span>{t(lang, 'mprPreset')} {preset3d}</span>
+              <span className="mpr-plane-index">{t(lang, 'mprDragRotate')}</span>
             </div>
             <div className="viewport-wrap">
               <div
                 ref={threeDElementRef}
                 className="viewport-element"
-                aria-label="3D volume viewport"
+                aria-label={t(lang, 'mpr3dAria')}
               />
               {threeDError && (
                 <div className="viewport-empty">
@@ -1307,7 +1307,7 @@ export default function MprView({
                 </select>
               </label>
               <span className="mpr-hint-inline">
-                Same volume as the MPR planes. Drag to rotate.
+                {t(lang, 'mpr3dSameVolume')}
               </span>
             </div>
           </div>
@@ -1318,6 +1318,7 @@ export default function MprView({
             volume={volume}
             crosshair={crosshair}
             voi={voiByPlane.axial}
+            language={lang}
           />
         )}
       </div>

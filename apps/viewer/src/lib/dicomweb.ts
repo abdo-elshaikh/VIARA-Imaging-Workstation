@@ -84,6 +84,17 @@ export interface DicomWebStudy {
   studyInstanceUID: string;
   patientName?: string;
   patientID?: string;
+  /**
+   * P4 (v0.2.0, B-13) — IssuerOfPatientID (0010,0021) as reported by
+   * the QIDO-RS server. Part of the patient identity: the same
+   * PatientID under different issuers is a different patient. The
+   * client must surface it, never drop it — a search result without
+   * an issuer is a study whose authority is unknown, not a study
+   * with a blank issuer. The opened study's own issuer still comes
+   * from the WADO-RS file bytes (dicom.ts reads x00100021); this
+   * field is what the server claims before any file is fetched.
+   */
+  issuerOfPatientID?: string;
   studyDate?: string;
   /** First modality in ModalitiesInStudy, when the server reports it. */
   modality?: string;
@@ -620,6 +631,10 @@ export async function searchStudies(
     if (patientName) study.patientName = patientName;
     const patientID = jsonString(rec, '00100020', 'PatientID');
     if (patientID) study.patientID = patientID;
+    // P4 (v0.2.0, B-13) — IssuerOfPatientID (0010,0021). Parsed when
+    // present; absent stays absent (never defaulted to '').
+    const issuer = jsonString(rec, '00100021', 'IssuerOfPatientID');
+    if (issuer) study.issuerOfPatientID = issuer;
     const studyDate = jsonString(rec, '00080020', 'StudyDate');
     if (studyDate) study.studyDate = studyDate;
     const modality = jsonString(rec, '00080060', 'Modality');
@@ -964,10 +979,42 @@ export async function storeInstances(
   } catch {
     /* non-JSON 200 OK body still counts as stored unless status failed */
   }
+  // P4 (v0.2.0) — count what the server actually stored. A STOW-RS
+  // result carries Referenced SOP Sequence (0008,1199) for stored
+  // instances and Failed SOP Sequence (0008,1198) for rejected ones
+  // (202 when any failed). The old behaviour — reporting every part
+  // as stored because the HTTP status was 2xx — hid partial
+  // failures (e.g. a duplicate SOP inside an otherwise-good batch).
+  // A server that answers 2xx with no sequences at all keeps the
+  // old assumption (all parts stored).
+  let storedCount = instances.length;
+  let failedCount = 0;
+  if (responseJson !== null && typeof responseJson === 'object') {
+    const rec = responseJson as Record<string, unknown>;
+    const referenced = sequenceItemCount(rec['00081199']);
+    const failed = sequenceItemCount(rec['00081198']);
+    if (referenced !== undefined || failed !== undefined) {
+      storedCount = referenced ?? 0;
+      failedCount = failed ?? 0;
+    }
+  }
   return {
     status: res.status,
-    storedCount: instances.length,
-    failedCount: 0,
+    storedCount,
+    failedCount,
     responseJson,
   };
+}
+
+/**
+ * Count the items of a DICOM-JSON sequence attribute
+ * (`{ vr: 'SQ', Value: [...] }`). Returns undefined when the value
+ * is not a sequence object at all, so the caller can tell "no such
+ * sequence" apart from "an empty sequence".
+ */
+function sequenceItemCount(value: unknown): number | undefined {
+  if (value === null || typeof value !== 'object') return undefined;
+  const seq = (value as { Value?: unknown }).Value;
+  if (!Array.isArray(seq)) return undefined;
+  return seq.length;
 }

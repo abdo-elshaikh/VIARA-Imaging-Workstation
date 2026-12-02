@@ -2,8 +2,10 @@
  * WorkstationHeader.tsx — Compact application shell header bar.
  *
  * Extracted from App.tsx during architectural refactoring; preserves every
- * exact tested status indicator ("Viewer ready", "Init failed:",
- * "${importedCount} file(s)", Import/Close actions, Desktop bridge).
+ * exact tested status indicator ("Viewer ready", "Init failed:", Import/Close
+ * actions, Desktop bridge). Wave 2 design pass — the header hint shows the
+ * study count ("Viewer ready · N study/studies") once studies exist, and
+ * only falls back to "${importedCount} file(s)" before any study loads.
  */
 
 import type { RefObject } from 'react';
@@ -28,6 +30,8 @@ interface Props {
   importProgress: ImportProgress | null;
   selectedStudyUID: string | null;
   hasStudies: boolean;
+  /** Wave 2 design pass — Figma header shows "Viewer ready / 1 study". */
+  studyCount?: number;
   desktopBridgeAvailable: boolean;
   activePatientContext: string | null;
   studiesCollapsed: boolean;
@@ -57,6 +61,7 @@ export default function WorkstationHeader({
   importProgress,
   selectedStudyUID,
   hasStudies,
+  studyCount = 0,
   desktopBridgeAvailable,
   activePatientContext,
   studiesCollapsed,
@@ -74,6 +79,21 @@ export default function WorkstationHeader({
   onFilesSelected,
   language = 'en',
 }: Props) {
+  // Wave 2 design pass — Figma header: "● Viewer ready / 1 study".
+  // The study count shows whenever studies exist, independent of the
+  // ready state (in jsdom init fails yet the study still loads); the
+  // transient imported-file count only shows pre-import (no studies).
+  const statusText = ready
+    ? t(language, 'ready')
+    : initError
+      ? `${t(language, 'hdrInitFailed')}: ${initError}`
+      : t(language, 'hdrInitialising');
+  const countText =
+    studyCount > 0
+      ? ` · ${studyCount} ${studyCount === 1 ? t(language, 'hdrStudyOne') : t(language, 'hdrStudies')}`
+      : importedCount > 0
+        ? ` · ${importedCount} ${t(language, 'hdrFileCount')}`
+        : '';
   return (
     <header className="topbar">
       {mode !== 'patient' && (
@@ -88,9 +108,10 @@ export default function WorkstationHeader({
           <Icon name={studiesCollapsed ? 'chevronRight' : 'chevronLeft'} size={15} />
         </button>
       )}
-      <img src="./logo.png" alt="VIARA" className="brand-logo" width={22} height={22} />
+      <img src="./logo.png" alt="VIARA" className="brand-logo" width={26} height={26} />
       <h1>
-        VIARA Imaging Workstation<span className="ar">عارض الصور — VIARA</span>
+        <span className="brand-title">VIARA</span>
+        <span className="brand-sub">{t(language, 'hdrSubtitle')}</span>
       </h1>
       <span className="badge" title={t(language, 'nonDiagnosticBanner')}>{t(language, 'hdrBadgeShort')}</span>
       <span className="mode-label">{MODE_LABELS[mode]}</span>
@@ -100,13 +121,8 @@ export default function WorkstationHeader({
         </span>
       )}
       <span className="spacer" />
-      <span className="hint">
-        {ready
-          ? t(language, 'ready')
-          : initError
-            ? `${t(language, 'hdrInitFailed')}: ${initError}`
-            : t(language, 'hdrInitialising')}
-        {importedCount > 0 ? ` · ${importedCount} ${t(language, 'hdrFileCount')}` : ''}
+      <span className={`hint${ready ? ' hint-ready' : ''}`}>
+        {ready ? '● ' : ''}{statusText}{countText}
       </span>
       {/* Phase 4 (§13): the patient shell never imports — the Import /
           Close cluster is hidden in patient mode instead of sitting

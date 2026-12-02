@@ -266,7 +266,7 @@ describe('MODE_CAPABILITIES matrix', () => {
     expect(MODE_CAPABILITIES.desktop).toEqual(MODE_CAPABILITIES.web);
   });
 
-  it('patient has exactly the 5 view-only capabilities', () => {
+  it('patient has exactly the 6 view-only capabilities', () => {
     const allowed = (Object.keys(MODE_CAPABILITIES.patient) as ModeAction[]).filter(
       (k) => MODE_CAPABILITIES.patient[k],
     );

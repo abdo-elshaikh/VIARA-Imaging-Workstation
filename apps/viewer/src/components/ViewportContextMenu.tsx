@@ -15,6 +15,7 @@
  */
 
 import { useEffect } from 'react';
+import { t, type UiLanguage } from '../lib/i18n';
 import { WINDOW_PRESETS } from '../lib/windowing';
 
 export type ContextMenuAction =
@@ -34,6 +35,8 @@ export interface ViewportContextMenuProps {
   invertActive: boolean;
   onAction: (action: ContextMenuAction) => void;
   onClose: () => void;
+  /** P2 (v0.2.0) — UI language; optional, defaults to English. */
+  language?: UiLanguage;
 }
 
 const MENU_WIDTH = 240;
@@ -45,7 +48,9 @@ export default function ViewportContextMenu({
   invertActive,
   onAction,
   onClose,
+  language = 'en',
 }: ViewportContextMenuProps) {
+  const lang: UiLanguage = language;
   const left = Math.max(8, Math.min(x, window.innerWidth - MENU_WIDTH - 8));
   const top = Math.max(8, Math.min(y, window.innerHeight - MENU_HEIGHT - 8));
 
@@ -84,15 +89,15 @@ export default function ViewportContextMenu({
         }}
       />
       <div className="context-menu" role="menu" style={{ left, top }} data-testid="viewport-context-menu">
-        <div className="context-menu-caption">Viewport</div>
-        {item('invert', invertActive ? 'Invert (on)' : 'Invert', invertActive)}
-        {item('flipH', 'Flip horizontal')}
-        {item('flipV', 'Flip vertical')}
-        {item('rotateCcw', 'Rotate −90°')}
-        {item('rotateCw', 'Rotate +90°')}
-        {item('resetView', 'Reset view')}
-        {item('clearMeasurements', 'Clear measurements')}
-        <div className="context-menu-caption">Window preset</div>
+        <div className="context-menu-caption">{t(lang, 'ctxViewport')}</div>
+        {item('invert', invertActive ? t(lang, 'ctxInvertOn') : t(lang, 'ctxInvert'), invertActive)}
+        {item('flipH', t(lang, 'ctxFlipH'))}
+        {item('flipV', t(lang, 'ctxFlipV'))}
+        {item('rotateCcw', t(lang, 'ctxRotateCcw'))}
+        {item('rotateCw', t(lang, 'ctxRotateCw'))}
+        {item('resetView', t(lang, 'ctxResetView'))}
+        {item('clearMeasurements', t(lang, 'ctxClearMeasures'))}
+        <div className="context-menu-caption">{t(lang, 'ctxPreset')}</div>
         {WINDOW_PRESETS.map((p) => item(`preset:${p.name}`, `${p.name} (${p.windowWidth}/${p.windowCenter})`))}
       </div>
     </>

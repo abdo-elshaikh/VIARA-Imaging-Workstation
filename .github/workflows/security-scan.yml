@@ -1,0 +1,122 @@
+# VIARA Imaging Workstation — Security scan (v0.2.0, P5)
+#
+# Standalone, scheduled scan so new advisories are caught even when no
+# code changes: the OSV scan is re-run weekly against the exact locked
+# versions in apps/viewer/package-lock.json and
+# apps/desktop/package-lock.json (audit/remediation/osv-scan.mjs).
+#
+# What the scanner covers and its limits (recorded honestly):
+#  - COVERS: every package@version in both lockfiles (viewer 261,
+#    desktop 266 packages at the 2026-12-02 baseline), queried against
+#    the OSV advisory database (api.osv.dev, querybatch). A package
+#    with no returned vulns is "no KNOWN vulnerability in OSV for this
+#    exact version" — never "secure".
+#  - DOES NOT COVER: unpinned/transitive-of-transitive drift (none —
+#    the lockfiles pin everything); advisories not yet in OSV; the
+#    source code itself (no SAST here); the built bundle's contents.
+#  - npm audit is NOT the evidence: it was blocked by a 403
+#    (policy_denied) from the egress proxy in this VM, and
+#    `npm audit --offline` prints "found 0 vulnerabilities" with NO
+#    advisory data. On a GitHub runner it should reach the registry
+#    and is run here as an informational step only.
+#  - The scan exits 0 when it completes even if vulns are found; the
+#    JSON result is the deliverable. The follow-up step fails the job
+#    if any HIGH/CRITICAL (CVSS >= 7.0) hit appears, so a new advisory
+#    is visible immediately instead of silently recorded.
+#
+# Baseline 2026-12-02: viewer 0/261, desktop 0/266, 0 hits total
+# (post-override re-scan; minimatch@11.0.8 + tar@8.0.2 overrides in
+# apps/desktop/package.json).
+#
+# LIVE EXECUTION IS BLOCKED: never run on GitHub. A live run requires
+# pushing this directory to GitHub, which the user has NOT authorized.
+
+name: Security scan
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "apps/viewer/package-lock.json"
+      - "apps/desktop/package-lock.json"
+      - "apps/viewer/package.json"
+      - "apps/desktop/package.json"
+      - "audit/remediation/osv-scan.mjs"
+  pull_request:
+    branches: [main]
+    paths:
+      - "apps/viewer/package-lock.json"
+      - "apps/desktop/package-lock.json"
+      - "apps/viewer/package.json"
+      - "apps/desktop/package.json"
+      - "audit/remediation/osv-scan.mjs"
+  schedule:
+    # Weekly, Monday 06:00 UTC — catches new advisories with no code change.
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-scan-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  osv-scan:
+    name: OSV scan (viewer + desktop lockfiles)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Setup Node.js 24
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: |
+            apps/viewer/package-lock.json
+            apps/desktop/package-lock.json
+      - name: Install viewer + desktop dependencies (npm ci)
+        run: |
+          npm --prefix apps/viewer ci --no-audit --no-fund
+          npm --prefix apps/desktop ci --no-audit --no-fund
+      - name: OSV vulnerability scan
+        run: node audit/remediation/osv-scan.mjs
+      - name: Fail on HIGH/CRITICAL OSV hits
+        run: |
+          node -e "
+            const r = require('./audit/remediation/osv-scan-results.json');
+            const hits = (r.results ?? []).flatMap(x => x.vulnerabilities ?? []);
+            const sev = h => (h.severity ?? []).find(s => s.type === 'CVSS_V3')?.score ?? 0;
+            const bad = hits.filter(h => sev(h) >= 7.0);
+            console.log('OSV hits:', hits.length, '| HIGH/CRITICAL (CVSS>=7):', bad.length);
+            if (bad.length) { console.log(bad.map(h => h.id).join('\n')); process.exit(1); }
+          "
+      - name: Upload OSV scan result
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: osv-scan-results-${{ github.run_number }}
+          path: audit/remediation/osv-scan-results.json
+          if-no-files-found: error
+          retention-days: 365
+      - name: npm audit (informational only)
+        continue-on-error: true
+        run: |
+          npm --prefix apps/viewer audit --omit=dev || true
+          npm --prefix apps/viewer audit || true
+          npm --prefix apps/desktop audit || true
+      - name: Workflow summary
+        if: always()
+        run: |
+          {
+            echo "## Security scan — ${{ github.sha }}"
+            echo ""
+            echo "Result: ${{ job.status }}"
+            echo ""
+            echo "Scanner: OSV API v1 querybatch over both lockfiles (viewer 261, desktop 266 packages at baseline)."
+            echo "Baseline 2026-12-02: 0 hits total. npm audit is informational only (blocked 403 in this VM; --offline prints 0 with no advisory data and is NOT evidence)."
+          } >> "$GITHUB_STEP_SUMMARY"

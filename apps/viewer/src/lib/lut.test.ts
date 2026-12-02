@@ -43,7 +43,7 @@ describe('lut.ts — Modality LUT, VOI LUT, signedness, and pixel padding', () =
       entries: 4,
       firstMapped: 10,
       bitsPerEntry: 16,
-      data: new Uint16Array([100, 200, 350, 500]),
+      data: new Int32Array([100, 200, 350, 500]),
     };
     expect(evaluateLut(5, lut)).toBe(100);
     expect(evaluateLut(10, lut)).toBe(100);
@@ -60,7 +60,7 @@ describe('lut.ts — Modality LUT, VOI LUT, signedness, and pixel padding', () =
       entries: 3,
       firstMapped: 0,
       bitsPerEntry: 8,
-      data: new Uint16Array([0, 128, 255]),
+      data: new Int32Array([0, 128, 255]),
     };
     expect(applyVoiLutToDisplay(0, voiLut)).toBe(0);
     expect(applyVoiLutToDisplay(1, voiLut)).toBeCloseTo(128, 1);
@@ -198,7 +198,7 @@ describe('lut.ts — Modality LUT, VOI LUT, signedness, and pixel padding', () =
       entries: 256,
       firstMapped: 0,
       bitsPerEntry: 16,
-      data: Uint16Array.from({ length: 256 }, (_, i) => 255 - i),
+      data: Int32Array.from({ length: 256 }, (_, i) => 255 - i),
     };
     expect(applyVoiLutToDisplay(32, voiLut)).toBeCloseTo(223, 6);
     expect(applyVoiLutToDisplay(0, voiLut)).toBeCloseTo(255, 6);
@@ -211,7 +211,7 @@ describe('lut.ts — Modality LUT, VOI LUT, signedness, and pixel padding', () =
       entries: 256,
       firstMapped: 0,
       bitsPerEntry: 16,
-      data: Uint16Array.from({ length: 256 }, (_, i) => Math.min(65535, 2 * i)),
+      data: Int32Array.from({ length: 256 }, (_, i) => Math.min(65535, 2 * i)),
     };
     // Modality LUT only: stored 32 -> 64, unit HU for CT.
     expect(
@@ -237,7 +237,7 @@ describe('lut.ts — Modality LUT, VOI LUT, signedness, and pixel padding', () =
       entries: 256,
       firstMapped: 0,
       bitsPerEntry: 16,
-      data: Uint16Array.from({ length: 256 }, (_, i) => 255 - i),
+      data: Int32Array.from({ length: 256 }, (_, i) => 255 - i),
     };
     expect(
       transformMeasuredValue(1080, {
@@ -266,7 +266,7 @@ describe('lut.ts — Modality LUT, VOI LUT, signedness, and pixel padding', () =
       entries: 256,
       firstMapped: 0,
       bitsPerEntry: 16,
-      data: Uint16Array.from({ length: 256 }, (_, i) => i),
+      data: Int32Array.from({ length: 256 }, (_, i) => i),
     };
     // WW 2000/WL 1500 (range [500,2500]) over stored 0..255: every value
     // is below the range, so the sampler clamps to the FIRST entry (0) —
@@ -307,7 +307,7 @@ describe('lut.ts — Modality LUT, VOI LUT, signedness, and pixel padding', () =
       entries: 256,
       firstMapped: 0,
       bitsPerEntry: 16,
-      data: Uint16Array.from({ length: 256 }, (_, i) => 2 * i),
+      data: Int32Array.from({ length: 256 }, (_, i) => 2 * i),
     };
     const u16 = new Uint16Array([0, 32, 255]);
     applyModalityLutInPlace(u16, lut);
@@ -315,7 +315,7 @@ describe('lut.ts — Modality LUT, VOI LUT, signedness, and pixel padding', () =
     // A Uint8 array cannot hold LUT values above 255 (they would wrap).
     expect(modalityLutFitsArray(new Uint8Array([0, 32]), lut)).toBe(false);
     expect(modalityLutFitsArray(new Uint16Array([0, 32]), lut)).toBe(true);
-    const narrow: ParsedLut = { ...lut, data: Uint16Array.from({ length: 256 }, (_, i) => i) };
+    const narrow: ParsedLut = { ...lut, data: Int32Array.from({ length: 256 }, (_, i) => i) };
     expect(modalityLutFitsArray(new Uint8Array([0, 32]), narrow)).toBe(true);
   });
 });

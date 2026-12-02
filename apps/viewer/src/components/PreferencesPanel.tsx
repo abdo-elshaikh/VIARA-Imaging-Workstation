@@ -32,7 +32,7 @@ import type { ActiveTool } from './Viewport';
 import type { LayoutId } from './Toolbar';
 import { WINDOW_PRESETS } from '../lib/windowing';
 import Icon from './Icon';
-import { t } from '../lib/i18n';
+import { t, tf } from '../lib/i18n';
 
 const CUSTOMIZABLE_TOOLS: { id: ActiveTool; label: string }[] = [
   { id: 'windowlevel', label: 'Window / Level' },
@@ -397,7 +397,7 @@ export default function PreferencesPanel({
                     type="button"
                     className="mp-mini mp-danger"
                     onClick={() => deletePreset(p.name)}
-                    title={`Delete the custom preset “${p.name}”`}
+                    title={tf(preferences.language, 'prefsPresetDeleteTitle', { name: p.name })}
                   >
                     Delete
                   </button>
@@ -408,15 +408,15 @@ export default function PreferencesPanel({
           <div className="prefs-row">
             <input
               type="text"
-              aria-label="New preset name"
-              placeholder="Preset name"
+              aria-label={t(preferences.language, 'prefsPresetNameAria')}
+              placeholder={t(preferences.language, 'prefsPresetNamePh')}
               value={name}
               onChange={(e) => setName(e.target.value)}
               style={{ flex: 1, minWidth: 0 }}
             />
             <input
               type="number"
-              aria-label="New preset window width"
+              aria-label={t(preferences.language, 'prefsPresetWwAria')}
               placeholder="WW"
               value={ww}
               onChange={(e) => setWw(e.target.value)}
@@ -424,14 +424,14 @@ export default function PreferencesPanel({
             />
             <input
               type="number"
-              aria-label="New preset window level"
+              aria-label={t(preferences.language, 'prefsPresetWlAria')}
               placeholder="WL"
               value={wl}
               onChange={(e) => setWl(e.target.value)}
               style={{ width: 64 }}
             />
-            <button type="button" onClick={addPreset} title={editingPreset ? 'Save the edited window preset (saved on this device)' : 'Add this window preset (saved on this device)'}>
-              {editingPreset ? 'Save preset' : 'Add preset'}
+            <button type="button" onClick={addPreset} title={editingPreset ? t(preferences.language, 'prefsPresetSaveTitle') : t(preferences.language, 'prefsPresetAddTitle')}>
+              {editingPreset ? t(preferences.language, 'prefsSavePreset') : t(preferences.language, 'prefsAddPreset')}
             </button>
             {editingPreset && (
               <button type="button" className="mp-mini" onClick={cancelEditPreset}>
@@ -462,8 +462,8 @@ export default function PreferencesPanel({
                     className="mp-mini"
                     disabled={idx === 0}
                     onClick={() => moveProtocol(p.id, -1)}
-                    title="Move this protocol up (higher priority)"
-                    aria-label={`Move ${p.name} up`}
+                    title={t(preferences.language, 'prefsProtocolUpTitle')}
+                    aria-label={tf(preferences.language, 'prefsProtocolMoveUp', { name: p.name })}
                   >
                     ↑
                   </button>
@@ -472,8 +472,8 @@ export default function PreferencesPanel({
                     className="mp-mini"
                     disabled={idx === preferences.customProtocols.length - 1}
                     onClick={() => moveProtocol(p.id, 1)}
-                    title="Move this protocol down (lower priority)"
-                    aria-label={`Move ${p.name} down`}
+                    title={t(preferences.language, 'prefsProtocolDownTitle')}
+                    aria-label={tf(preferences.language, 'prefsProtocolMoveDown', { name: p.name })}
                   >
                     ↓
                   </button>
@@ -481,7 +481,7 @@ export default function PreferencesPanel({
                     type="button"
                     className="mp-mini"
                     onClick={() => startEditProtocol(p.id)}
-                    title={`Edit the custom protocol “${p.name}”`}
+                    title={tf(preferences.language, 'prefsProtocolEditTitle', { name: p.name })}
                   >
                     Edit
                   </button>
@@ -499,22 +499,22 @@ export default function PreferencesPanel({
           <div className="prefs-row">
             <input
               type="text"
-              aria-label="Custom protocol name"
-              placeholder="Protocol name"
+              aria-label={t(preferences.language, 'prefsProtocolNameAria')}
+              placeholder={t(preferences.language, 'prefsProtocolNamePh')}
               value={protoName}
               onChange={(e) => setProtoName(e.target.value)}
               style={{ flex: 1, minWidth: 0 }}
             />
             <input
               type="text"
-              aria-label="Protocol modality"
+              aria-label={t(preferences.language, 'prefsProtocolModalityAria')}
               placeholder="CT,MR"
               value={protoModality}
               onChange={(e) => setProtoModality(e.target.value)}
               style={{ width: 58 }}
             />
             <select
-              aria-label="Protocol layout"
+              aria-label={t(preferences.language, 'prefsProtocolLayoutAria')}
               value={protoLayout}
               onChange={(e) => setProtoLayout(e.target.value as Exclude<LayoutId, 'custom'>)}
             >
@@ -525,8 +525,8 @@ export default function PreferencesPanel({
               <option value="2x3">2×3</option>
               <option value="3x3">3×3</option>
             </select>
-            <button type="button" onClick={addProtocol} title={editingProtocol ? 'Save the edited hanging protocol' : 'Add this hanging protocol'}>
-              {editingProtocol ? 'Save' : 'Add'}
+            <button type="button" onClick={addProtocol} title={editingProtocol ? t(preferences.language, 'prefsProtocolSaveTitle') : t(preferences.language, 'prefsProtocolAddTitle')}>
+              {editingProtocol ? t(preferences.language, 'prefsSave') : t(preferences.language, 'prefsAdd')}
             </button>
             {editingProtocol && (
               <button type="button" className="mp-mini" onClick={cancelEditProtocol}>
@@ -627,7 +627,7 @@ export default function PreferencesPanel({
                   <td>
                     <input
                       type="text"
-                      aria-label={`Key for ${s.action}`}
+                      aria-label={tf(preferences.language, 'prefsKeyAria', { action: s.action })}
                       value={s.label}
                       maxLength={12}
                       style={{ width: 52, textAlign: 'center' }}
