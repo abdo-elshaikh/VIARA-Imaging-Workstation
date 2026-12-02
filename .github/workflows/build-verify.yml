@@ -18,7 +18,7 @@ name: Build and mount verification
 
 on:
   push:
-    branches: [main]
+    branches: [main, release-hardening/v0.2.1]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -61,10 +61,14 @@ jobs:
       # Baseline dist (2026-12-02): apps/viewer/dist/assets/index-CdvEGHc6.js
       # md5 7231b5c063e260d9b8057a8dadb8d4ec, mount gate PASS.
       - name: Build + mount gate
+        id: mount_gate
         working-directory: apps/viewer
         run: npm run build:verified
       - name: Mount gate negative-control & clean-checkout regression (CI-01)
+        id: mount_gate_regression
         run: node scripts/test-mount-gate.mjs
+      - name: Release artifact provenance negative tests
+        run: node --test scripts/test-release-provenance.mjs
       - name: SHA-256 the exact dist
         run: |
           (cd apps/viewer/dist && find . -type f -exec sha256sum {} + | sort -k 2) \
@@ -72,6 +76,26 @@ jobs:
           cat dist-SHA256SUMS.txt
           echo "--- bundle ---"
           ls -la apps/viewer/dist/assets/
+      - name: Write build verification evidence
+        env:
+          BUILD_MOUNT_GATE: ${{ steps.mount_gate.outcome }}
+          MOUNT_GATE_REGRESSION: ${{ steps.mount_gate_regression.outcome }}
+        run: |
+          node -e "
+            const fs = require('fs');
+            const evidence = {
+              sourceCommit: process.env.GITHUB_SHA,
+              workflowRunId: Number(process.env.GITHUB_RUN_ID),
+              workflow: '.github/workflows/build-verify.yml',
+              conclusion: 'success',
+              checks: {
+                productionBuildAndMount: process.env.BUILD_MOUNT_GATE,
+                cleanCheckoutAndNegativeControl: process.env.MOUNT_GATE_REGRESSION,
+                distributionChecksumManifest: fs.existsSync('dist-SHA256SUMS.txt') ? 'present' : 'missing',
+              },
+            };
+            fs.writeFileSync('verification-evidence.json', JSON.stringify(evidence, null, 2) + '\n');
+          "
       - name: Upload verified dist
         uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
         with:
@@ -84,6 +108,13 @@ jobs:
         with:
           name: viewer-dist-SHA256SUMS
           path: dist-SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 90
+      - name: Upload build verification evidence
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: build-verify-evidence
+          path: verification-evidence.json
           if-no-files-found: error
           retention-days: 90
       - name: Workflow summary

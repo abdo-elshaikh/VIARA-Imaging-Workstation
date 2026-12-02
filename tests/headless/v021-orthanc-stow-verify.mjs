@@ -312,7 +312,10 @@ try {
   try { fs.rmSync(TMP, { recursive: true, force: true }); } catch { /* ignore late lock */ }
 }
 
-const outPath = path.join(ARTIFACTS, 'v021-orthanc-stow-results.json');
+const outPath = path.resolve(
+  process.env.V021_ORTHANC_RESULTS ?? path.join(ARTIFACTS, 'v021-orthanc-stow-results.json'),
+);
+fs.mkdirSync(path.dirname(outPath), { recursive: true });
 fs.writeFileSync(
   outPath,
   JSON.stringify(

@@ -42,7 +42,9 @@ qualification remain outstanding.
 
 ## Executed evidence and limitations
 
-- Full Vitest: 56 files, 885 tests passed.
+- Historical baseline Vitest: 56 files, 885 tests passed before the current
+  hardening candidate; current candidate totals are recorded in
+  `V021_FINAL_ACCEPTANCE_REPORT.md`.
 - `v021-browser-verify.mjs`: 9/9 passed, including WebGL render, probe, ROI, and
   export checks.
 - `validate_v021_standards.py`: 12/12 passed, including LUT overflow,

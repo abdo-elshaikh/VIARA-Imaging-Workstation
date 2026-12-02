@@ -14,18 +14,21 @@
 #  - Harnesses serve dist/ + the mock DICOMweb server on 127.0.0.1 and
 #    write screenshots to /tmp; they never touch a live server.
 #
-# Baseline (2026-12-02, final dist index-CdvEGHc6.js): 370/370 checks —
+# Historical baseline (2026-12-02, final dist index-CdvEGHc6.js): 394 checks —
 # milestone-c 33, milestone-e 34, milestone-f 37, flip-rotate 35,
 # phase2-remediation 34, wave2 64, wave4 59, modes 25, remediation 26,
-# cache-eviction 7, import-integrity 16.
+# cache-eviction 7, import-integrity 16, v021-browser 9, visual/DPR 15.
+# The current v021-browser harness contains 20 mixed-unit ROI checks,
+# including 11 checks added beyond the historical 9-case harness.
 #
-# This workflow runs on pushes to main and pull requests targeting main.
+# This workflow runs on pushes to main/release-hardening/v0.2.1 and pull
+# requests targeting main.
 
 name: Browser regression
 
 on:
   push:
-    branches: [main]
+    branches: [main, release-hardening/v0.2.1]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -39,7 +42,7 @@ concurrency:
 
 jobs:
   browser-regression:
-    name: Headless harnesses (370 checks)
+    name: Headless harnesses (405 checks)
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
@@ -151,7 +154,7 @@ jobs:
           mkdir -p /tmp/viara-harness/cache-eviction
           TMPDIR=/tmp/viara-harness/cache-eviction flock -w 1800 /tmp/viara-harness/headless.lock \
             node tests/headless/cache-eviction-check.mjs
-      - name: v0.2.1 standards browser verification (IMG-01..04, 9 checks)
+      - name: v0.2.1 standards browser verification (IMG-01..04, 20 checks)
         run: node tests/headless/v021-browser-verify.mjs
       - name: v0.2.1 4K DPR, mobile & RTL visual verification (15 checks)
         run: node tests/headless/v021-visual-and-dpr-verify.mjs
@@ -176,11 +179,11 @@ jobs:
             echo ""
             echo "Result: ${{ job.status }}"
             echo ""
-            echo "Harnesses: 370 legacy checks + 24 v0.2.1 browser/visual checks (394 total):"
+            echo "Harnesses: 370 legacy checks + 35 v0.2.1 browser/visual checks (405 total):"
             echo "- milestone-c 33, milestone-e 34, milestone-f 37, flip-rotate 35"
             echo "- phase2-remediation 34, wave2 64, wave4 59, modes 25"
             echo "- remediation 26, cache-eviction 7, import-integrity 16"
-            echo "- v021-browser-verify 9, v021-visual-and-dpr-verify 15"
+            echo "- v021-browser-verify 20, v021-visual-and-dpr-verify 15"
             echo ""
             cat dist-hash.txt 2>/dev/null || echo "(dist hash unavailable)"
           } >> "$GITHUB_STEP_SUMMARY"

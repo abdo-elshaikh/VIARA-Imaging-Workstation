@@ -109,6 +109,7 @@ import {
   type PointAnnotation,
   type PolygonRoiMeasurement,
   type RoiMeasurement,
+  type RoiValueSemantics,
   type TextAnnotation,
 } from '../lib/measurements';
 import { isModalityLutApplied } from '../lib/modalityLutDisplay';
@@ -1490,7 +1491,7 @@ export default function Viewport({
     values: ArrayLike<number>;
     rows: number;
     cols: number;
-    unit: string;
+    semanticsAt: (index: number) => RoiValueSemantics;
   } | null => {
     const px = currentPixelData();
     const img = currentImage;
@@ -1509,7 +1510,12 @@ export default function Viewport({
       voiRange: voiRange(voi.windowWidth, voi.windowCenter),
     };
     if (px.values.length === 0) {
-      return { values: px.values, rows: px.rows, cols: px.cols, unit: 'val' };
+      return {
+        values: px.values,
+        rows: px.rows,
+        cols: px.cols,
+        semanticsAt: () => ({ unit: 'val', source: 'modality' }),
+      };
     }
     const first = transformMeasuredValue(px.values[0]!, {
       ...input,
@@ -1521,19 +1527,35 @@ export default function Viewport({
       first.transform === 'modality' &&
       (px.alreadyRescaled || px.modalityLutApplied)
     ) {
-      return { values: px.values, rows: px.rows, cols: px.cols, unit: first.unit };
+      return {
+        values: px.values,
+        rows: px.rows,
+        cols: px.cols,
+        semanticsAt: () => ({ unit: first.unit, source: 'modality' }),
+      };
     }
     const out = new Float32Array(px.values.length);
-    let unit = first.unit;
+    const semantics = new Array<RoiValueSemantics>(px.values.length);
     for (let i = 0; i < px.values.length; i++) {
       const m = transformMeasuredValue(px.values[i]!, {
         ...input,
         storedValue: storedPixels?.[i],
       });
       out[i] = m.value;
-      if (m.transform === 'rwvm') unit = m.unit;
+      semantics[i] = { unit: m.unit, source: m.transform };
     }
-    return { values: out, rows: px.rows, cols: px.cols, unit };
+    return {
+      values: out,
+      rows: px.rows,
+      cols: px.cols,
+      semanticsAt: (index) => {
+        const pixelSemantics = semantics[index];
+        if (!pixelSemantics) {
+          throw new RangeError(`Measured pixel semantics are missing at index ${index}.`);
+        }
+        return pixelSemantics;
+      },
+    };
   };
 
   /**
@@ -1682,12 +1704,19 @@ export default function Viewport({
     const paddingExclusion = paddingExclusionForCurrentSlice();
     let stats;
     try {
-      stats = computeRoiStats(values, px.rows, px.cols, {
-        kind: shape,
-        center,
-        rx,
-        ry,
-      }, paddingExclusion?.exclude);
+      stats = computeRoiStats(
+        values,
+        px.rows,
+        px.cols,
+        {
+          kind: shape,
+          center,
+          rx,
+          ry,
+        },
+        paddingExclusion?.exclude,
+        px.semanticsAt,
+      );
     } catch (err) {
       setRoiNotice(
         `ROI not saved: ${err instanceof Error ? err.message : String(err)}`,
@@ -1706,6 +1735,10 @@ export default function Viewport({
       setRoiNotice('ROI not saved: the region contained no pixels — draw a larger region.');
       return;
     }
+    if (!stats.unit) {
+      setRoiNotice('ROI not saved: the pixel value unit could not be determined.');
+      return;
+    }
     addMeasurement({
       ...base,
       kind: shape === 'ellipse' ? 'ellipse-roi' : 'rect-roi',
@@ -1718,6 +1751,7 @@ export default function Viewport({
       mean: stats.mean,
       stddev: stats.stddev,
       median: stats.median,
+      valueUnit: stats.unit,
       areaPx,
       areaMm2: geom && calib.calibrated ? roiAreaMm2(geom, areaPx) : null,
     });
@@ -1793,7 +1827,22 @@ export default function Viewport({
     // RB-B-09: pixel-padding pixels are excluded from the stats.
     const values = px.values;
     const paddingExclusion = paddingExclusionForCurrentSlice();
-    const stats = computePolygonRoiStats(values, px.rows, px.cols, points, paddingExclusion?.exclude);
+    let stats;
+    try {
+      stats = computePolygonRoiStats(
+        values,
+        px.rows,
+        px.cols,
+        points,
+        paddingExclusion?.exclude,
+        px.semanticsAt,
+      );
+    } catch (err) {
+      setRoiNotice(
+        `ROI not saved: ${err instanceof Error ? err.message : String(err)}`,
+      );
+      return;
+    }
     if (
       stats.count === 0 ||
       stats.min === null ||
@@ -1803,6 +1852,10 @@ export default function Viewport({
       stats.median === null
     ) {
       setRoiNotice('ROI not saved: the polygon contained no pixel centres.');
+      return;
+    }
+    if (!stats.unit) {
+      setRoiNotice('ROI not saved: the pixel value unit could not be determined.');
       return;
     }
     const areaPx = polygonAreaPx(points);
@@ -1817,6 +1870,7 @@ export default function Viewport({
       mean: stats.mean,
       stddev: stats.stddev,
       median: stats.median,
+      valueUnit: stats.unit,
       areaPx,
       areaMm2: geom && calib.calibrated ? polygonAreaMm2(geom, points) : null,
       perimeterPx,
@@ -2251,14 +2305,15 @@ export default function Viewport({
       case 'rect-roi':
       case 'polygon-roi':
       case 'freehand-roi': {
+        const unit = latest.valueUnit ?? t(lang, 'valueUnitUnknown');
         const area =
           latest.areaMm2 !== null
             ? `${latest.areaMm2.toFixed(1)} mm²`
             : `${latest.areaPx.toFixed(0)} px²`;
         return tf(lang, 'vpSumRoi', {
           kind: latest.kind,
-          mean: latest.mean.toFixed(1),
-          sd: latest.stddev.toFixed(1),
+          mean: `${latest.mean.toFixed(1)} ${unit}`,
+          sd: `${latest.stddev.toFixed(1)} ${unit}`,
           min: latest.min,
           max: latest.max,
           n: latest.count,
@@ -2387,7 +2442,8 @@ export default function Viewport({
       const y = Math.min(a.y, b.y);
       const w = Math.abs(b.x - a.x);
       const h = Math.abs(b.y - a.y);
-      const label = `mean ${m.mean.toFixed(0)} · SD ${m.stddev.toFixed(0)}`;
+      const valueUnit = m.valueUnit ?? t(lang, 'valueUnitUnknown');
+      const label = `mean ${m.mean.toFixed(0)} ${valueUnit} · SD ${m.stddev.toFixed(0)} ${valueUnit}`;
       return (
         <g key={m.id}>
           {m.kind === 'ellipse-roi' ? (
@@ -2457,7 +2513,8 @@ export default function Viewport({
       if (pts.length < 3) return null;
       const polyAttr = pts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
       const first = pts[0]!;
-      const label = `mean ${m.mean.toFixed(0)} · SD ${m.stddev.toFixed(0)}`;
+      const valueUnit = m.valueUnit ?? t(lang, 'valueUnitUnknown');
+      const label = `mean ${m.mean.toFixed(0)} ${valueUnit} · SD ${m.stddev.toFixed(0)} ${valueUnit}`;
       return (
         <g key={m.id}>
           <polygon points={polyAttr} fill="none" stroke={ANNOTATION_COLORS.roi} strokeWidth={1.5} strokeDasharray={ANNOTATION_DASH.roi} />

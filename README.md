@@ -8,10 +8,10 @@
 
 ## Overview
 
-VIARA Imaging Workstation (`v0.2.1` release candidate; GitHub Actions verified, unpublished) is a multi-mode medical imaging engineering prototype built with **React 18.3**, **TypeScript 5.9**, **Cornerstone3D 5.24**, and **Electron 45** across three execution modes:
+VIARA Imaging Workstation (`v0.2.1` engineering candidate; unpublished and not release-qualified) is a multi-mode medical imaging engineering prototype built with **React 18.3**, **TypeScript 5.9**, **Cornerstone3D 5.24**, and **Electron 45** across three execution modes:
 
 - **Web Viewer (`?mode=web`)**: Multi-viewport DICOM workstation with single-row `44 px` clinical toolbar, collapsible Series Browser & Inspector, custom `R×C` grids (`1×1`..`4×4`) + fullscreen (`F`/`Esc`), dark clinical themes, and English/Arabic i18n (chrome RTL while keeping medical image canvases strictly `ltr`).
-- **Desktop Workstation (`apps/desktop`)**: Hardened Electron 45 shell (`contextIsolation`, `sandbox`, strict IPC file allow-listing, navigation policy) with native file/folder dialogs and a locally staged v0.2.1 Windows NSIS installer. Clean-install, upgrade, rollback, and uninstall qualification remain open.
+- **Desktop Workstation (`apps/desktop`)**: Electron 45 shell (`contextIsolation`, `sandbox`, strict IPC file allow-listing, navigation policy) with native file/folder dialogs. The previously staged v0.2.1 Windows NSIS installer is historical and not qualified against the current candidate. A provenance-gated packaging workflow is prepared; clean install, ordinary-user operation, upgrade, rollback, and uninstall qualification remain open.
 - **Patient Viewer (`?mode=patient`)**: Responsive, read-only bilingual (`en`/`ar`) single-study viewer enforcing launch-scoped authorization (`launch.ts` / `modes.ts`).
 
 ---
@@ -22,7 +22,7 @@ VIARA Imaging Workstation (`v0.2.1` release candidate; GitHub Actions verified, 
 - **Full Multi-Frame & Media Ingestion (`parseDicomFrames`, `dicomdir.ts`)**: Single-frame & multi-frame DICOM (Enhanced CT/MR functional groups, US Cine frame timing), plus `DICOMDIR` Basic Directory IOD resolution.
 - **Photometric & LUT Qualification (`photometric.ts`, `lut.ts`)**: `MONOCHROME1`/`MONOCHROME2` polarity preservation, decoded pixel-count integrity checks (catching malformed JPEG Lossless payloads), transfer-syntax allow-list enforcement, and validated non-identity Modality LUT / VOI LUT evaluation.
 - **Patient Identity Isolation (`patientIdentity.ts`, `annotationScope.ts`)**: Compound `(PatientID, IssuerOfPatientID)` key, SHA-256 content-hash deduplication for SOP-less objects, and strict staff/patient annotation scoping.
-- **Measurement & Inspection Tools (`measurements.ts`, `Viewport.tsx`)**: Distance, Angle, Cobb Angle, Bidirectional long/short axis, Ellipse / Rectangle / Polygon / Freehand ROIs (mean/min/max/SD in Modality-LUT calibrated units), `2.5×` Magnify lens, Pixel Probe (intensity + LPS coordinates), calibrated `50 mm` scale indicator, configurable overlays, and per-study persistence (`IndexedDB` / `localStorage` fallback).
+- **Measurement & Inspection Tools (`measurements.ts`, `Viewport.tsx`)**: Distance, Angle, Cobb Angle, Bidirectional long/short axis, Ellipse / Rectangle / Polygon / Freehand ROIs (mean/min/max/SD only when selected pixels share compatible value units and source semantics), `2.5×` Magnify lens, Pixel Probe (intensity + LPS coordinates), calibrated `50 mm` scale indicator, configurable overlays, and per-study persistence (`IndexedDB` / `localStorage` fallback).
 
 ### Advanced Imaging & Export
 - **MPR, Double-Oblique & CPR (`mpr.ts`, `cpr.ts`, `ObliqueCprPane.tsx`)**: Axial / Coronal / Sagittal synchronized crosshairs, `MIP`/`MinIP`/`AvgIP` slab projections, arbitrary Double-Oblique trilinear reslicing with live oblique distance/angle measurement, Catmull-Rom + Bishop parallel-transport Straightened/Stretched CPR, and 3D Dijkstra vessel centerline extraction.
@@ -60,7 +60,7 @@ VIARA Imaging Workstation (`v0.2.1` release candidate; GitHub Actions verified, 
 cd apps/viewer
 npm ci
 npx tsc -b
-npm test                    # 56 test files, 885 tests
+npm test                    # Current local candidate: 57 test files, 894 tests
 npm run build:verified      # Vite production build + Chromium mount-gate check
 ```
 
@@ -89,22 +89,24 @@ node audit/remediation/osv-scan.mjs       # viewer: 0/269, desktop: 0/266
 
 ## v0.2.1 Candidate Verification Status
 
-| Check | Result |
-|---|---|
-| Viewer TypeScript (`tsc -b --force`) | **0 errors** |
-| Viewer unit and component suite | **56 / 56 files, 885 / 885 tests PASS** |
-| GitHub Actions CI | **PASS** — lockfiles, TypeScript, Vitest, 120 Python validators on Python 3.12, dependency and license checks ([run](https://github.com/abdo-elshaikh/VIARA-Imaging-Workstation/actions/runs/46979847632)) |
-| Build and mount gate | **PASS**; all **7 / 7** CI-01 positive/negative controls pass ([run](https://github.com/abdo-elshaikh/VIARA-Imaging-Workstation/actions/runs/46979847415)) |
-| Browser regression | **394 / 394 PASS**, including exact flip/rotate image restoration ([run](https://github.com/abdo-elshaikh/VIARA-Imaging-Workstation/actions/runs/46979847558)) |
-| Standards browser checks | **9 / 9 PASS** (RWVM, promoted LUT, padding mask, deflated DICOM) |
-| Visual/DPR/browser checks | **15 / 15 PASS** across desktop sizes, 4K 2×2, mobile, Arabic RTL, and DPR 1.25/1.5/2 |
-| Python validators | **120 / 120 PASS** (108 historical + 12 v0.2.1 checks), including CI's pinned Python 3.12 run |
-| Orthanc persistence probe | **8 / 8 PASS** (STOW → QIDO → WADO, SOP identity and pixel bytes) |
-| OSV dependency scan | **0 hits** across 269 viewer and 266 desktop package versions |
-| CI-built web viewer | Source commit `4715c132ff7ae83e323e74d8f9efcf45176adb34`; `index-BHvNXt72.js` SHA-256 `a72d1b978395cc548779307d7c23ec9ee321ca2583a5a278acbc1e1fda89f501` |
-| v0.2.1 Windows installer | Built and staged locally; installer execution, upgrade, rollback, and uninstall are **not yet qualified**; local artifact is not tied to the CI commit |
-| v0.2.1 Linux package | Packaging and packaged-runtime qualification remain open |
-| 30-minute memory soak | **PASS**; 1,804.2 s, 515 loops, 0.00752 MB/loop steady-state slope (0.05 MB/loop limit), 0 browser/console errors, all closes clean |
-| Clinical / regulatory status | **`ENGINEERING_PROTOTYPE_ONLY`**; not approved for diagnostic or production use |
+**Current state:** `release-hardening/v0.2.1`, based on `82e0bc42b79cf49760c991fff4a6c27766accee3`. No successful GitHub Actions run for the final immutable hardening revision is evidenced here. Remote `main` remains at the base revision. The previously reported runs at `4715c132ff7ae83e323e74d8f9efcf45176adb34` are historical evidence only and do not qualify this candidate.
 
-The CI-built web bundle is verified against the source commit above; this does not establish provenance for the locally staged Windows installer. No installer or Linux package is attached as a qualified release asset. See the v0.2.1 validation evidence under `artifacts/validation/` and `VIARA/validation/`; `VIARA/validation/V021_SHA256SUMS` covers the local candidate artifacts while the historical `VIARA/SHA256SUMS` remains scoped to v0.2.0. This candidate is not approved for clinical use.
+| Check | Current evidence |
+|---|---|
+| Viewer TypeScript + production build | **PASS locally** — `npm run build` in `apps/viewer` completed; existing bundler externalization and chunk-size warnings remain |
+| Viewer unit and component suite | **894 / 894 tests, 57 / 57 files PASS locally** |
+| Mixed-unit ROI numerical regressions | **PASS locally** — incompatible RWVM units and RWVM/VOI semantics reject; valid homogeneous measurements persist and export |
+| ROI browser regression | **20 / 20 PASS locally** — synthetic DICOM fixtures; not clinical or human-factors validation |
+| Release provenance tests | **7 / 7 PASS locally**, including wrong-commit rejection, unsafe ZIP rejection, and mocked end-to-end assembly from same-commit producers |
+| Flip/rotate pixel restoration | Not run on this Windows host because the harness uses Linux-only shell commands; the Ubuntu workflow is required and its pixel assertions are unchanged |
+| Full browser regression workflow | **NOT RUN on the current candidate**; previously recorded 394 checks are historical. The updated workflow is configured for 405 checks |
+| Python validators | **120 / 120 PASS locally on Python 3.13.5** across the five validator scripts; GitHub Python 3.12 qualification is not evidenced here |
+| OSV dependency scan | **0 hits** in 269 viewer and 266 desktop locked packages locally; GitHub dependency/license workflow has not run on the committed candidate |
+| Production license scan | **PASS locally** — 101 viewer production packages use allowed licenses; desktop has no production dependencies |
+| Orthanc DICOMweb integration | **8 / 8 PASS locally** against isolated Orthanc 1.13.1 with synthetic DICOM; this does not establish enterprise PACS interoperability |
+| Windows NSIS installer | Previously staged installer is **not qualified and not tied to this candidate**. Updated workflow is unexecuted; native dialogs, ordinary-user operation, DICOM import, MPR, upgrades, rollback, and preservation remain unverified |
+| Linux AppImage | Updated workflow is unexecuted. No v0.2.1 AppImage or runtime qualification is claimed |
+| Visual/DPR review and 30-minute soak | Previously reported local results are historical; they have not been repeated against the final committed candidate. The checked-in screenshot uses a synthetic phantom, not representative CT/MRI/X-ray clinical studies |
+| Clinical / regulatory status | **`ENGINEERING_PROTOTYPE_ONLY`**; clinical, diagnostic, and production use remain unauthorized |
+
+Release decision is **BLOCKED**. The build, package, and provenance workflows must run successfully against one immutable committed revision; Windows and Linux platform qualification must be completed to the scope in the acceptance report; checksums and evidence must then be regenerated and independently verified. `VIARA/validation/V021_SHA256SUMS` records byte integrity only for its listed files, including historical unqualified artifacts; it does not establish provenance or release qualification. The unpublished v0.2.1 draft has not been changed, and v0.2.0 assets remain untouched.

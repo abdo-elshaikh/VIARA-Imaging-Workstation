@@ -33,6 +33,6 @@ The measured steady-state slope is below the unchanged 0.05 MB/loop limit. A sho
 
 ## Scope and limitations
 
-These are forced-GC JavaScript heap measurements from the synthetic headless workload. They do not measure total process RSS, GPU/driver allocations, long-term behavior on clinical series, or clinical suitability. The source worktree is dirty and uncommitted; this report does not establish exact source-to-artifact provenance or release readiness.
+These are forced-GC JavaScript heap measurements from the synthetic headless workload. They do not measure total process RSS, GPU/driver allocations, long-term behavior on clinical series, or clinical suitability. At the time of this historical soak, the source worktree was dirty and uncommitted; this report does not establish exact source-to-artifact provenance or release readiness.
 
 Machine-readable samples and metrics: [`v021-soak-results.json`](../../artifacts/validation/v021-soak-results.json).

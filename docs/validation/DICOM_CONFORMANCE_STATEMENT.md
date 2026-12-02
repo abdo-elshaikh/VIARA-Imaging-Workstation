@@ -4,6 +4,8 @@
 **Application:** VIARA Imaging Workstation (`apps/viewer` + `apps/desktop`)  
 **Rendering / Codec Foundation:** Cornerstone3D `5.24.0`, `@cornerstonejs/dicom-image-loader` `5.24.0`, `dicom-parser` `1.8.21`.
 
+This document describes implementation scope and bounded engineering tests; it is not an independent DICOM conformance certification. The current v0.2.1 hardening candidate has not completed immutable-source CI, native Windows/Linux qualification, or clinical validation. Historical results on earlier commits must not be interpreted as qualification of the current candidate.
+
 ---
 
 ## 1. Implementation Model & Architecture
@@ -77,6 +79,7 @@ VIARA Imaging Workstation operates as a standalone DICOMweb and local-media work
   - Validated Modality LUTs are applied uniformly across display, pixel probe, ROI, MPR, segmentation, and PNG export: when mapped outputs exceed the decoded array's numeric bounds (e.g., 8-bit pixels mapped to >255 or signed values), the pixel representation promotes cleanly to a safe typed array (`Uint16Array`, `Int16Array`, `Int32Array`, or exact-integer `Float32Array` within `±16,777,216`; v0.2.1, IMG-02), failing closed only if an exact representation cannot be guaranteed.
   - Validated VOI LUTs are applied by the display and PNG export uses the same VOI transform; pixel probe / ROI values operate in modality units unless RWVM applies.
 - **Real World Value Mapping (`0040,9096`):** Top-level, Shared Functional Groups `(5200,9229)`, and Per-Frame Functional Groups `(5200,9230)` linear mappings (`Slope`/`Intercept`, stored-value first/last mapped bounds, and measurement units) are evaluated **independently on stored pixel values** per DICOM PS3.3 C.7.6.16.2.11.1.1 — never chained after Modality LUT or Rescale Slope/Intercept (v0.2.1, IMG-01). Malformed mandatory linear attributes, unsupported nonlinear LUT mappings (`0040,9212`), and overlapping multi-item mappings fail loudly without silent identity defaults.
+- **Quantitative ROI statistics:** Pixel padding is excluded before validating measurement semantics. Included values may be aggregated only when their unit codes and quantitative source semantics are compatible; disjoint RWVM ranges with identical unit codes remain measurable, while incompatible units and mixtures of quantitative RWVM/modality values with VOI display values are rejected with an actionable message. ROI unit metadata is retained through persistence and JSON export. Synthetic numerical and headless-browser regressions cover this behavior; broader vendor, modality, and clinical-dataset qualification remains open.
 
 ---
 

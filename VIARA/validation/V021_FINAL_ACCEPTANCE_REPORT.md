@@ -1,31 +1,49 @@
 # v0.2.1 Final Engineering Acceptance
 
-**Candidate status:** GitHub Actions verified at commit `4715c132ff7ae83e323e74d8f9efcf45176adb34`; unpublished
+**Candidate branch:** `release-hardening/v0.2.1`
 
-**Decision:** `ENGINEERING_PROTOTYPE_ONLY`  
-**Clinical / production use:** Not approved
+**Base revision:** `82e0bc42b79cf49760c991fff4a6c27766accee3`
 
-## Verification summary
+**Candidate source revision:** release qualification must bind to the exact immutable branch commit; no such revision is remotely qualified here
+
+**Release state:** unpublished; existing draft not modified
+**Decision:** **BLOCKED — `ENGINEERING_PROTOTYPE_ONLY`**
+
+Clinical, diagnostic, and production use remain unauthorized. This report separates local verification of the current worktree from historical results on earlier source revisions.
+
+## Current-worktree verification
 
 | Area | Result |
 |---|---|
-| GitHub Actions CI | **PASS** — install/lockfile, viewer + desktop TypeScript, 56/56 files and 885/885 Vitest tests, 120 Python validators on Python 3.12, dependency and license checks ([run 46979847632](https://github.com/abdo-elshaikh/VIARA-Imaging-Workstation/actions/runs/46979847632)) |
-| Build and mount verification | **PASS** — production build, mount gate, CI-01 negative controls and clean-checkout run; exact viewer `dist` checksummed and uploaded ([run 46979847415](https://github.com/abdo-elshaikh/VIARA-Imaging-Workstation/actions/runs/46979847415)) |
-| Browser regression | **394/394 PASS** — including 9 standards checks, 15 visual/DPR/mobile/RTL checks, and exact image-area flip/rotate restoration ([run 46979847558](https://github.com/abdo-elshaikh/VIARA-Imaging-Workstation/actions/runs/46979847558)) |
-| Viewer bundle provenance | CI-built from commit `4715c132ff7ae83e323e74d8f9efcf45176adb34`; `index-BHvNXt72.js` SHA-256 `a72d1b978395cc548779307d7c23ec9ee321ca2583a5a278acbc1e1fda89f501` |
-| Local standards / visual checks | **9/9** standards and **15/15** visual, DPR, mobile, and RTL checks passed locally |
-| Isolated Orthanc persistence | **8/8 PASS** for STOW-RS, QIDO-RS, WADO-RS, SOP identity, and pixel bytes |
-| Desktop typecheck / IPC / navigation | **PASS**; IPC 15/15 and navigation 7/7 |
-| OSV dependency scan | **0 hits** across the scanned viewer and desktop package sets |
-| 30-minute MPR-ready soak | **PASS**; 1,804.2 seconds, 515 loops, 0.00752 MB/loop steady-state slope, 0 errors, clean closes |
-| Windows NSIS installer | Built and staged locally; **execution/install qualification not performed**, and the local installer is not tied to the CI source commit |
+| Viewer TypeScript and production build | **PASS locally** — `npm run build` in `apps/viewer` completed; existing Vite externalization and chunk-size warnings remain |
+| Viewer Vitest suite | **894/894 PASS**, 57 files |
+| Mixed-unit ROI statistics | **PASS locally** — incompatible units and RWVM/VOI semantics reject; homogeneous mapping units remain measurable |
+| ROI persistence and export | **PASS locally** — unit metadata remains with saved records and exported JSON |
+| ROI browser regression | **20/20 PASS locally** across the synthetic mixed-unit/mapping/padding cases; this is not clinical validation |
+| Release provenance tests | **7/7 PASS locally**, including wrong-commit rejection, unsafe ZIP rejection, and mocked same-commit producer assembly |
+| Python validators | **120/120 PASS locally on Python 3.13.5** across the five scripts; GitHub Python 3.12 qualification is not evidenced here |
+| OSV dependency scan | **0 hits** across 269 viewer and 266 desktop locked packages locally |
+| Production license scan | **PASS locally** — 101 viewer production packages use allowed licenses; desktop has no production dependencies |
+| Orthanc DICOMweb integration | **8/8 PASS locally** against isolated Orthanc 1.13.1 with synthetic DICOM; enterprise PACS is not qualified |
+| Workflow YAML and embedded Bash syntax | **PASS local parse checks**; GitHub-hosted workflow execution is not evidenced here |
+| Flip/rotate pixel restoration | **NOT RUN locally** — the harness invokes Linux-specific shell commands unavailable on this Windows host; the Ubuntu browser workflow remains required and assertions are unchanged |
 
-Detailed local evidence is in the `V021_*` reports in this directory and the machine-readable browser, Orthanc, visual, and soak results under `artifacts/validation/`. The CI-built viewer bundle and SHA-256 manifests are available from the build workflow artifacts.
+## Historical evidence (not evidence for the current candidate)
 
-## Open release gates
+Earlier reports record GitHub Actions runs on `4715c132ff7ae83e323e74d8f9efcf45176adb34`: CI `46979847632`, build/mount `46979847415`, and browser regression `46979847558`. Those runs predate the current ROI/provenance hardening and must not be used to qualify it.
 
-1. The locally staged Windows installer has not undergone clean-install, upgrade, rollback, or uninstall qualification; its source provenance cannot be asserted, so it is not attached to the candidate release.
-2. A v0.2.1 Linux package and packaged-runtime qualification remain outstanding. Staged v0.1.0/v0.2.0 AppImages are historical artifacts only.
-3. No clinical cohort, hospital PACS deployment, regulatory clearance, or diagnostic-use validation is claimed.
+The base/documentation commit `82e0bc42b79cf49760c991fff4a6c27766accee3` also has successful CI (`46981815449`), build/mount (`46981815521`), and browser regression (`46981815526`) runs. These are not runs for the modified hardening candidate and do not qualify it.
 
-**Final disposition:** The source commit and CI-built viewer bundle passed the listed GitHub Actions gates, and local engineering checks also pass, including the 30-minute memory gate. This does **not** qualify the Windows installer or Linux package, and the product remains **`ENGINEERING_PROTOTYPE_ONLY`**, not approved for diagnosis, clinical decision-making, or patient care.
+Earlier local evidence records 120 Python validator checks, 394 browser checks, 7 mount-gate checks, Orthanc STOW/QIDO/WADO, visual/DPR checks, dependency scans, and a 30-minute synthetic memory soak. These results have not all been repeated against the final committed candidate.
+
+The previously staged Windows installer and blockmap are historical, unqualified artifacts. Their hashes remain recorded as historical evidence only; they are not tied to this candidate. No v0.2.1 Linux AppImage has been built or qualified.
+
+## Release blockers
+
+1. All mandatory CI workflows must pass against the exact immutable candidate revision; branch/source identity alone is not qualification evidence.
+2. The Windows package workflow must run against that revision. Its current scripted scope is only clean hosted-runner install, embedded-viewer identity, first-launch smoke, and security probes; ordinary-user use, dialogs, DICOM import, MPR, measurement/export, offline behavior, v0.2.0 upgrade/rollback, data preservation, uninstall/reinstall, and screenshots remain unverified.
+3. The Linux package workflow must run against the same revision. Its current scripted scope is headless AppImage extraction, embedded-viewer identity, and extract-and-run startup; full desktop workflows, offline operation, upgrade/rollback, and data preservation remain unverified.
+4. Documentation and checksums must be reconciled with actual run evidence and independently checked.
+5. Any release update must use the existing unpublished draft, attach only artifacts whose provenance is verified, and remain unpublished absent explicit authorization.
+
+**Final disposition:** Do not attach artifacts or mark v0.2.1 qualified. Keep the candidate **BLOCKED** and `ENGINEERING_PROTOTYPE_ONLY`. This report is not human-factors validation, clinical validation, code-signing evidence, GPU qualification, PACS deployment evidence, or regulatory authorization.

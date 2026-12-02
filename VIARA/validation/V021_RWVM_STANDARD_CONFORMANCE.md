@@ -43,8 +43,10 @@ The direct unit test and headless browser pixel probe both reported
 
 ## Executed evidence
 
-- `apps/viewer/src/lib/v021-standards-correctness.test.ts`: included in the full
-  56-file, 885-test Vitest run (all passed).
+- `apps/viewer/src/lib/v021-standards-correctness.test.ts`: included in the
+  historical 56-file, 885-test Vitest run (all passed); this does not qualify
+  the current hardening candidate. Current totals are in
+  `V021_FINAL_ACCEPTANCE_REPORT.md`.
 - `tests/headless/v021-browser-verify.mjs`: 9/9 passed; direct probe returned
   305.0 and zero uncaught page errors.
 - `datasets/validate_v021_standards.py`: 12/12 passed, including the independent

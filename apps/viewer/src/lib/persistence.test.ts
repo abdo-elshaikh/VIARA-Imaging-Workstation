@@ -84,6 +84,29 @@ const textAnnotation: StoredMeasurement = {
   text: 'suspicious nodule?',
 };
 
+const roiMeasurement: StoredMeasurement = {
+  id: 'meas-roi',
+  kind: 'rect-roi',
+  imageId: 'wadouri:0',
+  studyInstanceUID: STUDY_A,
+  seriesInstanceUID: SERIES_A,
+  sopInstanceUID: '1.2.3.4.1.1.1',
+  frameNumber: 2,
+  calibrated: true,
+  center: { row: 10, col: 10 },
+  rx: 2,
+  ry: 2,
+  count: 9,
+  min: 1,
+  max: 9,
+  mean: 5,
+  stddev: 2,
+  median: 5,
+  valueUnit: 'mg/ml',
+  areaMm2: 4,
+  areaPx: 16,
+};
+
 function studyData(
   studyUID: string,
   measurements: StoredMeasurement[],
@@ -165,6 +188,23 @@ describe('serialize / deserialize round-trip', () => {
     expect(restored.measurements[1].calibrated).toBe(false);
     expect(restored.keyImages).toHaveLength(1);
     expect(restored.keyImages[0].frameNumber).toBe(2);
+  });
+
+  it('preserves ROI statistic units through JSON persistence and accepts legacy ROI records', () => {
+    const withUnit = deserializeStudyData(
+      serializeStudyData(studyData(STUDY_A, [roiMeasurement])),
+    );
+    const restored = withUnit.measurements[0]!;
+    if (restored.kind !== 'rect-roi') throw new Error('expected a rect ROI measurement');
+    expect(restored.valueUnit).toBe('mg/ml');
+
+    const legacyMeasurement = { ...roiMeasurement, valueUnit: undefined };
+    const legacy = deserializeStudyData(
+      serializeStudyData(studyData(STUDY_A, [legacyMeasurement])),
+    );
+    const restoredLegacy = legacy.measurements[0]!;
+    if (restoredLegacy.kind !== 'rect-roi') throw new Error('expected a legacy rect ROI measurement');
+    expect(restoredLegacy.valueUnit).toBeUndefined();
   });
 
   it('rejects malformed JSON', () => {
