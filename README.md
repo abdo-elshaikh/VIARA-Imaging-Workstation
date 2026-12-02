@@ -4,7 +4,7 @@
 >
 > This software has **no regulatory clearance**, no ISO 14971 risk-management file, no IEC 62304 / IEC 62366-1 lifecycle approval, and has not been evaluated on real hospital PACS or clinical patient cohorts. It must **never** be used for medical diagnosis, clinical decision-making, or patient care.
 
-![VIARA Imaging Workstation — 1440x900 2x2 Layout](artifacts/audit/screenshots/after-new/desktop-1440x900.png)
+![VIARA Imaging Workstation — 1440x900 2x2 Layout](artifacts/audit/screenshots/after/w4-toolbar-1400x900.png)
 
 ## Overview
 
