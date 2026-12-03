@@ -54,6 +54,8 @@ The base/documentation commit `82e0bc42b79cf49760c991fff4a6c27766accee3` subsequ
 
 GitHub `main` has since advanced to merge commit `4bdf96225a79bb270a78558b10f135727fa9f737`, which has the same tree as superseded candidate `cd11407f8f047b123b8154508394e792da5a31e1`. Package-fix commit `8eaf4cb538f7169209a163d180391db4ed0c44ad` is not included in `main`; its exact-source workflow results are listed above.
 
+> **Note (Phase 1, Dec 3 2026):** the sentence above was true when this record was written. `main` has since advanced to merge commit `02f46fa0d68f9b6b815a9359255da213a89a6c7e` (merge of PR #2), which includes the package-fix commit `8eaf4cb`. This paragraph is preserved as the inspection-time record; it is not a claim about current `main`.
+
 The run results above apply only to their listed SHA. Any later commit must be checked against its exact run head SHA. Windows/Linux package artifacts require strict producer/run/artifact identity verification; hosted package smoke must not be represented as full platform qualification.
 
 **Status:** candidate `8eaf4cb` passed CI, build/mount, browser, security, and scoped Windows/Linux packaging checks. The Windows preflight failure on `cd11407` is historical and was corrected. Full native qualification and final provenance assembly remain outstanding; release remains **BLOCKED**. No release was published or modified.

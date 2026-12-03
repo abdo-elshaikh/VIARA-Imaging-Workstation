@@ -5,7 +5,7 @@
   "version": "0.2.1",
   "releaseReady": false,
   "releaseDecision": "ENGINEERING_PROTOTYPE_ONLY",
-  "qualificationStatus": "BLOCKED_PENDING_FINAL_PROVENANCE_AND_NATIVE_QUALIFICATION",
+  "qualificationStatus": "BLOCKED_PENDING_NATIVE_QUALIFICATION",
   "clinicalDiagnosticProductionUse": "NOT AUTHORIZED",
   "published": false,
   "source": {
@@ -19,6 +19,108 @@
     "localWorktree": "package-fix source is committed; preserved unrelated .gitignore, .refact, and README screenshot modifications remain local and are excluded from release commits",
     "historicalQualifiedBaseline": "4715c132ff7ae83e323e74d8f9efcf45176adb34",
     "historicalDocumentationCommit": "82e0bc42b79cf49760c991fff4a6c27766accee3"
+  },
+  "candidateQualification": {
+    "branch": "qualification/v0.2.1-roi",
+    "candidateCommit": "f1193697ca7429da1c9fb877130734387e9c91e0",
+    "mergeCommit": "df01a6a54d9901b3a109929ed038df15a1fb9daa",
+    "mergeParents": [
+      "9e4fcb8450f3cc80ee22381469a69e578cf12511",
+      "61628343e9a76bf7e0119369e3bccfea957e52e1"
+    ],
+    "docsCommit": "cae30158a382d0764d889d708dbf834d85d4c3ab",
+    "docsCommitNote": "Manifest refresh only — no product, test, or workflow code changed; product state is f119369.",
+    "dist": {
+      "path": "apps/viewer/dist/assets/index-CXUqWbG6.js",
+      "bytes": 5090224,
+      "md5": "9c339513f5b11277a496d36d1b7304dc",
+      "sha256": "f302401d1653ce09d422bcca469b3d5df7ea538b989db5657d01b2891e662ea4",
+      "css": "apps/viewer/dist/assets/index-CFVKzOvY.css",
+      "cssMd5": "fe988bdbb7b3c1e6f44b4001bcdeae0a"
+    },
+    "verification": {
+      "vitest": "904/904, 57 files",
+      "headlessChecks": "405/405",
+      "pythonValidators": "120/120",
+      "typescriptErrors": 0,
+      "osv": "0/269 viewer + 0/266 desktop, 0 hits",
+      "designProbe": "37/37 carried from v0.2.0"
+    },
+    "workflows": {
+      "ci": {
+        "runId": "47038669558",
+        "conclusion": "success",
+        "url": "https://github.com/abdo-elshaikh/VIARA-Imaging-Workstation/actions/runs/47038669558"
+      },
+      "buildAndMount": {
+        "runId": "47038707993",
+        "conclusion": "success",
+        "url": "https://github.com/abdo-elshaikh/VIARA-Imaging-Workstation/actions/runs/47038707993"
+      },
+      "browserRegression": {
+        "runIds": [
+          "47037342453",
+          "47038746087"
+        ],
+        "conclusion": "success",
+        "checks": 405,
+        "urls": [
+          "https://github.com/abdo-elshaikh/VIARA-Imaging-Workstation/actions/runs/47037342453",
+          "https://github.com/abdo-elshaikh/VIARA-Imaging-Workstation/actions/runs/47038746087"
+        ]
+      },
+      "securityScan": {
+        "runId": "47038781697",
+        "conclusion": "success",
+        "url": "https://github.com/abdo-elshaikh/VIARA-Imaging-Workstation/actions/runs/47038781697"
+      },
+      "windowsPackaging": {
+        "runId": "47109386770",
+        "conclusion": "success",
+        "installerSha256": "c8cb4f093499e7d61bf778b92368c4f5e70bc49e532abadd38d69e01fa5c39f3",
+        "installerBytes": 124308146,
+        "blockmapSha256": "7159e548f31388088b707510bd04b8f6b5c52f2c1294aad07beaa71af932e734",
+        "url": "https://github.com/abdo-elshaikh/VIARA-Imaging-Workstation/actions/runs/47109386770"
+      },
+      "linuxPackaging": {
+        "runId": "47109638473",
+        "conclusion": "success",
+        "appImageSha256": "86767041b8fadd0b578a4dd11b7bae9242b9aafd1f312c9962b2492ae3ec375c",
+        "appImageBytes": 128473208,
+        "url": "https://github.com/abdo-elshaikh/VIARA-Imaging-Workstation/actions/runs/47109638473"
+      },
+      "releaseProvenance": {
+        "runId": "47114256666",
+        "conclusion": "success",
+        "url": "https://github.com/abdo-elshaikh/VIARA-Imaging-Workstation/actions/runs/47114256666",
+        "note": "Attested the f119369 manifest; does NOT cover the cae3015 manifest — re-attestation completed by run 47148828290 (see releaseProvenanceReAttestation)."
+      },
+      "releaseProvenanceReAttestation": {
+        "runId": "47148828290",
+        "conclusion": "success",
+        "headCommit": "2d3c2297c0e695836a5fe11367b38caea1cd1457",
+        "branch": "qualification/v0.2.1-roi",
+        "trigger": "workflow_dispatch",
+        "totalDurationSeconds": 57,
+        "artifacts": 1,
+        "jobs": [
+          {
+            "name": "Verify source-to-artifact identity",
+            "conclusion": "success",
+            "durationSeconds": 41
+          },
+          {
+            "name": "Attest verified manifest",
+            "conclusion": "success",
+            "durationSeconds": 9
+          }
+        ],
+        "url": "https://github.com/abdo-elshaikh/VIARA-Imaging-Workstation/actions/runs/47148828290",
+        "note": "Re-attested the corrected manifest on 2d3c229 (OSV package counts corrected from 268/265 to 269/266). The manifest attested here is the 2d3c229 manifest; provenance attestation is complete for the current candidate. Native qualification remains the blocker."
+      }
+    },
+    "qualificationStatus": "BLOCKED_PENDING_NATIVE_QUALIFICATION",
+    "qualificationNote": "All producer results are exact to f119369; the docs commit cae3015 changes no product, test, or workflow code. Native Windows/Linux qualification, real-image visual review, human-factors validation, clinical validation, code signing, GPU qualification, enterprise PACS deployment, and regulatory authorization remain unverified or blocked. These artifacts were not attached to the GitHub draft. OSV denominator note (2026-12-03): the manifest was corrected in 2d3c229 to 269/266, matching the re-scanned evidence; 0-hit conclusion identical."
   },
   "currentLocalVerification": {
     "viewerProductionBuild": {
@@ -243,11 +345,11 @@
     "liveGitHubArtifactVerification": "not-run-for-recorded-candidate-8eaf"
   },
   "releaseBlockers": [
-    "Assemble and independently verify one exact source-to-artifact provenance manifest; the 8eaf producer outputs have not been assembled by the provenance workflow.",
-    "Complete Windows native qualification beyond hosted installer smoke: ordinary-user use, native dialogs, DICOM import/MPR/measurement/export, offline behavior, v0.2.0 upgrade/rollback, preference/data preservation, uninstall/reinstall, and screenshots.",
-    "Complete Linux desktop qualification beyond headless extraction/startup, including DICOM import, MPR, offline operation, upgrade/rollback, preference preservation, removal, and reinstallation.",
-    "Complete human-factors review on representative de-identified studies and keep clinical validation, code signing, GPU qualification, enterprise PACS deployment, and regulatory authorization explicitly unverified or blocked.",
-    "Reconcile and independently verify documentation and checksums for the final candidate and its exact workflow outputs.",
+    "COMPLETE — Source-to-artifact provenance manifest assembled and verified: re-attested on 2d3c229 by run 47148828290 (success, 57s, both jobs). Provenance attestation is complete for the current manifest; native qualification remains the release blocker.",
+    "Complete Windows native qualification beyond the CI hosted install check: clean desktop, real install, ordinary-user use, native dialogs, DICOM import/MPR/measurement/export, offline behavior, v0.2.0 upgrade/rollback, settings + measurements preservation, uninstall/reinstall, screenshots + run logs.",
+    "Complete Linux desktop qualification beyond headless extraction/startup: wake a real desktop box and run the AppImage on a real X11/Wayland desktop, including DICOM import, MPR, offline operation, upgrade/rollback, preference preservation, removal, and reinstallation.",
+    "Complete human-factors review on representative de-identified CT/MRI/X-ray studies and keep clinical validation, code signing, GPU qualification, enterprise PACS deployment, and regulatory authorization explicitly unverified or blocked.",
+    "Reconcile and independently verify documentation and checksums for the final candidate and its exact workflow outputs (docs alignment to cae3015 done 2026-12-03; re-verify on any later candidate commit).",
     "Do not modify or publish the existing draft until mandatory gates pass and explicit publication authorization is received."
   ],
   "historicalReleaseAssets": {

@@ -97,7 +97,15 @@ function findChromium() {
 }
 function pixelDiff(a, b) {
   return new Promise((resolve, reject) => {
-    execFile('python3', [path.join(__dirname, 'pixel_diff.py'), a, b, '--inset', '40'], (err, stdout) => {
+    // Full-canvas comparison — no inset. The blanket `--inset 40` added
+    // by 4715c13 blinded ~19% of the canvas (121,120 of 631,240 px at the
+    // 860x734 harness viewport) with no measured justification; the only
+    // edge artifact it masked was the open Transform popover overlapping
+    // the top ~14 px of the canvas (measured 2,858 px, x 557-761, y 0-13,
+    // 2026-12-03 — see completion/v021-phase1/inset/INSET-REPORT.md).
+    // That artifact is removed at its source instead: shot() closes the
+    // popover and waits for the close to land before screenshotting.
+    execFile('python3', [path.join(__dirname, 'pixel_diff.py'), a, b], (err, stdout) => {
       if (err) return reject(err);
       resolve(JSON.parse(stdout));
     });
@@ -177,8 +185,45 @@ try {
       };
     });
   const shot = async (name) => {
+    // Close the Transform popover before every screenshot. While open
+    // it is `position: fixed; top: 88px` and overlaps the top ~14 px of
+    // the canvas (measured: x 557-761, y 0-13, 2,858 px of popover panel
+    // over black letterbox), so a shot taken with it open differs from
+    // the menu-closed baseline by 2,858 px and breaks every exact-
+    // restore check. This is the targeted replacement for 4715c13's
+    // blanket `--inset 40` (which masked the artifact by blinding the
+    // whole 40 px border) and for cea25172's close-and-park, which
+    // screenshotted immediately after the close click and so raced
+    // React's re-render — it failed in CI on cea25172 (browser run
+    // 46979098548). The poll below waits for the close to land
+    // (aria-expanded flips to 'false') plus a 250 ms settle before the
+    // screenshot; if the menu is still open after 5 s the shot proceeds
+    // and the pixel check fails loudly with the strip in its bbox.
+    const transformToggle = page.getByRole('button', { name: 'Transform tools', exact: true });
+    if ((await transformToggle.getAttribute('aria-expanded')) === 'true') {
+      await transformToggle.click();
+      for (let i = 0; i < 25; i++) {
+        if ((await transformToggle.getAttribute('aria-expanded')) !== 'true') break;
+        await sleep(200);
+      }
+      if ((await transformToggle.getAttribute('aria-expanded')) === 'true') {
+        console.log(`shot(${name}): WARNING transform popover still open after 5 s — screenshot may include it`);
+      }
+      await sleep(250);
+    }
     const p = path.join(TMP, `${name}.png`);
-    await viewportCanvas.screenshot({ path: p });
+    // Element screenshots still composite sibling HTML painted above the
+    // canvas. GitHub attempt 1 differed only in the status badge, cardinal
+    // labels and scale bar; their text antialiasing changed on the same view.
+    // Hide only those presentation elements during capture. Keep every
+    // image pixel and the zero-diff restore assertion. Orientation labels
+    // remain visible for the separate expectMarkers() UI checks.
+    await viewportCanvas.screenshot({
+      path: p,
+      style: `.viewport-wrap .viewport-status,
+              .viewport-wrap .orientation-marker,
+              .viewport-wrap .scale-indicator { visibility: hidden !important; }`,
+    });
     return p;
   };
   const expectMarkers = async (name, expected) => {

@@ -106,7 +106,13 @@ try {
   ];
 
   for (const vp of viewports) {
-    const ctx = await browser.newContext({
+    // One slow viewport must not kill the run (review finding #6): a
+    // timeout here used to throw uncaught and skip the remaining
+    // viewports. Record this viewport's failure and continue; the run
+    // still exits non-zero via the failed-check summary below.
+    let ctx = null;
+    try {
+    ctx = await browser.newContext({
       viewport: { width: vp.width, height: vp.height },
       deviceScaleFactor: vp.dpr,
     });
@@ -192,13 +198,24 @@ try {
         { vp: m.canvases[0], toolbarW: m.toolbarW, buttons: m.visibleToolbarButtons },
       );
     }
-
-    await ctx.close();
+    } catch (error) {
+      check(
+        `Viewport ${vp.name} ran to completion (no timeout/error)`,
+        false,
+        String(error?.message ?? error),
+      );
+    } finally {
+      await ctx?.close().catch(() => {});
+    }
   }
 
   // ---- DPR=1.5 Clinical Coordinate Integrity (calibrated 50.0 mm A-B markers) --
   for (const dpr of [1.25, 1.5, 2]) {
-    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: dpr });
+    // Same per-viewport isolation as the viewport loop above: a
+    // timeout on one DPR must not kill the remaining checks.
+    let ctx = null;
+    try {
+    ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: dpr });
     const page = await ctx.newPage();
     page.on('pageerror', (e) => pageErrors.push(`DPR-${dpr}: ${e}`));
     await page.goto(url, { waitUntil: 'domcontentloaded' });
@@ -250,7 +267,15 @@ try {
       measuredMm,
       ...backing,
     });
-    await ctx.close();
+    } catch (error) {
+      check(
+        `DPR=${dpr} clinical coordinate accuracy (50.0mm +/-1.0mm) & backing store exact`,
+        false,
+        `viewport error: ${String(error?.message ?? error)}`,
+      );
+    } finally {
+      await ctx?.close().catch(() => {});
+    }
   }
 
   // ---- Arabic RTL Localization + DICOMweb STOW panel check ----------

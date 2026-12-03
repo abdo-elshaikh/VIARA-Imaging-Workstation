@@ -46,6 +46,32 @@ function sleep(ms) {
   return new Promise((r) => setTimeout(r, ms));
 }
 
+// Render-settled wait (review finding #6): the old fixed 900 ms sleep
+// after import was marginal — a first-pass all-black readback was a
+// timing artifact, not a black render (a 1,500 ms probe proved the
+// render correct by two independent pixel measurements). Poll the same
+// drawImage readback the IMG-02 check asserts until the gradient +
+// LUT bands are actually present on two consecutive polls (a stable
+// frame, not a transient partial render), with a bounded timeout.
+// Returns the last readback; on timeout the check fails
+// deterministically with those stats instead of flaking on a sleep.
+async function waitForCanvasRender(readStats, { timeoutMs = 15000, pollMs = 100, stablePolls = 2 } = {}) {
+  const deadline = Date.now() + timeoutMs;
+  let stable = 0;
+  let last = { ok: false, nonZero: 0, whiteCount: 0, midGrayCount: 0, w: 0, h: 0 };
+  for (;;) {
+    last = await readStats();
+    if (last.ok) {
+      stable += 1;
+      if (stable >= stablePolls) return { ...last, settled: true };
+    } else {
+      stable = 0;
+    }
+    if (Date.now() >= deadline) return { ...last, settled: false };
+    await sleep(pollMs);
+  }
+}
+
 function findChromium() {
   const candidates = [
     chromium.executablePath(),
@@ -408,7 +434,6 @@ try {
   const overflowFile = path.join(ROOT, 'datasets/v020-p1-fixtures/p1-lut-overflow-u8.dcm');
   await page.locator('input[type=file]').first().setInputFiles([overflowFile]);
   await page.getByText('Slice 1 / 1').first().waitFor({ timeout: 30000 });
-  await sleep(900);
 
   const importWarnings = await page.locator('.import-errors').innerText().catch(() => '');
   check(
@@ -423,7 +448,7 @@ try {
   // On row r=0 (top of band), modality=0..126 -> dark/mid gray (< 240);
   // on row r=2..3 (bottom of band), modality=256..510 -> PURE WHITE (255)!
   // If display had skipped Modality LUT, max white bands wouldn't clip at 240!
-  const canvasStats = await page.evaluate(() => {
+  const readCanvasStats = () => page.evaluate(() => {
     const c = document.querySelector('.viewport-element canvas');
     if (!c) return { ok: false, reason: 'no canvas' };
     const snap = document.createElement('canvas');
@@ -443,6 +468,9 @@ try {
     }
     return { ok: nonZero > 100 && whiteCount > 100 && midGrayCount > 100, nonZero, whiteCount, midGrayCount, w: c.width, h: c.height };
   });
+  // Wait for the render to settle (bounded, predicate-based) instead
+  // of the old fixed 900 ms sleep — see waitForCanvasRender.
+  const canvasStats = await waitForCanvasRender(readCanvasStats, { timeoutMs: 15000 });
   check(
     'IMG-02 overflow-u8 renders actual WebGL gradient + LUT saturation bands',
     canvasStats.ok,
@@ -580,8 +608,8 @@ try {
   await loadRoiFixture(roiSameUnitsFile);
   const sameUnitReadout = await drawUnitRoi('Rect ROI', 8, 16, 56, 48);
   check(
-    'IMG-01 disjoint mappings with the same unit remain measurable',
-    sameUnitReadout.includes('15.5 mg/ml'),
+    'IMG-01 disjoint mappings with the same unit but unproven quantity identity are rejected',
+    isMixedUnitRejection(sameUnitReadout),
     sameUnitReadout.replace(/\n/g, ' | ').slice(0, 180),
   );
 
