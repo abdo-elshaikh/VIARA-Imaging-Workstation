@@ -5,7 +5,7 @@
   "version": "0.2.1",
   "releaseReady": false,
   "releaseDecision": "ENGINEERING_PROTOTYPE_ONLY",
-  "qualificationStatus": "BLOCKED_PENDING_FINAL_PROVENANCE_AND_NATIVE_QUALIFICATION",
+  "qualificationStatus": "BLOCKED_PENDING_NATIVE_QUALIFICATION",
   "clinicalDiagnosticProductionUse": "NOT AUTHORIZED",
   "published": false,
   "source": {
@@ -93,11 +93,34 @@
         "runId": "47114256666",
         "conclusion": "success",
         "url": "https://github.com/abdo-elshaikh/VIARA-Imaging-Workstation/actions/runs/47114256666",
-        "note": "Attested the f119369 manifest; does NOT cover the cae3015 manifest — re-attestation on cae3015 is pending (watch armed)."
+        "note": "Attested the f119369 manifest; does NOT cover the cae3015 manifest — re-attestation completed by run 47148828290 (see releaseProvenanceReAttestation)."
+      },
+      "releaseProvenanceReAttestation": {
+        "runId": "47148828290",
+        "conclusion": "success",
+        "headCommit": "2d3c2297c0e695836a5fe11367b38caea1cd1457",
+        "branch": "qualification/v0.2.1-roi",
+        "trigger": "workflow_dispatch",
+        "totalDurationSeconds": 57,
+        "artifacts": 1,
+        "jobs": [
+          {
+            "name": "Verify source-to-artifact identity",
+            "conclusion": "success",
+            "durationSeconds": 41
+          },
+          {
+            "name": "Attest verified manifest",
+            "conclusion": "success",
+            "durationSeconds": 9
+          }
+        ],
+        "url": "https://github.com/abdo-elshaikh/VIARA-Imaging-Workstation/actions/runs/47148828290",
+        "note": "Re-attested the corrected manifest on 2d3c229 (OSV package counts corrected from 268/265 to 269/266). The manifest attested here is the 2d3c229 manifest; provenance attestation is complete for the current candidate. Native qualification remains the blocker."
       }
     },
     "qualificationStatus": "BLOCKED_PENDING_NATIVE_QUALIFICATION",
-    "qualificationNote": "All producer results are exact to f119369; the docs commit cae3015 changes no product, test, or workflow code. Native Windows/Linux qualification, real-image visual review, human-factors validation, clinical validation, code signing, GPU qualification, enterprise PACS deployment, and regulatory authorization remain unverified or blocked. These artifacts were not attached to the GitHub draft. OSV denominator note (2026-12-03): the manifest records 268/265, the re-scanned evidence records 269/266 — denominator differs by 1 per scope; 0-hit conclusion identical; manifest correction pending."
+    "qualificationNote": "All producer results are exact to f119369; the docs commit cae3015 changes no product, test, or workflow code. Native Windows/Linux qualification, real-image visual review, human-factors validation, clinical validation, code signing, GPU qualification, enterprise PACS deployment, and regulatory authorization remain unverified or blocked. These artifacts were not attached to the GitHub draft. OSV denominator note (2026-12-03): the manifest was corrected in 2d3c229 to 269/266, matching the re-scanned evidence; 0-hit conclusion identical."
   },
   "currentLocalVerification": {
     "viewerProductionBuild": {
@@ -322,7 +345,7 @@
     "liveGitHubArtifactVerification": "not-run-for-recorded-candidate-8eaf"
   },
   "releaseBlockers": [
-    "Assemble and independently verify one exact source-to-artifact provenance manifest for the cae3015 manifest; run 47114256666 attested the f119369 manifest only — re-attestation on cae3015 is pending.",
+    "COMPLETE — Source-to-artifact provenance manifest assembled and verified: re-attested on 2d3c229 by run 47148828290 (success, 57s, both jobs). Provenance attestation is complete for the current manifest; native qualification remains the release blocker.",
     "Complete Windows native qualification beyond the CI hosted install check: clean desktop, real install, ordinary-user use, native dialogs, DICOM import/MPR/measurement/export, offline behavior, v0.2.0 upgrade/rollback, settings + measurements preservation, uninstall/reinstall, screenshots + run logs.",
     "Complete Linux desktop qualification beyond headless extraction/startup: wake a real desktop box and run the AppImage on a real X11/Wayland desktop, including DICOM import, MPR, offline operation, upgrade/rollback, preference preservation, removal, and reinstallation.",
     "Complete human-factors review on representative de-identified CT/MRI/X-ray studies and keep clinical validation, code signing, GPU qualification, enterprise PACS deployment, and regulatory authorization explicitly unverified or blocked.",
