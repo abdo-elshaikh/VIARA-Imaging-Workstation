@@ -177,6 +177,9 @@ export type RoiExclusion = (row: number, col: number) => boolean;
 export interface RoiValueSemantics {
   unit: string;
   source: 'rwvm' | 'modality' | 'voi-display';
+  /** Object identity of one validated mapping within the selected frame. */
+  rwvmMapping?: object;
+  invalidRwvm?: boolean;
 }
 
 export type RoiValueSemanticsAt = (index: number) => RoiValueSemantics;
@@ -208,30 +211,33 @@ function includeRoiValue(
   value: number,
   index: number,
   semanticsAt: RoiValueSemanticsAt | undefined,
-  state: { unit?: string; source?: RoiValueSemantics['source'] },
+  state: Partial<RoiValueSemantics>,
 ): void {
-  if (!Number.isFinite(value)) return;
   if (semanticsAt) {
     const semantics = semanticsAt(index);
     const unit = semantics.unit.trim();
-    if (!unit || (semantics.source === 'rwvm' && unit === 'RWV')) {
+    if (semantics.invalidRwvm || (semantics.source === 'rwvm' && !semantics.rwvmMapping)) {
       throw new RoiSemanticsError(
-        'The selected RWVM value has no unit code, so its statistics cannot be interpreted quantitatively.',
+        'The selected RWVM values do not have one valid mapping and coded unit, so their statistics cannot be interpreted quantitatively.',
       );
     }
-    const mixesDisplayAndMeasurement =
-      state.source !== undefined &&
-      ((state.source === 'voi-display') !== (semantics.source === 'voi-display'));
+    if (!Number.isFinite(value)) return;
     if (
-      (state.unit !== undefined && state.unit !== unit) ||
-      mixesDisplayAndMeasurement
+      !unit ||
+      (state.unit !== undefined &&
+        (state.unit !== unit ||
+          state.source !== semantics.source ||
+          state.rwvmMapping !== semantics.rwvmMapping))
     ) {
       throw new RoiSemanticsError(
-        'Selected pixels do not share one compatible value unit and source. Draw entirely within one RWVM mapping range or one consistent modality/display domain.',
+        'Selected pixels do not share one compatible value unit, source and mapping. Draw entirely within one RWVM mapping range or one consistent modality/display domain.',
       );
     }
     state.unit = unit;
     state.source = semantics.source;
+    state.rwvmMapping = semantics.rwvmMapping;
+  } else if (!Number.isFinite(value)) {
+    return;
   }
   included.push(value);
 }
@@ -312,7 +318,7 @@ export function computeRoiStats(
   const cc = center.col;
 
   const included: number[] = [];
-  const semantics: { unit?: string; source?: RoiValueSemantics['source'] } = {};
+  const semantics: Partial<RoiValueSemantics> = {};
   if (rx > 0 && ry > 0) {
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
@@ -594,7 +600,7 @@ export function computePolygonRoiStats(
   const cEnd = Math.min(cols - 1, Math.ceil(maxC));
 
   const included: number[] = [];
-  const semantics: { unit?: string; source?: RoiValueSemantics['source'] } = {};
+  const semantics: Partial<RoiValueSemantics> = {};
   for (let r = rStart; r <= rEnd; r++) {
     for (let c = cStart; c <= cEnd; c++) {
       if (pointInPolygon(r, c, points) && !exclude?.(r, c)) {
