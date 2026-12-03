@@ -25,3 +25,5 @@ VIARA/source/
 # Duplicate generated DICOM validation datasets under VIARA/ (528+ MiB; reproduced via scripts & datasets/)
 VIARA/validation/datasets/**/*.dcm
 VIARA/validation/datasets/**/DICOMDIR
+
+.refact/

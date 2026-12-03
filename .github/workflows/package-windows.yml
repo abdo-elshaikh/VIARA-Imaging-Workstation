@@ -121,6 +121,8 @@ jobs:
           }
           $difference = Compare-Object (Get-TreeHashes $expectedRoot) (Get-TreeHashes $embeddedRoot)
           if ($difference) { throw "Installed application's embedded viewer differs from the qualified distribution: $($difference | Out-String)" }
+          $chromiumLicenses = @(Get-ChildItem -LiteralPath $installDir -Recurse -Filter 'LICENSES.chromium.html' -File -ErrorAction SilentlyContinue)
+          if ($chromiumLicenses.Count -eq 0) { throw "Installed Electron runtime does not contain LICENSES.chromium.html." }
           $appVersion = (Get-Item -LiteralPath $appExe).VersionInfo.ProductVersion
           if (!$appVersion -or $appVersion -notlike '*0.2.1*') { throw "Installed application version is not 0.2.1: $appVersion" }
           $stdout = Join-Path $env:RUNNER_TEMP 'viara-v021-desktop-smoke.stdout.txt'
@@ -147,6 +149,7 @@ jobs:
               cleanHostedRunnerInstall = 'passed'
               installedApplicationVersion = $appVersion
               installedEmbeddedViewerMatchesQualifiedDistribution = 'passed'
+              electronRuntimeLicenses = 'present'
               firstLaunchViewerMount = 'passed'
               ipcAbuseProbes = if ($smokeResult.ipcAbuseProbesAllRejected) { 'passed' } else { 'failed' }
               navigationPolicyProbes = if ($smokeResult.navigationProbesAllDenied) { 'passed' } else { 'failed' }

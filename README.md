@@ -4,7 +4,7 @@
 >
 > This software has **no regulatory clearance**, no ISO 14971 risk-management file, no IEC 62304 / IEC 62366-1 lifecycle approval, and has not been evaluated on real hospital PACS or clinical patient cohorts. It must **never** be used for medical diagnosis, clinical decision-making, or patient care.
 
-![VIARA Imaging Workstation — 1440x900 2x2 Layout](artifacts/audit/screenshots/after-new/desktop-1440x900.png)
+![VIARA Imaging Workstation — 1440x900 2x2 Layout](artifacts/audit/screenshots/after/w4-toolbar-1400x900.png)
 
 ## Overview
 
@@ -89,7 +89,7 @@ node audit/remediation/osv-scan.mjs       # viewer: 0/269, desktop: 0/266
 
 ## v0.2.1 Candidate Verification Status
 
-**Current state:** `release-hardening/v0.2.1`, based on `82e0bc42b79cf49760c991fff4a6c27766accee3`. No successful GitHub Actions run for the final immutable hardening revision is evidenced here. Remote `main` remains at the base revision. The previously reported runs at `4715c132ff7ae83e323e74d8f9efcf45176adb34` are historical evidence only and do not qualify this candidate.
+**Release state:** **BLOCKED / `ENGINEERING_PROTOTYPE_ONLY`**, unpublished. Package-fix candidate `8eaf4cb538f7169209a163d180391db4ed0c44ad` passed CI, build/mount, 405 browser checks, security scanning, and scoped Windows/Linux package workflows. Those results are SHA-bound and do not transfer to later source revisions. GitHub `main` is merge commit `4bdf96225a79bb270a78558b10f135727fa9f737`, whose tree matches the earlier candidate `cd11407`; the package-fix candidate is on the release-hardening branch. The v0.2.1 draft and v0.2.0 assets are unchanged.
 
 | Check | Current evidence |
 |---|---|
@@ -98,15 +98,15 @@ node audit/remediation/osv-scan.mjs       # viewer: 0/269, desktop: 0/266
 | Mixed-unit ROI numerical regressions | **PASS locally** — incompatible RWVM units and RWVM/VOI semantics reject; valid homogeneous measurements persist and export |
 | ROI browser regression | **20 / 20 PASS locally** — synthetic DICOM fixtures; not clinical or human-factors validation |
 | Release provenance tests | **7 / 7 PASS locally**, including wrong-commit rejection, unsafe ZIP rejection, and mocked end-to-end assembly from same-commit producers |
-| Flip/rotate pixel restoration | Not run on this Windows host because the harness uses Linux-only shell commands; the Ubuntu workflow is required and its pixel assertions are unchanged |
-| Full browser regression workflow | **NOT RUN on the current candidate**; previously recorded 394 checks are historical. The updated workflow is configured for 405 checks |
-| Python validators | **120 / 120 PASS locally on Python 3.13.5** across the five validator scripts; GitHub Python 3.12 qualification is not evidenced here |
-| OSV dependency scan | **0 hits** in 269 viewer and 266 desktop locked packages locally; GitHub dependency/license workflow has not run on the committed candidate |
-| Production license scan | **PASS locally** — 101 viewer production packages use allowed licenses; desktop has no production dependencies |
+| Flip/rotate pixel restoration | **35/35 PASS** in Ubuntu browser run 46992285125 on `8eaf4cb`; exact-source results are required for later commits |
+| Full browser regression workflow | All **405 checks passed** on `8eaf4cb` |
+| Python validators | **120 / 120 PASS locally on Python 3.13.5** and in GitHub Python 3.12 CI on `8eaf4cb` |
+| OSV dependency scan | **0 hits locally**; GitHub dependency and standalone security workflows passed on `8eaf4cb` |
+| Production license scan | **PASS locally** and in GitHub CI on `8eaf4cb` |
 | Orthanc DICOMweb integration | **8 / 8 PASS locally** against isolated Orthanc 1.13.1 with synthetic DICOM; this does not establish enterprise PACS interoperability |
-| Windows NSIS installer | Previously staged installer is **not qualified and not tied to this candidate**. Updated workflow is unexecuted; native dialogs, ordinary-user operation, DICOM import, MPR, upgrades, rollback, and preservation remain unverified |
-| Linux AppImage | Updated workflow is unexecuted. No v0.2.1 AppImage or runtime qualification is claimed |
-| Visual/DPR review and 30-minute soak | Previously reported local results are historical; they have not been repeated against the final committed candidate. The checked-in screenshot uses a synthetic phantom, not representative CT/MRI/X-ray clinical studies |
+| Windows NSIS installer | **PASS scoped hosted test** on `8eaf4cb`: built and installed; embedded viewer and Chromium license verified; IPC/navigation probes passed. Native dialogs, ordinary-user use, DICOM/MPR/measurement/export/offline, upgrade/rollback, data preservation, and uninstall/reinstall remain unverified |
+| Linux AppImage | **PASS headless scope** on `8eaf4cb`: built, extracted, embedded viewer and license verified, and extract-and-run startup passed. Full desktop, offline, upgrade/rollback, and data-preservation qualification remain unverified |
+| Visual/DPR review and 30-minute soak | **15/15 browser DPR/mobile/RTL checks passed** on `8eaf4cb`; representative CT/MRI/X-ray review and human-factors validation were not performed. Earlier memory-soak evidence is historical. The checked-in screenshot uses a synthetic phantom |
 | Clinical / regulatory status | **`ENGINEERING_PROTOTYPE_ONLY`**; clinical, diagnostic, and production use remain unauthorized |
 
-Release decision is **BLOCKED**. The build, package, and provenance workflows must run successfully against one immutable committed revision; Windows and Linux platform qualification must be completed to the scope in the acceptance report; checksums and evidence must then be regenerated and independently verified. `VIARA/validation/V021_SHA256SUMS` records byte integrity only for its listed files, including historical unqualified artifacts; it does not establish provenance or release qualification. The unpublished v0.2.1 draft has not been changed, and v0.2.0 assets remain untouched.
+Release decision is **BLOCKED** because full native workflows, clinical/human-factors review, and strict final provenance assembly remain outstanding. Workflow artifacts for `8eaf4cb` are available from its Actions runs but have not been attached to the draft. `VIARA/validation/V021_SHA256SUMS` records byte integrity only for listed files, including historical unqualified artifacts; it does not establish provenance or release qualification. The unpublished v0.2.1 draft has not been changed, and v0.2.0 assets remain untouched.
