@@ -45,6 +45,10 @@ export interface RwvmItem {
   label?: string;
   unitsCode?: string;
   unitsMeaning?: string;
+  unitsCodingScheme?: string;
+  unitsCodingSchemeVersion?: string;
+  unitCodeIdentity?: string;
+  unitCodeIdentityValid?: boolean;
 }
 
 export interface RwvmInfo {
@@ -57,6 +61,10 @@ export interface RwvmInfo {
   lastMapped?: number;
   label?: string;
   unitsCode?: string;
+  unitsCodingScheme?: string;
+  unitsCodingSchemeVersion?: string;
+  unitCodeIdentity?: string;
+  unitCodeIdentityValid?: boolean;
   /** All parsed linear items when valid or inspected. */
   items?: RwvmItem[];
   multipleItems?: boolean;
@@ -660,6 +668,12 @@ export interface MeasuredValue {
   unit: string;
   /** Which step produced the value. */
   transform: 'rwvm' | 'voi-display' | 'modality';
+  /** Canonical DICOM coded-unit identity, present for RWVM values. */
+  unitCodeIdentity?: string;
+  /** False when the RWVM unit code sequence is missing or malformed. */
+  unitCodeIdentityValid?: boolean;
+  /** Item index in the Real World Value Mapping Sequence. */
+  rwvmMappingIndex?: number;
   /** True when RWVM exists for the image but storedValue fell outside mapped item bounds. */
   rwvmOutOfRange?: boolean;
 }
@@ -672,6 +686,9 @@ export interface PixelRepresentations {
     value: number | null;
     unit?: string;
     label?: string;
+    unitCodeIdentity?: string;
+    unitCodeIdentityValid?: boolean;
+    mappingIndex?: number;
   };
   voiDisplay: number | null;
 }
@@ -713,7 +730,15 @@ export function resolveStoredPixelValue(
 }
 
 export type RwvmEvalResult =
-  | { status: 'mapped'; value: number; unit: string; label?: string }
+  | {
+      status: 'mapped';
+      value: number;
+      unit: string;
+      label?: string;
+      unitCodeIdentity?: string;
+      unitCodeIdentityValid?: boolean;
+      mappingIndex: number;
+    }
   | { status: 'out-of-range' }
   | { status: 'invalid'; error?: string }
   | { status: 'absent' };
@@ -731,9 +756,11 @@ export function evaluateRwvmFromStored(
     return { status: 'invalid', error: rwvm.error };
   }
   if (rwvm.items && rwvm.items.length > 0) {
-    const matches = rwvm.items.filter(
-      (it) => storedValue >= it.firstMapped && storedValue <= it.lastMapped,
-    );
+    const matches = rwvm.items
+      .map((item, mappingIndex) => ({ item, mappingIndex }))
+      .filter(
+        ({ item }) => storedValue >= item.firstMapped && storedValue <= item.lastMapped,
+      );
     if (matches.length === 0) return { status: 'out-of-range' };
     if (matches.length > 1) {
       return {
@@ -741,12 +768,15 @@ export function evaluateRwvmFromStored(
         error: 'Multiple overlapping RWVM items match stored pixel value.',
       };
     }
-    const item = matches[0]!;
+    const { item, mappingIndex } = matches[0]!;
     return {
       status: 'mapped',
       value: storedValue * item.slope + item.intercept,
       unit: item.unitsCode ?? 'RWV',
       label: item.label,
+      unitCodeIdentity: item.unitCodeIdentity,
+      unitCodeIdentityValid: item.unitCodeIdentityValid,
+      mappingIndex,
     };
   }
   if (rwvm.slope !== undefined) {
@@ -761,6 +791,9 @@ export function evaluateRwvmFromStored(
       value: storedValue * rwvm.slope + (rwvm.intercept ?? 0),
       unit: rwvm.unitsCode ?? 'RWV',
       label: rwvm.label,
+      unitCodeIdentity: rwvm.unitCodeIdentity,
+      unitCodeIdentityValid: rwvm.unitCodeIdentityValid,
+      mappingIndex: 0,
     };
   }
   return { status: 'invalid', error: rwvm.error ?? 'Missing RWVM mapping parameters.' };
@@ -796,7 +829,19 @@ export function computePixelRepresentations(
       const rwRes = evaluateRwvmFromStored(stored, input.rwvmInfo);
       realWorld =
         rwRes.status === 'mapped'
-          ? { status: 'mapped', value: rwRes.value, unit: rwRes.unit, label: rwRes.label }
+          ? {
+              status: 'mapped',
+              value: rwRes.value,
+              unit: rwRes.unit,
+              label: rwRes.label,
+              ...(rwRes.unitCodeIdentity !== undefined
+                ? { unitCodeIdentity: rwRes.unitCodeIdentity }
+                : {}),
+              ...(rwRes.unitCodeIdentityValid !== undefined
+                ? { unitCodeIdentityValid: rwRes.unitCodeIdentityValid }
+                : {}),
+              mappingIndex: rwRes.mappingIndex,
+            }
           : { status: rwRes.status, value: null };
     }
   }
@@ -823,6 +868,11 @@ export function transformMeasuredValue(
         value: reps.realWorld.value,
         unit: reps.realWorld.unit ?? 'RWV',
         transform: 'rwvm',
+        ...(reps.realWorld.unitCodeIdentity !== undefined
+          ? { unitCodeIdentity: reps.realWorld.unitCodeIdentity }
+          : {}),
+        unitCodeIdentityValid: reps.realWorld.unitCodeIdentityValid ?? false,
+        rwvmMappingIndex: reps.realWorld.mappingIndex ?? 0,
       };
     }
     if (reps.realWorld.status === 'out-of-range') {
@@ -875,6 +925,53 @@ function readRwvmBound(
   return pixelRepresentation === 1 ? item.int16(tag) : item.uint16(tag);
 }
 
+function parseRwvmUnitIdentity(item: dicomParser.DataSet): {
+  unitsCode?: string;
+  unitsMeaning?: string;
+  unitsCodingScheme?: string;
+  unitsCodingSchemeVersion?: string;
+  unitCodeIdentity?: string;
+  unitCodeIdentityValid: boolean;
+} {
+  const unitsSeq = sequenceItems(item, 'x004008ea');
+  if (unitsSeq.length !== 1) return { unitCodeIdentityValid: false };
+
+  const unitItem = unitsSeq[0]!;
+  const codeValue = unitItem.string('x00080100')?.trim() || undefined;
+  const longCodeValue = unitItem.string('x00080119')?.trim() || undefined;
+  const urnCodeValue = unitItem.string('x00080120')?.trim() || undefined;
+  const codingScheme = unitItem.string('x00080102')?.trim() || undefined;
+  const codingSchemeVersion = unitItem.string('x00080103')?.trim() || undefined;
+  const meaning = unitItem.string('x00080104')?.trim() || undefined;
+  const codes = [
+    codeValue ? { type: 'code', value: codeValue } : undefined,
+    longCodeValue ? { type: 'long-code', value: longCodeValue } : undefined,
+    urnCodeValue ? { type: 'urn', value: urnCodeValue } : undefined,
+  ].filter((code) => code !== undefined);
+  const code = codes.length === 1 ? codes[0] : undefined;
+  const valid =
+    code !== undefined &&
+    meaning !== undefined &&
+    (code.type === 'urn' || codingScheme !== undefined) &&
+    (codingSchemeVersion === undefined || codingScheme !== undefined);
+
+  return {
+    unitsCode: code?.value,
+    unitsMeaning: meaning,
+    unitsCodingScheme: codingScheme,
+    unitsCodingSchemeVersion: codingSchemeVersion,
+    unitCodeIdentity: valid
+      ? JSON.stringify({
+          codeType: code!.type,
+          code: code!.value,
+          codingSchemeDesignator: codingScheme ?? null,
+          codingSchemeVersion: codingSchemeVersion ?? null,
+        })
+      : undefined,
+    unitCodeIdentityValid: valid,
+  };
+}
+
 function parseRwvmItemList(
   items: dicomParser.DataSet[],
   pixelRepresentation: number,
@@ -889,17 +986,15 @@ function parseRwvmItemList(
     const firstMapped = readRwvmBound(item, 'x00409216', pixelRepresentation);
     const lastMapped = readRwvmBound(item, 'x00409211', pixelRepresentation);
     const label = item.string('x00409210')?.trim() || undefined;
-
-    let unitsCode: string | undefined;
-    let unitsMeaning: string | undefined;
-    const unitsSeq = sequenceItems(item, 'x004008ea');
-    if (unitsSeq.length > 0) {
-      unitsCode =
-        unitsSeq[0]!.string('x00080100')?.trim() ||
-        unitsSeq[0]!.string('x00080104')?.trim() ||
-        undefined;
-      unitsMeaning = unitsSeq[0]!.string('x00080104')?.trim() || undefined;
-    }
+    const unitIdentity = parseRwvmUnitIdentity(item);
+    const {
+      unitsCode,
+      unitsMeaning,
+      unitsCodingScheme,
+      unitsCodingSchemeVersion,
+      unitCodeIdentity,
+      unitCodeIdentityValid,
+    } = unitIdentity;
 
     if (hasLutData && slope === undefined) {
       return {
@@ -962,6 +1057,10 @@ function parseRwvmItemList(
       label,
       unitsCode,
       unitsMeaning,
+      unitsCodingScheme,
+      unitsCodingSchemeVersion,
+      unitCodeIdentity,
+      unitCodeIdentityValid,
     });
   }
 
@@ -1003,6 +1102,10 @@ function parseRwvmItemList(
     lastMapped: single.lastMapped,
     label: single.label,
     unitsCode: single.unitsCode,
+    unitsCodingScheme: single.unitsCodingScheme,
+    unitsCodingSchemeVersion: single.unitsCodingSchemeVersion,
+    unitCodeIdentity: single.unitCodeIdentity,
+    unitCodeIdentityValid: single.unitCodeIdentityValid,
     items: parsedItems,
     multipleItems: false,
     ambiguous: false,

@@ -31,7 +31,16 @@ function fixtureTransform(
   rwvmInfo: {
     present: boolean;
     valid: boolean;
-    items: { firstMapped: number; lastMapped: number; slope: number; intercept: number; unitsCode: string }[];
+    items: {
+      firstMapped: number;
+      lastMapped: number;
+      slope: number;
+      intercept: number;
+      unitsCode: string;
+      unitsCodingScheme?: string;
+      unitCodeIdentity?: string;
+      unitCodeIdentityValid?: boolean;
+    }[];
   },
   voiLut?: {
     valid: boolean;
@@ -53,23 +62,46 @@ function fixtureTransform(
 }
 
 function semanticsOf(values: ReturnType<typeof fixtureTransform>[]): RoiValueSemantics[] {
-  return values.map(({ unit, transform }) => ({ unit, source: transform }));
+  return values.map((value) => ({
+    unit: value.unit,
+    source: value.transform,
+    ...(value.unitCodeIdentity !== undefined
+      ? { unitIdentity: value.unitCodeIdentity }
+      : {}),
+    ...(value.unitCodeIdentityValid !== undefined
+      ? { unitIdentityValid: value.unitCodeIdentityValid }
+      : {}),
+    ...(value.rwvmMappingIndex !== undefined
+      ? { mappingIndex: value.rwvmMappingIndex }
+      : {}),
+  }));
 }
 
 describe('ROI unit consistency', () => {
+  const codedUnit = (unitsCode: string) => ({
+    unitsCode,
+    unitsCodingScheme: 'UCUM',
+    unitCodeIdentity: JSON.stringify({
+      codeType: 'code',
+      code: unitsCode,
+      codingSchemeDesignator: 'UCUM',
+      codingSchemeVersion: null,
+    }),
+    unitCodeIdentityValid: true,
+  });
   const disjointSameUnit = {
     present: true,
     valid: true,
     items: [
-      { firstMapped: 0, lastMapped: 0, slope: 1, intercept: 10, unitsCode: 'HU' },
-      { firstMapped: 1, lastMapped: 1, slope: 1, intercept: 20, unitsCode: 'HU' },
+      { firstMapped: 0, lastMapped: 0, slope: 1, intercept: 10, ...codedUnit('HU') },
+      { firstMapped: 1, lastMapped: 1, slope: 1, intercept: 20, ...codedUnit('HU') },
     ],
   };
   const disjointDifferentUnits = {
     ...disjointSameUnit,
     items: [
-      { firstMapped: 0, lastMapped: 0, slope: 1, intercept: 10, unitsCode: 'U1' },
-      { firstMapped: 1, lastMapped: 1, slope: 1, intercept: 20, unitsCode: 'U2' },
+      { firstMapped: 0, lastMapped: 0, slope: 1, intercept: 10, ...codedUnit('U1') },
+      { firstMapped: 1, lastMapped: 1, slope: 1, intercept: 20, ...codedUnit('U2') },
     ],
   };
 
@@ -107,26 +139,55 @@ describe('ROI unit consistency', () => {
     ).toThrow(RoiSemanticsError);
   });
 
-  it('preserves disjoint mappings with identical units and hand-checks the mean', () => {
+  it('rejects disjoint mappings with the same unit code rather than assuming equal quantities', () => {
     const transformed = [0, 1].map((stored) => fixtureTransform(stored, disjointSameUnit));
     const semantics = semanticsOf(transformed);
-    const stats = computeRoiStats(
-      transformed.map(({ value }) => value),
-      1,
-      2,
-      fullTwoPixelRect,
-      undefined,
-      (index) => semantics[index]!,
-    );
+    expect(() =>
+      computeRoiStats(
+        transformed.map(({ value }) => value),
+        1,
+        2,
+        fullTwoPixelRect,
+        undefined,
+        (index) => semantics[index]!,
+      ),
+    ).toThrow(/one RWVM mapping item/);
 
-    expect(stats).toMatchObject({ count: 2, min: 10, max: 21, mean: 15.5, unit: 'HU' });
+    const oneMapping = {
+      ...disjointSameUnit,
+      items: [{
+        firstMapped: 0,
+        lastMapped: 1,
+        slope: 2,
+        intercept: 10,
+        ...codedUnit('HU'),
+      }],
+    };
+    const homogeneous = [0, 1].map((stored) => fixtureTransform(stored, oneMapping));
+    const homogeneousSemantics = semanticsOf(homogeneous);
+    expect(
+      computeRoiStats(
+        homogeneous.map(({ value }) => value),
+        1,
+        2,
+        fullTwoPixelRect,
+        undefined,
+        (index) => homogeneousSemantics[index]!,
+      ),
+    ).toMatchObject({ count: 2, min: 10, max: 12, mean: 11, unit: 'HU' });
   });
 
   it('uses modality units for pixels outside every RWVM range', () => {
     const rwvm = {
       present: true,
       valid: true,
-      items: [{ firstMapped: 0, lastMapped: 0, slope: 1, intercept: 10, unitsCode: 'U1' }],
+      items: [{
+        firstMapped: 0,
+        lastMapped: 0,
+        slope: 1,
+        intercept: 10,
+        ...codedUnit('U1'),
+      }],
     };
     const outside = [1, 2].map((stored) => fixtureTransform(stored, rwvm));
     expect(outside.map(({ transform, unit }) => ({ transform, unit }))).toEqual([
@@ -146,15 +207,21 @@ describe('ROI unit consistency', () => {
     ).toMatchObject({ count: 2, mean: 1.5, unit: 'HU' });
   });
 
-  it('allows RWVM and modality values only when their unit codes agree', () => {
+  it('rejects RWVM and modality values even when their unit codes agree', () => {
     const rwvm = {
       present: true,
       valid: true,
-      items: [{ firstMapped: 0, lastMapped: 0, slope: 1, intercept: 10, unitsCode: 'HU' }],
+      items: [{
+        firstMapped: 0,
+        lastMapped: 0,
+        slope: 1,
+        intercept: 10,
+        ...codedUnit('HU'),
+      }],
     };
     const matching = [0, 1].map((stored) => fixtureTransform(stored, rwvm));
     const matchingSemantics = semanticsOf(matching);
-    expect(
+    expect(() =>
       computeRoiStats(
         matching.map(({ value }) => value),
         1,
@@ -162,22 +229,6 @@ describe('ROI unit consistency', () => {
         fullTwoPixelRect,
         undefined,
         (index) => matchingSemantics[index]!,
-      ),
-    ).toMatchObject({ count: 2, unit: 'HU' });
-
-    const different = [0, 1].map((stored) => fixtureTransform(stored, {
-      ...rwvm,
-      items: [{ ...rwvm.items[0]!, unitsCode: 'U1' }],
-    }));
-    const differentSemantics = semanticsOf(different);
-    expect(() =>
-      computeRoiStats(
-        different.map(({ value }) => value),
-        1,
-        2,
-        fullTwoPixelRect,
-        undefined,
-        (index) => differentSemantics[index]!,
       ),
     ).toThrow(RoiSemanticsError);
   });
@@ -194,7 +245,13 @@ describe('ROI unit consistency', () => {
     const rwvm = {
       present: true,
       valid: true,
-      items: [{ firstMapped: 0, lastMapped: 0, slope: 1, intercept: 10, unitsCode: 'gray' }],
+      items: [{
+        firstMapped: 0,
+        lastMapped: 0,
+        slope: 1,
+        intercept: 10,
+        ...codedUnit('gray'),
+      }],
     };
     const transformed = [0, 1].map((stored) => fixtureTransform(stored, rwvm, voiLut));
     const semantics = semanticsOf(transformed);
@@ -232,11 +289,21 @@ describe('ROI unit consistency', () => {
 
   it('refuses RWVM statistics without a unit code', () => {
     const semantics: RoiValueSemantics[] = [
-      { unit: 'RWV', source: 'rwvm' },
-      { unit: 'RWV', source: 'rwvm' },
+      {
+        unit: 'RWV',
+        source: 'rwvm',
+        unitIdentityValid: false,
+        mappingIndex: 0,
+      },
+      {
+        unit: 'RWV',
+        source: 'rwvm',
+        unitIdentityValid: false,
+        mappingIndex: 0,
+      },
     ];
     expect(() =>
       computeRoiStats([10, 20], 1, 2, fullTwoPixelRect, undefined, (index) => semantics[index]!),
-    ).toThrow(/no unit code/);
+    ).toThrow(/coded measurement unit/);
   });
 });

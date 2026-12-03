@@ -223,6 +223,7 @@ function buildRoiUnitDcm(filePath, {
   units,
   paddingRight = false,
   outsideRange = true,
+  singleMapping = false,
 }) {
   const rows = 64;
   const cols = 64;
@@ -231,15 +232,18 @@ function buildRoiUnitDcm(filePath, {
     for (let col = 0; col < cols; col++) {
       const value = col < 32
         ? 0
-        : paddingRight || !outsideRange || col < 48
-          ? 1
-          : 2;
+        : singleMapping
+          ? 2
+          : paddingRight || !outsideRange || col < 48
+            ? 1
+            : 2;
       px.writeUInt16LE(value, (row * cols + col) * 2);
     }
   }
   const rootUid = `1.2.826.0.1.3680043.8.498.9999021.${studySuffix}`;
   const sopUid = `${rootUid}.1`;
-  const rwvmItems = [0, 1].map((storedValue) =>
+  const mappingValues = singleMapping ? [0] : [0, 1];
+  const rwvmItems = mappingValues.map((storedValue) =>
     sqItem([
       elF64(0x0040, 0x9224, storedValue === 0 ? 10 : 20),
       elF64(0x0040, 0x9225, 1),
@@ -250,6 +254,30 @@ function buildRoiUnitDcm(filePath, {
           elStr(0x0008, 0x0100, 'SH', units[storedValue]),
           elStr(0x0008, 0x0102, 'SH', 'UCUM'),
           elStr(0x0008, 0x0104, 'LO', units[storedValue]),
+        ]),
+      ]),
+      elSq(0x0040, 0x9220, [
+        sqItem([
+          elStr(0x0040, 0xa040, 'CS', 'CODE'),
+          elSq(0x0040, 0xa043, [
+            sqItem([
+              elStr(0x0008, 0x0100, 'SH', '246205007'),
+              elStr(0x0008, 0x0102, 'SH', 'SCT'),
+              elStr(0x0008, 0x0104, 'LO', 'Quantity'),
+            ]),
+          ]),
+          elSq(0x0040, 0xa168, [
+            sqItem([
+              elStr(0x0008, 0x0100, 'SH', storedValue === 0 ? '126397' : '113041'),
+              elStr(0x0008, 0x0102, 'SH', 'DCM'),
+              elStr(
+                0x0008,
+                0x0104,
+                'LO',
+                storedValue === 0 ? 'Relative Regional Blood Flow' : 'Apparent Diffusion Coefficient',
+              ),
+            ]),
+          ]),
         ]),
       ]),
     ]),
@@ -323,6 +351,7 @@ function buildOddDeflatePs35Dcm(filePath) {
 const rwvmFile = path.join(TMP, 'rwvm-analytical.dcm');
 const roiDifferentUnitsFile = path.join(TMP, 'roi-different-units.dcm');
 const roiSameUnitsFile = path.join(TMP, 'roi-same-units.dcm');
+const roiMixedSourceFile = path.join(TMP, 'roi-mixed-source.dcm');
 const roiPaddingFile = path.join(TMP, 'roi-padding-units.dcm');
 const oddDeflateFile = path.join(TMP, 'ps35-odd-null.dcm');
 buildRwvmAnalyticalDcm(rwvmFile);
@@ -331,6 +360,11 @@ buildRoiUnitDcm(roiSameUnitsFile, {
   studySuffix: '104',
   units: ['mg/ml', 'mg/ml'],
   outsideRange: false,
+});
+buildRoiUnitDcm(roiMixedSourceFile, {
+  studySuffix: '106',
+  units: ['HU', 'HU'],
+  singleMapping: true,
 });
 buildRoiUnitDcm(roiPaddingFile, {
   studySuffix: '105',
@@ -576,13 +610,32 @@ try {
     exportedRoi?.valueUnit === 'mg/ml',
     JSON.stringify(exportedRoi ?? null),
   );
+  const exportedUnitIdentity = JSON.parse(exportedRoi?.valueUnitIdentity ?? 'null');
+  check(
+    'IMG-01 persisted and exported ROI retains coded unit identity and source',
+    exportedUnitIdentity?.codingSchemeDesignator === 'UCUM' &&
+      exportedUnitIdentity?.code === 'mg/ml' &&
+      exportedRoi?.valueSource === 'rwvm',
+    JSON.stringify({
+      valueUnitIdentity: exportedRoi?.valueUnitIdentity,
+      valueSource: exportedRoi?.valueSource,
+    }),
+  );
 
   await loadRoiFixture(roiSameUnitsFile);
   const sameUnitReadout = await drawUnitRoi('Rect ROI', 8, 16, 56, 48);
   check(
-    'IMG-01 disjoint mappings with the same unit remain measurable',
-    sameUnitReadout.includes('15.5 mg/ml'),
+    'IMG-01 same-unit mappings with distinct quantity definitions are rejected',
+    isMixedUnitRejection(sameUnitReadout),
     sameUnitReadout.replace(/\n/g, ' | ').slice(0, 180),
+  );
+
+  await loadRoiFixture(roiMixedSourceFile);
+  const mixedSourceReadout = await drawUnitRoi('Rect ROI', 8, 8, 56, 56);
+  check(
+    'IMG-01 RWVM and modality values with matching unit codes are rejected',
+    isMixedUnitRejection(mixedSourceReadout),
+    mixedSourceReadout.replace(/\n/g, ' | ').slice(0, 180),
   );
 
   await loadRoiFixture(roiDifferentUnitsFile);

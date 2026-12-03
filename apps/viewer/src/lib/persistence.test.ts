@@ -103,6 +103,13 @@ const roiMeasurement: StoredMeasurement = {
   stddev: 2,
   median: 5,
   valueUnit: 'mg/ml',
+  valueUnitIdentity: JSON.stringify({
+    codeType: 'code',
+    code: 'mg/ml',
+    codingSchemeDesignator: 'UCUM',
+    codingSchemeVersion: null,
+  }),
+  valueSource: 'rwvm',
   areaMm2: 4,
   areaPx: 16,
 };
@@ -197,8 +204,15 @@ describe('serialize / deserialize round-trip', () => {
     const restored = withUnit.measurements[0]!;
     if (restored.kind !== 'rect-roi') throw new Error('expected a rect ROI measurement');
     expect(restored.valueUnit).toBe('mg/ml');
+    expect(restored.valueUnitIdentity).toBe(roiMeasurement.valueUnitIdentity);
+    expect(restored.valueSource).toBe('rwvm');
 
-    const legacyMeasurement = { ...roiMeasurement, valueUnit: undefined };
+    const legacyMeasurement = {
+      ...roiMeasurement,
+      valueUnit: undefined,
+      valueUnitIdentity: undefined,
+      valueSource: undefined,
+    };
     const legacy = deserializeStudyData(
       serializeStudyData(studyData(STUDY_A, [legacyMeasurement])),
     );

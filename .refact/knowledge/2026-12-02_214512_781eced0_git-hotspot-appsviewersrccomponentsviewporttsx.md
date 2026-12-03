@@ -6,7 +6,7 @@ tags:
 - git
 - hotspot
 created: 2026-12-02
-updated: 2026-12-02
+updated: 2026-12-03
 filenames:
 - apps/viewer/src/components/Viewport.tsx
 links: []
@@ -14,7 +14,7 @@ kind: code
 status: proposed
 superseded_by: null
 deprecated_at: null
-review_after: 2026-12-02
+review_after: 2026-12-03
 source_chat_id: null
 created_at: 2026-12-02T19:45:12.998322+00:00
 summary: null

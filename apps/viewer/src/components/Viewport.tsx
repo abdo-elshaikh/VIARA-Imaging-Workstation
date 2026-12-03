@@ -1542,7 +1542,15 @@ export default function Viewport({
         storedValue: storedPixels?.[i],
       });
       out[i] = m.value;
-      semantics[i] = { unit: m.unit, source: m.transform };
+      semantics[i] = {
+        unit: m.unit,
+        source: m.transform,
+        ...(m.unitCodeIdentity !== undefined ? { unitIdentity: m.unitCodeIdentity } : {}),
+        ...(m.unitCodeIdentityValid !== undefined
+          ? { unitIdentityValid: m.unitCodeIdentityValid }
+          : {}),
+        ...(m.rwvmMappingIndex !== undefined ? { mappingIndex: m.rwvmMappingIndex } : {}),
+      };
     }
     return {
       values: out,
@@ -1752,6 +1760,8 @@ export default function Viewport({
       stddev: stats.stddev,
       median: stats.median,
       valueUnit: stats.unit,
+      ...(stats.unitIdentity !== undefined ? { valueUnitIdentity: stats.unitIdentity } : {}),
+      ...(stats.source !== undefined ? { valueSource: stats.source } : {}),
       areaPx,
       areaMm2: geom && calib.calibrated ? roiAreaMm2(geom, areaPx) : null,
     });
@@ -1871,6 +1881,8 @@ export default function Viewport({
       stddev: stats.stddev,
       median: stats.median,
       valueUnit: stats.unit,
+      ...(stats.unitIdentity !== undefined ? { valueUnitIdentity: stats.unitIdentity } : {}),
+      ...(stats.source !== undefined ? { valueSource: stats.source } : {}),
       areaPx,
       areaMm2: geom && calib.calibrated ? polygonAreaMm2(geom, points) : null,
       perimeterPx,

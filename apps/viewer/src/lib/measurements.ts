@@ -56,6 +56,8 @@ export type MeasurementKind =
   | 'point'
   | 'text';
 
+export type RoiValueSource = 'rwvm' | 'modality' | 'voi-display';
+
 export interface BaseMeasurement {
   id: string;
   kind: MeasurementKind;
@@ -119,6 +121,10 @@ export interface RoiMeasurement extends BaseMeasurement {
   median: number;
   /** Unit of the pixel statistics; absent only on legacy records. */
   valueUnit?: string;
+  /** Coded DICOM unit identity for RWVM-backed statistics. */
+  valueUnitIdentity?: string;
+  /** Pixel-value transform used for the statistics. */
+  valueSource?: RoiValueSource;
   /** Calibrated area in mm²; null when uncalibrated. */
   areaMm2: number | null;
   /** Area in pixel units (always present). */
@@ -136,6 +142,10 @@ export interface PolygonRoiMeasurement extends BaseMeasurement {
   median: number;
   /** Unit of the pixel statistics; absent only on legacy records. */
   valueUnit?: string;
+  /** Coded DICOM unit identity for RWVM-backed statistics. */
+  valueUnitIdentity?: string;
+  /** Pixel-value transform used for the statistics. */
+  valueSource?: RoiValueSource;
   areaMm2: number | null;
   areaPx: number;
   perimeterMm: number | null;
@@ -176,7 +186,10 @@ export type RoiExclusion = (row: number, col: number) => boolean;
 
 export interface RoiValueSemantics {
   unit: string;
-  source: 'rwvm' | 'modality' | 'voi-display';
+  source: RoiValueSource;
+  unitIdentity?: string;
+  unitIdentityValid?: boolean;
+  mappingIndex?: number;
 }
 
 export type RoiValueSemanticsAt = (index: number) => RoiValueSemantics;
@@ -201,6 +214,8 @@ export interface RoiStats {
   stddev: number | null;
   median: number | null;
   unit?: string;
+  unitIdentity?: string;
+  source?: RoiValueSource;
 }
 
 function includeRoiValue(
@@ -208,30 +223,56 @@ function includeRoiValue(
   value: number,
   index: number,
   semanticsAt: RoiValueSemanticsAt | undefined,
-  state: { unit?: string; source?: RoiValueSemantics['source'] },
+  state: {
+    unit?: string;
+    source?: RoiValueSemantics['source'];
+    unitIdentity?: string;
+    mappingIndex?: number;
+  },
 ): void {
   if (!Number.isFinite(value)) return;
   if (semanticsAt) {
     const semantics = semanticsAt(index);
     const unit = semantics.unit.trim();
-    if (!unit || (semantics.source === 'rwvm' && unit === 'RWV')) {
+    if (!unit) {
       throw new RoiSemanticsError(
-        'The selected RWVM value has no unit code, so its statistics cannot be interpreted quantitatively.',
+        'The selected pixel value has no unit, so its statistics cannot be interpreted quantitatively.',
       );
     }
-    const mixesDisplayAndMeasurement =
-      state.source !== undefined &&
-      ((state.source === 'voi-display') !== (semantics.source === 'voi-display'));
     if (
-      (state.unit !== undefined && state.unit !== unit) ||
-      mixesDisplayAndMeasurement
+      semantics.source === 'rwvm' &&
+      (!semantics.unitIdentityValid ||
+        !semantics.unitIdentity ||
+        !Number.isInteger(semantics.mappingIndex) ||
+        semantics.mappingIndex! < 0)
     ) {
       throw new RoiSemanticsError(
-        'Selected pixels do not share one compatible value unit and source. Draw entirely within one RWVM mapping range or one consistent modality/display domain.',
+        'The selected RWVM mapping has a missing or malformed coded measurement unit (Code Value/Coding Scheme Designator) or mapping identity, so its statistics cannot be interpreted quantitatively.',
+      );
+    }
+    const mixesMeasurementSources =
+      state.source !== undefined && state.source !== semantics.source;
+    const crossesRwvmMappings =
+      state.source === 'rwvm' &&
+      semantics.source === 'rwvm' &&
+      state.mappingIndex !== semantics.mappingIndex;
+    const mixesCodedUnitIdentities =
+      state.unitIdentity !== undefined &&
+      state.unitIdentity !== semantics.unitIdentity;
+    if (
+      (state.unit !== undefined && state.unit !== unit) ||
+      mixesMeasurementSources ||
+      crossesRwvmMappings ||
+      mixesCodedUnitIdentities
+    ) {
+      throw new RoiSemanticsError(
+        'Selected pixels do not share one compatible value unit and measurement source. Draw entirely within one RWVM mapping item or one consistent modality/display domain.',
       );
     }
     state.unit = unit;
     state.source = semantics.source;
+    state.unitIdentity = semantics.unitIdentity;
+    state.mappingIndex = semantics.mappingIndex;
   }
   included.push(value);
 }
@@ -312,7 +353,12 @@ export function computeRoiStats(
   const cc = center.col;
 
   const included: number[] = [];
-  const semantics: { unit?: string; source?: RoiValueSemantics['source'] } = {};
+  const semantics: {
+    unit?: string;
+    source?: RoiValueSource;
+    unitIdentity?: string;
+    mappingIndex?: number;
+  } = {};
   if (rx > 0 && ry > 0) {
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
@@ -369,6 +415,8 @@ export function computeRoiStats(
     stddev,
     median,
     ...(semantics.unit !== undefined ? { unit: semantics.unit } : {}),
+    ...(semantics.unitIdentity !== undefined ? { unitIdentity: semantics.unitIdentity } : {}),
+    ...(semantics.source !== undefined ? { source: semantics.source } : {}),
   };
 }
 
@@ -594,7 +642,12 @@ export function computePolygonRoiStats(
   const cEnd = Math.min(cols - 1, Math.ceil(maxC));
 
   const included: number[] = [];
-  const semantics: { unit?: string; source?: RoiValueSemantics['source'] } = {};
+  const semantics: {
+    unit?: string;
+    source?: RoiValueSource;
+    unitIdentity?: string;
+    mappingIndex?: number;
+  } = {};
   for (let r = rStart; r <= rEnd; r++) {
     for (let c = cStart; c <= cEnd; c++) {
       if (pointInPolygon(r, c, points) && !exclude?.(r, c)) {
@@ -633,5 +686,7 @@ export function computePolygonRoiStats(
     stddev,
     median,
     ...(semantics.unit !== undefined ? { unit: semantics.unit } : {}),
+    ...(semantics.unitIdentity !== undefined ? { unitIdentity: semantics.unitIdentity } : {}),
+    ...(semantics.source !== undefined ? { source: semantics.source } : {}),
   };
 }

@@ -901,6 +901,30 @@ function validateMeasurement(value: unknown, index: number): PersistedMeasuremen
       throw new PersistenceError(`${where}: valueUnit must be a non-empty string of at most 64 characters.`);
     }
   }
+  if (value.valueUnitIdentity !== undefined) {
+    if (!isRoiKind || value.valueUnit === undefined) {
+      throw new PersistenceError(`${where}: valueUnitIdentity is only valid with an ROI valueUnit.`);
+    }
+    if (
+      typeof value.valueUnitIdentity !== 'string' ||
+      value.valueUnitIdentity.trim().length === 0 ||
+      value.valueUnitIdentity.length > 512
+    ) {
+      throw new PersistenceError(`${where}: valueUnitIdentity must be a non-empty string of at most 512 characters.`);
+    }
+  }
+  if (value.valueSource !== undefined) {
+    if (!isRoiKind) {
+      throw new PersistenceError(`${where}: valueSource is only valid for ROI measurements.`);
+    }
+    if (
+      value.valueSource !== 'rwvm' &&
+      value.valueSource !== 'modality' &&
+      value.valueSource !== 'voi-display'
+    ) {
+      throw new PersistenceError(`${where}: valueSource must identify an RWVM, modality, or VOI-display transform.`);
+    }
+  }
   // Kind-specific anchor coordinates (image pixel space — never screen pixels).
   const anchorError = `${where}: missing or invalid anchor coordinates.`;
   switch (kind) {

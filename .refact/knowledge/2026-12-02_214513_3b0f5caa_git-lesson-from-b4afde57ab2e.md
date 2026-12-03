@@ -5,7 +5,7 @@ tags:
 - git
 - lesson
 created: 2026-12-02
-updated: 2026-12-02
+updated: 2026-12-03
 filenames:
 - VIARA/SHA256SUMS
 - VIARA/release-manifest.json
@@ -15,7 +15,7 @@ kind: lesson
 status: proposed
 superseded_by: null
 deprecated_at: null
-review_after: 2026-12-02
+review_after: 2026-12-03
 source_chat_id: null
 created_at: 2026-12-02T19:45:13.272292300+00:00
 summary: null

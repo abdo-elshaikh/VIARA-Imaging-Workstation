@@ -243,11 +243,31 @@ describe('lut.ts — Modality LUT, VOI LUT, signedness, and pixel padding', () =
       transformMeasuredValue(1080, {
         alreadyRescaled: true,
         voiLut,
-        rwvmInfo: { present: true, valid: true, slope: 2.0, intercept: 10.0, unitsCode: 'HU' },
+        rwvmInfo: {
+          present: true,
+          valid: true,
+          slope: 2.0,
+          intercept: 10.0,
+          unitsCode: 'HU',
+          unitsCodingScheme: 'UCUM',
+          unitCodeIdentity: JSON.stringify({
+            codeType: 'code',
+            code: 'HU',
+            codingSchemeDesignator: 'UCUM',
+            codingSchemeVersion: null,
+          }),
+          unitCodeIdentityValid: true,
+        },
         modality: 'CT',
         voiRange: { lower: 0, upper: 256 },
       }),
-    ).toEqual({ value: 2170, unit: 'HU', transform: 'rwvm' });
+    ).toMatchObject({
+      value: 2170,
+      unit: 'HU',
+      transform: 'rwvm',
+      unitCodeIdentityValid: true,
+      rwvmMappingIndex: 0,
+    });
     // VOI LUT only: post-LUT display value, unit gray.
     expect(
       transformMeasuredValue(32, {
