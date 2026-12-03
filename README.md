@@ -89,7 +89,7 @@ node audit/remediation/osv-scan.mjs       # viewer: 0/269, desktop: 0/266
 
 ## v0.2.1 Candidate Verification Status
 
-**Release state:** **BLOCKED / `ENGINEERING_PROTOTYPE_ONLY`**, unpublished. Package-fix candidate `8eaf4cb538f7169209a163d180391db4ed0c44ad` passed CI, build/mount, 405 browser checks, security scanning, and scoped Windows/Linux package workflows. Those results are SHA-bound and do not transfer to later source revisions. GitHub `main` is merge commit `4bdf96225a79bb270a78558b10f135727fa9f737`, whose tree matches the earlier candidate `cd11407`; the package-fix candidate is on the release-hardening branch. The v0.2.1 draft and v0.2.0 assets are unchanged.
+**Release state:** **BLOCKED / `ENGINEERING_PROTOTYPE_ONLY`**, unpublished. Package-fix candidate `8eaf4cb538f7169209a163d180391db4ed0c44ad` passed CI, build/mount, 405 browser checks, security scanning, and scoped Windows/Linux package workflows. Those results are SHA-bound and do not transfer to later source revisions. GitHub `main` is merge commit `02f46fa0d68f9b6b815a9359255da213a89a6c7e` (merge of PR #2 from `release-hardening/v0.2.1`); the package-fix candidate is merged into `main`. The v0.2.1 draft and v0.2.0 assets are unchanged.
 
 | Check | Current evidence |
 |---|---|

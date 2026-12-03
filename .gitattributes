@@ -1,0 +1,7 @@
+# Line endings: LF everywhere, on every host.
+# This is what makes V021_SHA256SUMS reproducible: the sums are computed
+# over the LF bytes git stores, never over CRLF working-tree bytes.
+# (A sums file generated on a Windows host from CRLF working-tree files
+# does not verify the commit — see the header of
+# VIARA/validation/V021_SHA256SUMS. Added in Phase 1 of v0.2.1.)
+* text=auto eol=lf

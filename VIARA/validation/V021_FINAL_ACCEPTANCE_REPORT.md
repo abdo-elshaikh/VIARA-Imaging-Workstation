@@ -4,7 +4,7 @@
 
 **Base revision:** `82e0bc42b79cf49760c991fff4a6c27766accee3`
 
-**Current GitHub main:** merge commit `4bdf96225a79bb270a78558b10f135727fa9f737`; its tree matches the superseded candidate `cd11407f8f047b123b8154508394e792da5a31e1`.
+**Current GitHub main:** merge commit `02f46fa0d68f9b6b815a9359255da213a89a6c7e` (merge of PR #2 from `release-hardening/v0.2.1`, Dec 3, 2026); the package-fix candidate `8eaf4cb538f7169209a163d180391db4ed0c44ad` is now merged into `main`. Former main `4bdf96225a79bb270a78558b10f135727fa9f737` had the tree of the superseded candidate `cd11407f8f047b123b8154508394e792da5a31e1`.
 
 **Recorded package-fix candidate:** `8eaf4cb538f7169209a163d180391db4ed0c44ad` passed CI, build/mount, browser, security, and scoped Windows/Linux packaging workflows. Those results are bound only to that SHA; any later source revision needs its own exact-SHA evidence.
 

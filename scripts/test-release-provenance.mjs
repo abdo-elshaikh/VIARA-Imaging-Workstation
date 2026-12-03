@@ -226,7 +226,14 @@ test('rejects traversal paths in a digest-valid artifact ZIP', async () => {
   }
 });
 
-test('assembles a blocked candidate only from successful same-commit producer runs', async () => {
+// End-to-end provenance assembly against a fake GitHub API server.
+// Shared by the positive test below and the electronRuntimeLicenses
+// negative test: pass 'present' for the passing value, `undefined` to
+// omit the field from the evidence, or any other string for a wrong
+// value. On success the caller owns `root` (it is NOT removed here —
+// the positive test asserts on files inside it first); on failure the
+// temp directory is removed before the rejection propagates.
+async function assembleBlockedCandidate({ windowsLicenses, linuxLicenses } = {}) {
   const producerCommit = 'e'.repeat(40);
   const workflowFiles = {
     ci: 'ci.yml',
@@ -323,7 +330,7 @@ test('assembles a blocked candidate only from successful same-commit producer ru
           generated: true,
           cleanHostedRunnerInstall: 'passed',
           installedEmbeddedViewerMatchesQualifiedDistribution: 'passed',
-          electronRuntimeLicenses: 'present',
+          ...(windowsLicenses !== undefined ? { electronRuntimeLicenses: windowsLicenses } : {}),
           firstLaunchViewerMount: 'passed',
           ipcAbuseProbes: 'passed',
           navigationPolicyProbes: 'passed',
@@ -344,7 +351,7 @@ test('assembles a blocked candidate only from successful same-commit producer ru
         appImage: {
           generated: true,
           embeddedViewerMatchesQualifiedDistribution: 'success',
-          electronRuntimeLicenses: 'present',
+          ...(linuxLicenses !== undefined ? { electronRuntimeLicenses: linuxLicenses } : {}),
           extractAndRunSmoke: 'success',
         },
         nativeQualification: { status: 'partial-not-qualified' },
@@ -404,6 +411,7 @@ test('assembles a blocked candidate only from successful same-commit producer ru
   const root = mkdtempSync(path.join(os.tmpdir(), 'viara-provenance-e2e-'));
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const address = server.address();
+  let succeeded = false;
   try {
     const result = await verifyReleaseProvenance({
       EXPECTED_COMMIT: producerCommit,
@@ -426,6 +434,22 @@ test('assembles a blocked candidate only from successful same-commit producer ru
       LINUX_RUN_ID: String(runIds.linux),
       LINUX_HEAD_SHA: producerCommit,
     });
+    succeeded = true;
+    return { result, producerCommit, root };
+  } finally {
+    await new Promise((resolve, reject) => {
+      server.close((error) => error ? reject(error) : resolve());
+    });
+    if (!succeeded) rmSync(root, { recursive: true, force: true });
+  }
+}
+
+test('assembles a blocked candidate only from successful same-commit producer runs', async () => {
+  const { result, producerCommit, root } = await assembleBlockedCandidate({
+    windowsLicenses: 'present',
+    linuxLicenses: 'present',
+  });
+  try {
     assert.equal(result.manifest.sourceCommit, producerCommit);
     assert.equal(result.manifest.releaseReady, false);
     assert.equal(result.manifest.nativeQualification.windows, 'partial-not-qualified');
@@ -436,9 +460,29 @@ test('assembles a blocked candidate only from successful same-commit producer ru
     assert.ok(readFileSync(path.join(result.finalRoot, 'verification-evidence', 'ci-osv-scan-results.json')));
     assert.ok(result.finalChecksums.length > 0);
   } finally {
-    await new Promise((resolve, reject) => {
-      server.close((error) => error ? reject(error) : resolve());
-    });
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test('rejects package evidence when electronRuntimeLicenses is missing or wrong', async () => {
+  // Omitted field: the gate must reject, not silently pass.
+  // (The untampered side stays 'present' so the rejection is
+  // attributable to the omitted field.)
+  await assert.rejects(
+    assembleBlockedCandidate({ windowsLicenses: undefined, linuxLicenses: 'present' }),
+    /Windows package evidence does not record/,
+  );
+  await assert.rejects(
+    assembleBlockedCandidate({ windowsLicenses: 'present', linuxLicenses: undefined }),
+    /Linux package evidence does not record/,
+  );
+  // Wrong value: anything other than 'present' must reject.
+  await assert.rejects(
+    assembleBlockedCandidate({ windowsLicenses: 'absent', linuxLicenses: 'present' }),
+    /Windows package evidence does not record/,
+  );
+  await assert.rejects(
+    assembleBlockedCandidate({ windowsLicenses: 'present', linuxLicenses: 'not-verified' }),
+    /Linux package evidence does not record/,
+  );
 });

@@ -179,7 +179,7 @@ const pageErrors = [];
 const consoleErrors = [];
 const failedRequests = [];
 
-async function newPage(url = 'http://localhost:4173/?debug=1') {
+async function newPage(url = 'http://localhost:4173/?debug=1', opts = {}) {
   if (page) await page.close().catch(() => {});
   if (context) await context.close().catch(() => {});
   context = await browser.newContext({ viewport: { width: 1400, height: 900 } });
@@ -188,9 +188,45 @@ async function newPage(url = 'http://localhost:4173/?debug=1') {
   page.on('console', (m) => { if (m.type() === 'error') consoleErrors.push(m.text()); });
   page.on('requestfailed', (r) => failedRequests.push(`${r.url()} ${r.failure()?.errorText ?? ''}`));
   page.on('response', (r) => { if (r.status() >= 400) failedRequests.push(`${r.url()} HTTP ${r.status()}`); });
+  // opts.beforeGoto(page): install route handlers (e.g. the
+  // deterministic-cancel DICOMweb delay) before navigation starts the
+  // load — a handler installed after goto would miss in-flight fetches.
+  if (opts.beforeGoto) await opts.beforeGoto(page);
   await page.goto(url, { waitUntil: 'domcontentloaded' });
   await page.getByText('Viewer ready', { exact: false }).first().waitFor({ timeout: 30000 });
   return page;
+}
+
+// Deterministic-cancel helper (review finding #6): hold every DICOMweb
+// fetch (QIDO-RS + WADO-RS, all under /studies/) in flight for
+// `delayMs` before letting it reach the mock server, so a Cancel click
+// provably lands while real requests are pending — a broken cancel can
+// no longer pass silently on a fast machine, where the load used to
+// finish before the cancel poll saw the button. Returns live counters
+// plus unroute() to restore full speed. A request aborted by the
+// cancel mid-delay makes route.continue() throw; that is expected and
+// swallowed.
+async function delayDicomwebRequests(pg, delayMs) {
+  let inFlight = 0;
+  let delayed = 0;
+  const handler = async (route) => {
+    inFlight += 1;
+    delayed += 1;
+    try {
+      await sleep(delayMs);
+      await route.continue();
+    } catch {
+      // Expected: the user cancel aborted this request mid-delay.
+    } finally {
+      inFlight -= 1;
+    }
+  };
+  await pg.route('**/studies/**', handler);
+  return {
+    inFlight: () => inFlight,
+    delayed: () => delayed,
+    unroute: () => pg.unroute('**/studies/**', handler).catch(() => {}),
+  };
 }
 const bodyText = () => page.locator('body').innerText();
 const importFiles = (files) => page.locator('input[type=file]').first().setInputFiles(files);
@@ -349,26 +385,36 @@ try {
     searchText.includes('4 studie(s) found'),
     searchText.split('\n').filter((l) => l.includes('studie(s)')).join(' | '));
   // A3-14: cancel an in-flight open (phantom = 6 WADO fetches).
-  // The open is fast (~1 s), so the cancel must fire the moment the
-  // button exists: a synchronous in-page click inside the poll loop,
-  // not Playwright's actionability-checked click (the button can
-  // unmount between "visible" and "click" when the open finishes).
+  // Deterministic (review finding #6): the open used to finish in
+  // ~1 s, so the cancel poll could lose the race and the cancel path
+  // was never exercised. The route delay holds every DICOMweb fetch
+  // ~600 ms in flight, and the click is gated on a fetch provably
+  // being in flight — a broken cancel can no longer pass silently.
+  // The click itself stays a synchronous in-page click inside the
+  // poll loop, not Playwright's actionability-checked click (the
+  // button can unmount between "visible" and "click" when the open
+  // finishes).
+  const openDelay = await delayDicomwebRequests(page, 600);
   const phantomRow = page.locator('li', { hasText: PHANTOM_UID });
   await phantomRow.getByRole('button', { name: 'Open study', exact: true }).click();
   let cancelSeen = false;
   let openFinishedFirst = false;
-  for (let i = 0; i < 200; i++) {
-    cancelSeen = await page.evaluate(() => {
-      const btn = [...document.querySelectorAll('button')].find(
-        (b) => b.textContent?.trim() === 'Cancel opening',
-      );
-      if (btn) {
-        btn.click();
-        return true;
-      }
-      return false;
-    });
-    if (cancelSeen) break;
+  let openInFlightAtCancel = 0;
+  for (let i = 0; i < 400; i++) {
+    if (openDelay.inFlight() > 0) {
+      openInFlightAtCancel = openDelay.inFlight();
+      cancelSeen = await page.evaluate(() => {
+        const btn = [...document.querySelectorAll('button')].find(
+          (b) => b.textContent?.trim() === 'Cancel opening',
+        );
+        if (btn) {
+          btn.click();
+          return true;
+        }
+        return false;
+      });
+      if (cancelSeen) break;
+    }
     if ((await page.locator('.study-card').count()) > 0) {
       openFinishedFirst = true;
       break;
@@ -379,8 +425,8 @@ try {
     await dicomwebPanel.locator('.status.error').waitFor({ timeout: 30000 });
     const openErr = await dicomwebPanel.locator('.status.error').innerText();
     check('W2-05 A3-14 cancelling a study open reports the cancel explicitly',
-      /DICOMweb request cancelled/.test(openErr),
-      openErr.slice(0, 200));
+      /DICOMweb request cancelled/.test(openErr) && openInFlightAtCancel >= 1,
+      `${openErr.slice(0, 200)} (cancel clicked with ${openInFlightAtCancel} DICOMweb fetch(es) in flight, ${openDelay.delayed()} delayed)`);
   } else {
     check('W2-05 A3-14 cancelling a study open reports the cancel explicitly', false,
       openFinishedFirst
@@ -390,6 +436,8 @@ try {
   check('W2-05 A3-14 a cancelled open loads nothing (no study card)',
     (await page.locator('.study-card').count()) === 0,
     `study-card count=${await page.locator('.study-card').count()}`);
+  // Full speed again for the finish leg below.
+  await openDelay.unroute();
   // A3-02: the same open, allowed to finish, loads the study.
   await phantomRow.getByRole('button', { name: 'Open study', exact: true }).click();
   await page.getByText('Slice 1 / 5').first().waitFor({ timeout: 60000 });
@@ -438,23 +486,42 @@ try {
     'phantom study card present after in-scope open');
 
   // ==== Section D: A3-14 patient-load cancel ===========================
-  await newPage(`http://localhost:4173/?mode=patient&StudyInstanceUIDs=${PHANTOM_UID}#viaraToken=modes-check-token`);
-  // Same synchronous in-page click as the open-cancel leg: the
-  // patient load is only a few seconds, and the Cancel button can
+  // Deterministic (review finding #6): the 5-file patient load used
+  // to finish before the cancel poll saw the button (first-pass
+  // 61/64 flake — the cancel path was never exercised on a fast run).
+  // The DICOMweb delay is installed BEFORE navigation via beforeGoto
+  // (the load starts on page load), holds every fetch ~600 ms in
+  // flight, and the click is gated on a fetch provably being in
+  // flight — a broken cancel can no longer pass silently. The click
+  // itself stays a synchronous in-page click: the Cancel button can
   // unmount between "visible" and a Playwright click.
+  let patientDelay;
+  await newPage(`http://localhost:4173/?mode=patient&StudyInstanceUIDs=${PHANTOM_UID}#viaraToken=modes-check-token`, {
+    beforeGoto: async (p) => { patientDelay = await delayDicomwebRequests(p, 600); },
+  });
   let patientCancelSeen = false;
   let patientLoadedFirst = false;
-  for (let i = 0; i < 200; i++) {
-    patientCancelSeen = await page.evaluate(() => {
-      const btn = document.querySelector('[data-testid="patient-cancel-loading"]');
-      if (btn) {
-        btn.click();
-        return true;
-      }
-      return false;
-    });
-    if (patientCancelSeen) break;
-    if ((await page.locator('[data-testid="patient-frame-count"]').count()) > 0) {
+  let patientInFlightAtCancel = 0;
+  for (let i = 0; i < 400; i++) {
+    if (patientDelay.inFlight() > 0) {
+      patientInFlightAtCancel = patientDelay.inFlight();
+      patientCancelSeen = await page.evaluate(() => {
+        const btn = document.querySelector('[data-testid="patient-cancel-loading"]');
+        if (btn) {
+          btn.click();
+          return true;
+        }
+        return false;
+      });
+      if (patientCancelSeen) break;
+    }
+    // Loaded detector: the frame-count element renders from shell
+    // mount with a "no study" label, so mere presence proves nothing
+    // (the old count() > 0 detector fired before any fetch started
+    // and ended the race before the cancel could be clicked). Only
+    // the loaded "من 5" text means the study actually arrived.
+    const frameText = await page.locator('[data-testid="patient-frame-count"]').innerText().catch(() => '');
+    if (/من 5/.test(frameText)) {
       patientLoadedFirst = true;
       break;
     }
@@ -464,8 +531,8 @@ try {
     await page.locator('[data-testid="patient-load-error"]').waitFor({ timeout: 30000 });
     const loadErr = await page.locator('[data-testid="patient-load-error"]').innerText();
     check('W2-06 A3-14 cancelling a patient load reports the cancel and loads nothing',
-      /Loading cancelled/i.test(loadErr),
-      loadErr.slice(0, 200));
+      /Loading cancelled/i.test(loadErr) && patientInFlightAtCancel >= 1,
+      `${loadErr.slice(0, 200)} (cancel clicked with ${patientInFlightAtCancel} DICOMweb fetch(es) in flight, ${patientDelay.delayed()} delayed)`);
     check('W2-06 A3-14 a cancelled patient load shows no frames',
       !/من 5/.test(await page.locator('[data-testid="patient-frame-count"]').innerText().catch(() => '')) &&
       (await page.locator('.viewport-wrap > .viewport-element').count()) === 0,

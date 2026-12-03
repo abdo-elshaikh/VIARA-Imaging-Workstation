@@ -1,10 +1,25 @@
+# V021_SHA256SUMS — SHA-256 over the LF bytes git stores.
+# Regenerated 2026-12-03 (Phase 1 of v0.2.1) from base 02f46fa plus the
+# Phase 1 working tree. Method: tracked files are hashed from `git show
+# HEAD:<path>` (committed LF bytes); files modified by Phase 1 are hashed
+# from working-tree bytes after a CR-byte check (LF-only, i.e. exactly
+# what git stores on commit under .gitattributes `* text=auto eol=lf`).
+# Untracked gitignored build artifacts (apps/viewer/dist/*,
+# VIARA/builds/windows/*) are hashed from disk when present; absent ones
+# keep their recorded hash and report MISSING under `sha256sum -c` in a
+# clean checkout — expected, not a failure. Scope: 61 paths, unchanged.
+# Verify from the repo root: sha256sum -c VIARA/validation/V021_SHA256SUMS
+# Previous generations were made on a Windows host from CRLF working-tree
+# bytes and did NOT verify their own HEAD (18 mismatches); do not repeat
+# that: regenerate from committed bytes or on a Linux host, never from a
+# CRLF working tree.
 2431c3a4d8452bd14d20ae007f8d3c3d8fed71b773434b51cc049e9fe27cb137  .github/workflows/browser-regression.yml
 1388b416a3a00214056a1f7c53c21a0bf18b36107331a5266628fbf8599c4953  .github/workflows/build-verify.yml
 53ca2604c5c29044c358c812d002dcd7c550e5233a1fb389eb063ee8ad82115f  .github/workflows/ci.yml
-285d02f2c1cd21a8f83b616e93a41191657ed20c76055003cd51619078a64e63  .github/workflows/package-linux.yml
-5e01113171185f4f9fb9c4e0fcaf9984968b1b52cd71a67d145e7184947bbe58  .github/workflows/package-windows.yml
+0b7536b0482a16a7e53d3c5b6d4c02a31612bf7db362cae4a726b00056228d1a  .github/workflows/package-linux.yml
+c881296ed3cce8facb333dad6e359e5b1ce3b502b9720efd8f6dcd6cf437de90  .github/workflows/package-windows.yml
 8bd783a605ad4f602089557e3b258f501e434f3b8a12484c438c1a4b44c58d7b  .github/workflows/README.md
-47c12a7ac23c57fdae102d7b20efc2c3d3bbdd166e98fd0bba90be846b63cabf  .github/workflows/release-provenance.yml
+0a5a578068e2d16a7dd546fc9e0dbc401c7a6df1dce455316ea7c9d8d898c3de  .github/workflows/release-provenance.yml
 7e3696ecffee534d7c188ff91790812710c0a267fcbf78620b19da6bc78979f4  apps/viewer/dist/assets/charlswasm_decode-CEN7ucFR.wasm
 88496b635cad1dfa7a9937dba531785009beeb435a7ce8e68415605ebb76a5a3  apps/viewer/dist/assets/computeWorker-DV9BV-vu.js
 19873ca201a2475fbfc60cf5b00818b23bb53ce1e20b2c7d0a48cec696a1260f  apps/viewer/dist/assets/decodeImageFrameWorker-C-alETPf.js
@@ -30,32 +45,32 @@ f292ab669b33325daad00430f8c18fb09444881b8f66a5a60f878bd0a5adafbd  apps/viewer/sr
 69bae052d70bdc105b0842c85b4530af37bb98206e121260a1844c60366252ed  apps/viewer/src/lib/measurements.ts
 af0fbae3e6002c61d94acc2c7f88c1e687ac5fb6ce07b7f6742f09b372caedb1  apps/viewer/src/lib/persistence.test.ts
 dc97692dcb38e66b9154b64a4a408022643b26583dc11dc04ed496c0099cd29e  apps/viewer/src/lib/persistence.ts
-face85c05e5372d2d48204e6acff2159479ac7ffc555a9951d62f48a1ebc5e2e  apps/viewer/src/lib/roi-unit-consistency.test.ts
+1a866da17ba389cf2ed3b50192a34d86c5a9ad3b9835c82fa79c82852aa470ce  apps/viewer/src/lib/roi-unit-consistency.test.ts
 219b7a180fa6eef3b75d081e5c936893d70adf39308b3685e10820a8d7267a98  artifacts/validation/v021-orthanc-stow-results.json
 e05272dd9a6e062d444cbb18e6f45b1a1508fdf281f67e668bed23d378402c83  artifacts/validation/v021-soak-results.json
 430871c1b558074dbba1611a9794de9a06ffb1769f9f91c6d8a33037129556df  artifacts/validation/v021-visual-metrics.json
 f9e9ab45e657036ede5eb2ffd6fbbdc1db587cf605815a4229686f2d34d28f96  audit/remediation/osv-scan.mjs
 bb2d409cfe832c905b3ab74e013879c25fd3306f31381d7f81987608d4da2d10  audit/remediation/osv-scan-results.json
 3e84969c7cf90c519988eb4dea616e2308f92916afe74fe77e5633f25d7c42a6  docs/validation/DICOM_CONFORMANCE_STATEMENT.md
-8da25c1dce7b7b8aa27aeb5932616c5f70c4d2afc0ccbda713e979faccedd2c8  README.md
-44e8120da3aa334209b9b8a286df0b2dac8cfc3999f6cce4d65560058cbbed70  scripts/download-qualified-viewer-dist.mjs
+cfe18746523aa8e482b57e527bf633caea42fba289b801f35fd499ff167b9e8c  README.md
+cef15defd8bcd2a35fef3fd9f2f4933a29062020dcecd67962d9fd39d6ea1208  scripts/download-qualified-viewer-dist.mjs
 9795d9f4b6e63c2331a5d54e3281c3f4a7728b80b3084fca92781a335d9ce918  scripts/mount-gate.mjs
 450b1b74b8e26640b4797da851e1359458ef649eb4431a690a6f868de63424af  scripts/test-mount-gate.mjs
-8b44e6674a021f603e71e6554405cb01561578e438f1934df3105378f26013fd  scripts/test-release-provenance.mjs
-2b5f2ddb9b187035271bbe6f89d8d8b0cd1e791913c06bd927ea8418c1b780f0  scripts/verify-release-provenance.mjs
-7dad41e3b08f4f3f0b9e3f6d39f3e831b4f5e5480777d798fc701e3e08e87944  tests/headless/v021-browser-verify.mjs
+ae00d0bbdde3dd090dde41aef0d46f94045757f15874e104da3b094ae6e81124  scripts/test-release-provenance.mjs
+95e2f446861f1f57531594a3de6f8db41fbb56d7b965fbf4a78cbe92fd9bcd44  scripts/verify-release-provenance.mjs
+a19abac3887b2cf602c222a3bb7d49c178c36f1889218123d64c138b1186a4a7  tests/headless/v021-browser-verify.mjs
 612cd4ef8cf3729f6c06af6416e7f707ae7837be202090ad79a8830e4fe9e9dc  tests/headless/v021-orthanc-stow-verify.mjs
 6ad90fc97db0abdc0344d4a49b757aee84a22a096248d93e8c8041edb898ef73  tests/headless/v021-soak-and-benchmark.mjs
 d58f1d61710b0fa2cab294ff8fff8190c0c88b3556ad7ba479eb60b923944b33  VIARA/builds/windows/VIARA Desktop Workstation-0.2.1-setup.exe
 a82b566975a2b99abdceb95d10977eb5007bbdeac9cffecccb2eba92c956e46e  VIARA/builds/windows/VIARA Desktop Workstation-0.2.1-setup.exe.blockmap
-12f8c7b45944dc349e3d2ac504af721234fbf25f42179ee32f6b9535e8d71f44  VIARA/validation/V021_CI_RECOVERY_REPORT.md
-2dfb7c15ef863c1b9b3e197613d5cf0cb501ed81fd0c71439c3d54a40fdcb410  VIARA/validation/V021_DEFLATE_CONFORMANCE_AND_RESOURCE_TESTS.md
-3ae3e6fd5ab7f582c3506e84c037ba6b4c9a56dcfef5e78beffa1201587968dc  VIARA/validation/V021_FINAL_ACCEPTANCE_REPORT.md
-58b9c7030c705c18e535d3b146cc226580cd47a4dc2c49dde3dbdc4ed14358b6  VIARA/validation/V021_INDEPENDENT_FINDINGS_REGISTER.csv
-67699df8b0bc2e51e08881939aa846b91ea845e5d5924f206e597d1ad86933f4  VIARA/validation/V021_LUT_AND_PIXEL_PADDING_VALIDATION.md
-50f2a937e0a8d419e5b13564aab138a9f1e55cf5c308d185e6d8109a16788de9  VIARA/validation/V021_MEMORY_SOAK_REPORT.md
-567c379ef0baf1790ba26cc7a3e785f55eb58096ef677bae6cb5eb6a5a9afb10  VIARA/validation/V021_RELEASE_PROVENANCE.json
-0c24d9ad0a5d5bc61ba8b3c8e85b3894ecb93fd0c14c3b20377baa313cc07a07  VIARA/validation/V021_RWVM_STANDARD_CONFORMANCE.md
-d5fc533b261a1c62b683ebcfe0faf91e668570a635d89974eb01d4d6ff548597  VIARA/validation/V021_STOW_PERSISTENCE_VALIDATION.md
-f41b20be5796c7650e38649f29faee1b5a2a8c63c8fc3b31635e6f76060fe573  VIARA/validation/V021_TEST_QUALITY_AUDIT.md
-561925e4e7ebcf3dfc060e125479ae0f18861c933bf0bcb621dcf8904caa4d03  VIARA/validation/V021_VISUAL_ACCEPTANCE.md
+ba1e3459736fe660fcd444cacf9789ce6834c3d765e415809a94794b9ee09dc1  VIARA/validation/V021_CI_RECOVERY_REPORT.md
+a31080a1dd28bccae9e54a6e3dd940e567704866c87bc6d686cf0e58c9a3963c  VIARA/validation/V021_DEFLATE_CONFORMANCE_AND_RESOURCE_TESTS.md
+b1f0e8cc2b219e3e0d726fda98a2a986dc79dc72c86a0ccffa0868c0daf34a31  VIARA/validation/V021_FINAL_ACCEPTANCE_REPORT.md
+4564c4af4b6193368bd771ee1063d60117bd8584428ca5bb3f1d25bac77f8adf  VIARA/validation/V021_INDEPENDENT_FINDINGS_REGISTER.csv
+fd9b0032e0f855829cc9d2079ac16fd944a9e6e83ae655cd9581a26bca4a23c3  VIARA/validation/V021_LUT_AND_PIXEL_PADDING_VALIDATION.md
+32a1bc5cb66e8b28c13f12f0c2b563c1ad3d4a164d8a24e2bf187fb7e20b58bc  VIARA/validation/V021_MEMORY_SOAK_REPORT.md
+a90f219953362694cb3289ee9758081a4e477d1873a707dd156e3929e97266c3  VIARA/validation/V021_RELEASE_PROVENANCE.json
+95486f86436bbb4dea173d1cf8877cdaa64cb575af30a45c54168f69fc50c29c  VIARA/validation/V021_RWVM_STANDARD_CONFORMANCE.md
+47ea37116a96d572cc8648eae7f3c90beb01b849fcfdce2c8329a3c68bfb36a9  VIARA/validation/V021_STOW_PERSISTENCE_VALIDATION.md
+d576658aea52fc16bd5c2db78c6d25e52eb2fc67e50c7637cd35056c4bf0f681  VIARA/validation/V021_TEST_QUALITY_AUDIT.md
+ee909b9b360e48f55e876028490773b9336f995d0694facf156a4f187c7b30cd  VIARA/validation/V021_VISUAL_ACCEPTANCE.md
