@@ -113,7 +113,7 @@ import {
   type TextAnnotation,
 } from '../lib/measurements';
 import { isModalityLutApplied } from '../lib/modalityLutDisplay';
-import { isPixelPadding, transformMeasuredValue, buildModalityLutInverse, modalityValueIsPadding } from '../lib/lut';
+import { isPixelPadding, transformMeasuredValue, transformRoiMeasuredValue, buildModalityLutInverse, modalityValueIsPadding } from '../lib/lut';
 import { getPaddingMask, getStoredPixelArray, isPaddingBitSet } from '../lib/storedPixelRegistry';
 import {
   DEFAULT_OVERLAY_CONFIG,
@@ -1537,12 +1537,17 @@ export default function Viewport({
     const out = new Float32Array(px.values.length);
     const semantics = new Array<RoiValueSemantics>(px.values.length);
     for (let i = 0; i < px.values.length; i++) {
-      const m = transformMeasuredValue(px.values[i]!, {
+      const m = transformRoiMeasuredValue(px.values[i]!, {
         ...input,
         storedValue: storedPixels?.[i],
       });
       out[i] = m.value;
-      semantics[i] = { unit: m.unit, source: m.transform };
+      semantics[i] = {
+        unit: m.unit,
+        source: m.transform,
+        rwvmMapping: m.rwvmMapping,
+        invalidRwvm: m.invalidRwvm,
+      };
     }
     return {
       values: out,

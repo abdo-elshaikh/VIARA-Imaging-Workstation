@@ -5,7 +5,8 @@ import {
   RoiSemanticsError,
   type RoiValueSemantics,
 } from './measurements';
-import { transformMeasuredValue } from './lut';
+import type { DataSet } from 'dicom-parser';
+import { parseRwvmSequence, transformRoiMeasuredValue, type RwvmInfo } from './lut';
 
 const fullTwoPixelRect = {
   kind: 'rect' as const,
@@ -28,11 +29,7 @@ const fullTwoPixelPolygon = [
 
 function fixtureTransform(
   storedValue: number,
-  rwvmInfo: {
-    present: boolean;
-    valid: boolean;
-    items: { firstMapped: number; lastMapped: number; slope: number; intercept: number; unitsCode: string }[];
-  },
+  rwvmInfo: RwvmInfo,
   voiLut?: {
     valid: boolean;
     identity: boolean;
@@ -42,7 +39,7 @@ function fixtureTransform(
     data: Int32Array;
   },
 ) {
-  return transformMeasuredValue(storedValue, {
+  return transformRoiMeasuredValue(storedValue, {
     storedValue,
     alreadyRescaled: false,
     modality: 'CT',
@@ -53,23 +50,98 @@ function fixtureTransform(
 }
 
 function semanticsOf(values: ReturnType<typeof fixtureTransform>[]): RoiValueSemantics[] {
-  return values.map(({ unit, transform }) => ({ unit, source: transform }));
+  return values.map(({ unit, transform, rwvmMapping, invalidRwvm }) => ({
+    unit, source: transform, rwvmMapping, invalidRwvm,
+  }));
 }
+
+type UnitFields = { code?: string; scheme?: string; meaning?: string };
+function fakeRwvmDataset(items: { first?: number; last?: number; units: UnitFields[]; quantity?: string }[]): DataSet {
+  const dataSet = (elements: object, methods = {}) => ({ elements, ...methods }) as DataSet;
+  const sq = (children: DataSet[]) => ({ items: children.map((dataSet) => ({ dataSet })) });
+  return dataSet({
+    x00409096: sq(items.map(({ first = 0, last = 1, units, quantity }) => dataSet({
+      x00409225: { vr: 'FD' },
+      x00409224: { vr: 'FD' },
+      x00409216: { vr: 'US' },
+      x00409211: { vr: 'US' },
+      x004008ea: sq(units.map(({ code, scheme, meaning }) => dataSet({}, {
+        string: (tag: string) => ({ x00080100: code, x00080102: scheme, x00080104: meaning } as Record<string, string | undefined>)[tag],
+      }))),
+      ...(quantity ? { x00409220: sq([dataSet({}, { string: () => quantity })]) } : {}),
+    }, {
+      string: () => undefined,
+      double: (tag: string) => tag === 'x00409225' ? 1 : 10,
+      uint16: (tag: string) => tag === 'x00409216' ? first : last,
+    }))),
+  });
+}
+
+function roiAcrossParsedMappings(items: Parameters<typeof fakeRwvmDataset>[0]) {
+  const rwvm = parseRwvmSequence(fakeRwvmDataset(items));
+  const values = [0, 1].map((stored) => fixtureTransform(stored, rwvm));
+  const semantics = semanticsOf(values);
+  return computeRoiStats(
+    values.map(({ value }) => value),
+    1, 2, fullTwoPixelRect, undefined, (index) => semantics[index]!,
+  );
+}
+
+describe('parser to ROI quantitative safety', () => {
+  const coded = { code: 'HU', scheme: 'UCUM', meaning: 'HU' };
+
+  it('accepts one valid coded mapping without requiring optional Quantity Definition', () => {
+    expect(roiAcrossParsedMappings([{ units: [coded] }])).toMatchObject({
+      count: 2, mean: 10.5, unit: 'HU',
+    });
+  });
+
+  it.each([
+    ['display meaning only', [{ meaning: 'HU' }]],
+    ['missing scheme', [{ code: 'HU', meaning: 'HU' }]],
+    ['invalid short code', [{ ...coded, code: 'CodeValueTooLongForSH' }]],
+    ['multiple unit items', [coded, coded]],
+    ['missing unit item', []],
+  ] as [string, UnitFields[]][])('refuses malformed coded units: %s', (_name, units) => {
+    expect(() => roiAcrossParsedMappings([{ units }])).toThrow(RoiSemanticsError);
+  });
+
+  it('rejects identical unit text in different coding schemes', () => {
+    expect(() => roiAcrossParsedMappings([
+      { first: 0, last: 0, units: [coded] },
+      { first: 1, last: 1, units: [{ ...coded, scheme: '99LOCAL' }] },
+    ])).toThrow(RoiSemanticsError);
+  });
+
+  it('rejects the same coded unit across unrelated quantity definitions', () => {
+    expect(() => roiAcrossParsedMappings([
+      { first: 0, last: 0, units: [coded], quantity: 'A' },
+      { first: 1, last: 1, units: [coded], quantity: 'B' },
+    ])).toThrow(RoiSemanticsError);
+  });
+
+  it('does not replace overlapping mappings with a misleading modality aggregate', () => {
+    expect(() => roiAcrossParsedMappings([
+      { first: 0, last: 1, units: [coded] },
+      { first: 0, last: 1, units: [coded] },
+    ])).toThrow(RoiSemanticsError);
+  });
+});
 
 describe('ROI unit consistency', () => {
   const disjointSameUnit = {
     present: true,
     valid: true,
     items: [
-      { firstMapped: 0, lastMapped: 0, slope: 1, intercept: 10, unitsCode: 'HU' },
-      { firstMapped: 1, lastMapped: 1, slope: 1, intercept: 20, unitsCode: 'HU' },
+      { firstMapped: 0, lastMapped: 0, slope: 1, intercept: 10, unitsCode: 'HU', codedUnit: { codeValue: 'HU', codingScheme: 'UCUM' } },
+      { firstMapped: 1, lastMapped: 1, slope: 1, intercept: 20, unitsCode: 'HU', codedUnit: { codeValue: 'HU', codingScheme: 'UCUM' } },
     ],
   };
   const disjointDifferentUnits = {
     ...disjointSameUnit,
     items: [
-      { firstMapped: 0, lastMapped: 0, slope: 1, intercept: 10, unitsCode: 'U1' },
-      { firstMapped: 1, lastMapped: 1, slope: 1, intercept: 20, unitsCode: 'U2' },
+      { firstMapped: 0, lastMapped: 0, slope: 1, intercept: 10, unitsCode: 'U1', codedUnit: { codeValue: 'U1', codingScheme: 'UCUM' } },
+      { firstMapped: 1, lastMapped: 1, slope: 1, intercept: 20, unitsCode: 'U2', codedUnit: { codeValue: 'U2', codingScheme: 'UCUM' } },
     ],
   };
 
@@ -107,26 +179,33 @@ describe('ROI unit consistency', () => {
     ).toThrow(RoiSemanticsError);
   });
 
-  it('preserves disjoint mappings with identical units and hand-checks the mean', () => {
+  it('rejects disjoint mappings even when the coded unit matches', () => {
     const transformed = [0, 1].map((stored) => fixtureTransform(stored, disjointSameUnit));
     const semantics = semanticsOf(transformed);
-    const stats = computeRoiStats(
+    expect(() => computeRoiStats(
       transformed.map(({ value }) => value),
-      1,
-      2,
-      fullTwoPixelRect,
-      undefined,
-      (index) => semantics[index]!,
-    );
+      1, 2, fullTwoPixelRect, undefined, (index) => semantics[index]!,
+    )).toThrow(/compatible value unit/);
+  });
 
-    expect(stats).toMatchObject({ count: 2, min: 10, max: 21, mean: 15.5, unit: 'HU' });
+  it('preserves a single coded mapping and hand-checks the mean', () => {
+    const rwvm = {
+      ...disjointSameUnit,
+      items: [{ ...disjointSameUnit.items[0]!, lastMapped: 1 }],
+    };
+    const values = [0, 1].map((stored) => fixtureTransform(stored, rwvm));
+    const semantics = semanticsOf(values);
+    expect(computeRoiStats(
+      values.map(({ value }) => value),
+      1, 2, fullTwoPixelRect, undefined, (index) => semantics[index]!,
+    )).toMatchObject({ count: 2, min: 10, max: 11, mean: 10.5, unit: 'HU' });
   });
 
   it('uses modality units for pixels outside every RWVM range', () => {
     const rwvm = {
       present: true,
       valid: true,
-      items: [{ firstMapped: 0, lastMapped: 0, slope: 1, intercept: 10, unitsCode: 'U1' }],
+      items: [{ firstMapped: 0, lastMapped: 0, slope: 1, intercept: 10, unitsCode: 'U1', codedUnit: { codeValue: 'U1', codingScheme: 'UCUM' } }],
     };
     const outside = [1, 2].map((stored) => fixtureTransform(stored, rwvm));
     expect(outside.map(({ transform, unit }) => ({ transform, unit }))).toEqual([
@@ -146,15 +225,15 @@ describe('ROI unit consistency', () => {
     ).toMatchObject({ count: 2, mean: 1.5, unit: 'HU' });
   });
 
-  it('allows RWVM and modality values only when their unit codes agree', () => {
+  it('rejects RWVM and modality values even when their unit codes agree', () => {
     const rwvm = {
       present: true,
       valid: true,
-      items: [{ firstMapped: 0, lastMapped: 0, slope: 1, intercept: 10, unitsCode: 'HU' }],
+      items: [{ firstMapped: 0, lastMapped: 0, slope: 1, intercept: 10, unitsCode: 'HU', codedUnit: { codeValue: 'HU', codingScheme: 'UCUM' } }],
     };
     const matching = [0, 1].map((stored) => fixtureTransform(stored, rwvm));
     const matchingSemantics = semanticsOf(matching);
-    expect(
+    expect(() =>
       computeRoiStats(
         matching.map(({ value }) => value),
         1,
@@ -163,11 +242,11 @@ describe('ROI unit consistency', () => {
         undefined,
         (index) => matchingSemantics[index]!,
       ),
-    ).toMatchObject({ count: 2, unit: 'HU' });
+    ).toThrow(RoiSemanticsError);
 
     const different = [0, 1].map((stored) => fixtureTransform(stored, {
       ...rwvm,
-      items: [{ ...rwvm.items[0]!, unitsCode: 'U1' }],
+      items: [{ ...rwvm.items[0]!, unitsCode: 'U1', codedUnit: { codeValue: 'U1', codingScheme: 'UCUM' } }],
     }));
     const differentSemantics = semanticsOf(different);
     expect(() =>
@@ -194,7 +273,7 @@ describe('ROI unit consistency', () => {
     const rwvm = {
       present: true,
       valid: true,
-      items: [{ firstMapped: 0, lastMapped: 0, slope: 1, intercept: 10, unitsCode: 'gray' }],
+      items: [{ firstMapped: 0, lastMapped: 0, slope: 1, intercept: 10, unitsCode: 'gray', codedUnit: { codeValue: 'gray', codingScheme: 'UCUM' } }],
     };
     const transformed = [0, 1].map((stored) => fixtureTransform(stored, rwvm, voiLut));
     const semantics = semanticsOf(transformed);
@@ -237,6 +316,6 @@ describe('ROI unit consistency', () => {
     ];
     expect(() =>
       computeRoiStats([10, 20], 1, 2, fullTwoPixelRect, undefined, (index) => semantics[index]!),
-    ).toThrow(/no unit code/);
+    ).toThrow(/valid mapping and coded unit/);
   });
 });

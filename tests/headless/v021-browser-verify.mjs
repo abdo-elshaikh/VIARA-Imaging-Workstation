@@ -608,8 +608,8 @@ try {
   await loadRoiFixture(roiSameUnitsFile);
   const sameUnitReadout = await drawUnitRoi('Rect ROI', 8, 16, 56, 48);
   check(
-    'IMG-01 disjoint mappings with the same unit remain measurable',
-    sameUnitReadout.includes('15.5 mg/ml'),
+    'IMG-01 disjoint mappings with the same unit but unproven quantity identity are rejected',
+    isMixedUnitRejection(sameUnitReadout),
     sameUnitReadout.replace(/\n/g, ' | ').slice(0, 180),
   );
 

@@ -45,6 +45,8 @@ export interface RwvmItem {
   label?: string;
   unitsCode?: string;
   unitsMeaning?: string;
+  /** Coded identity for ROI; never synthesized from the display meaning. */
+  codedUnit?: { codeValue: string; codingScheme: string };
 }
 
 export interface RwvmInfo {
@@ -816,7 +818,13 @@ export function transformMeasuredValue(
   raw: number,
   input: MeasuredValueInput,
 ): MeasuredValue {
-  const reps = computePixelRepresentations(raw, input);
+  return selectMeasuredValue(computePixelRepresentations(raw, input), input);
+}
+
+function selectMeasuredValue(
+  reps: PixelRepresentations,
+  input: MeasuredValueInput,
+): MeasuredValue {
   if (input.rwvmInfo?.present && input.rwvmInfo.valid) {
     if (reps.realWorld.status === 'mapped' && reps.realWorld.value !== null) {
       return {
@@ -849,6 +857,29 @@ export function transformMeasuredValue(
     unit: input.modality === 'CT' ? 'HU' : 'val',
     transform: 'modality',
   };
+}
+
+/**
+ * ROI requires stricter evidence than the legacy pixel-probe readout.
+ * Within this single-frame path, object identity identifies exactly one
+ * parsed mapping item. Different items are never treated as equivalent
+ * quantities based only on their unit text (or even a matching coded unit).
+ */
+export function transformRoiMeasuredValue(
+  raw: number,
+  input: MeasuredValueInput,
+): MeasuredValue & { rwvmMapping?: RwvmItem; invalidRwvm?: boolean } {
+  const reps = computePixelRepresentations(raw, input);
+  const result = selectMeasuredValue(reps, input);
+  if (reps.realWorld.status === 'invalid') return { ...result, invalidRwvm: true };
+  if (reps.realWorld.status !== 'mapped') return result;
+  const stored = reps.stored!;
+  const mapping = input.rwvmInfo?.items?.find(
+    (item) => stored >= item.firstMapped && stored <= item.lastMapped,
+  );
+  return mapping?.codedUnit && Number.isFinite(result.value)
+    ? { ...result, rwvmMapping: mapping }
+    : { ...result, invalidRwvm: true };
 }
 
 function readRwvmFloat(item: dicomParser.DataSet, tag: string): number | undefined {
@@ -892,6 +923,7 @@ function parseRwvmItemList(
 
     let unitsCode: string | undefined;
     let unitsMeaning: string | undefined;
+    let codedUnit: RwvmItem['codedUnit'];
     const unitsSeq = sequenceItems(item, 'x004008ea');
     if (unitsSeq.length > 0) {
       unitsCode =
@@ -899,6 +931,14 @@ function parseRwvmItemList(
         unitsSeq[0]!.string('x00080104')?.trim() ||
         undefined;
       unitsMeaning = unitsSeq[0]!.string('x00080104')?.trim() || undefined;
+      const codeValue = unitsSeq[0]!.string('x00080100')?.trim();
+      const codingScheme = unitsSeq[0]!.string('x00080102')?.trim();
+      // Restrict quantitative ROI to the supported short-Code-Value form.
+      const validSh = (value: string | undefined): value is string =>
+        !!value && value.length <= 16 && !/[\\\x00-\x1f\x7f]/.test(value);
+      if (unitsSeq.length === 1 && validSh(codeValue) && validSh(codingScheme) && unitsMeaning) {
+        codedUnit = { codeValue, codingScheme };
+      }
     }
 
     if (hasLutData && slope === undefined) {
@@ -962,6 +1002,7 @@ function parseRwvmItemList(
       label,
       unitsCode,
       unitsMeaning,
+      ...(codedUnit ? { codedUnit } : {}),
     });
   }
 
@@ -1023,20 +1064,29 @@ export function parseRwvmSequence(
   const perFrame = sequenceItems(dataSet, 'x52009230')[frameIndex0];
   if (perFrame) {
     const pfItems = sequenceItems(perFrame, 'x00409096');
-    if (pfItems.length > 0) {
-      return parseRwvmItemList(pfItems, pixelRepresentation, 'per-frame-functional-group');
+    if (perFrame.elements['x00409096']) {
+      const source = 'per-frame-functional-group';
+      return pfItems.length > 0
+        ? parseRwvmItemList(pfItems, pixelRepresentation, source)
+        : { present: true, valid: false, source, error: 'RWVM Sequence has no valid items.' };
     }
   }
   const shared = sequenceItems(dataSet, 'x52009229')[0];
   if (shared) {
     const shItems = sequenceItems(shared, 'x00409096');
-    if (shItems.length > 0) {
-      return parseRwvmItemList(shItems, pixelRepresentation, 'shared-functional-group');
+    if (shared.elements['x00409096']) {
+      const source = 'shared-functional-group';
+      return shItems.length > 0
+        ? parseRwvmItemList(shItems, pixelRepresentation, source)
+        : { present: true, valid: false, source, error: 'RWVM Sequence has no valid items.' };
     }
   }
   const topItems = sequenceItems(dataSet, 'x00409096');
-  if (topItems.length > 0) {
-    return parseRwvmItemList(topItems, pixelRepresentation, 'top-level');
+  if (dataSet.elements['x00409096']) {
+    const source = 'top-level';
+    return topItems.length > 0
+      ? parseRwvmItemList(topItems, pixelRepresentation, source)
+      : { present: true, valid: false, source, error: 'RWVM Sequence has no valid items.' };
   }
   return { present: false, valid: true };
 }
