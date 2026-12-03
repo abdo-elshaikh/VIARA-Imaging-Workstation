@@ -1,15 +1,20 @@
-# FINAL RELEASE BLOCKERS (v0.2.0 P6 update)
+# FINAL RELEASE BLOCKERS (v0.2.1 update, 2026-12-03)
 
-**Date:** 2026-12-02 (v0.2.0 P6 + re-baseline). **Final dist:** `apps/viewer/dist/assets/index-C4je0Y11.js`,
-md5 `793c4030019f3d0aeed9575e0f18b67a`,
-sha256 `b88f7e54819e2f13c880718e0da3076b1222e89502ab91c620c59b831ee1eed2`.
-**AppImage (v0.2.0):** `apps/desktop/release/VIARA Desktop Workstation-0.2.0.AppImage`,
-128,926,219 bytes, md5 `6b2e69f57740dc299095fce2ebb36a0b`.
+**Date:** 2026-12-03 (v0.2.1 candidate `cae3015` on branch
+`qualification/v0.2.1-roi`; product commit `f119369`). **Final dist:**
+`apps/viewer/dist/assets/index-CXUqWbG6.js`,
+md5 `9c339513f5b11277a496d36d1b7304dc`,
+sha256 `f302401d1653ce09d422bcca469b3d5df7ea538b989db5657d01b2891e662ea4`.
+**AppImage (v0.2.1):** CI-built from `f119369` (run 47109638473),
+sha256 `86767041b8fadd0b578a4dd11b7bae9242b9aafd1f312c9962b2492ae3ec375c`,
+128,473,208 bytes.
 **Decision:** ENGINEERING_PROTOTYPE_ONLY — see `FINAL_PRODUCT_ACCEPTANCE_REPORT.md`.
 Supersedes `docs/validation/independent-audit/FINAL_RELEASE_BLOCKERS.md` (first audit,
 17 blockers B-01…B-17, all but B-16 since closed and re-verified). This file was
-rewritten in Phase 5 and updated in v0.2.0 P6: the header, the BL-02 / BL-03 /
-BL-05 / BL-06 statuses, and the residuals are now the current state.
+rewritten in Phase 5, updated in v0.2.0 P6, and updated again here for the
+v0.2.1 candidate: the header, the BL-02 / BL-03 / BL-06 statuses, and the
+native-qualification subsection are now the current state. The v0.2.0 P6
+paragraphs are preserved below as dated history where marked.
 
 ## What "blocker" means here
 
@@ -32,24 +37,48 @@ status below.
 - **Effect:** the product must not be presented or used as clinically/diagnostically
   ready, in any mode including Patient Viewer.
 
-### BL-02 — Windows installer & Desktop Packaging (Windows: 0.2.0 PENDING-ARTIFACT; 0.1.0 built + verified on Windows host, Release asset)
-- **Status:** OPEN (not closed by P6). **Source:** B-16 (2 rows REOPENED in
+### BL-02 — Windows installer & Desktop Packaging (v0.2.1: BUILT in CI, NOT natively qualified)
+- **Status:** OPEN (not closed by v0.2.1). **Source:** B-16 (2 rows REOPENED in
   `audit/PRIOR_FINDINGS_STATUS.csv`; completion `Current Verification`
   FIXED_AND_VERIFIED is carried, not re-probed here).
-- The v0.2.0 installer was NOT built in this VM (PENDING-ARTIFACT — see the
-  paragraph below). The v0.1.0 installer was built on the user's Windows host via
-  `electron-builder --win nsis` and is recorded by hash only:
-  `VIARA Desktop Workstation-0.1.0-setup.exe`, 124,139,168 bytes,
+- **v0.2.1 (current):** the installer is BUILT in CI from candidate `f119369`
+  (Package Windows installer run 47109386770, `success`):
+  `VIARA Desktop Workstation-0.2.1-setup.exe`, 124,308,146 bytes,
+  sha256 `c8cb4f093499e7d61bf778b92368c4f5e70bc49e532abadd38d69e01fa5c39f3`,
+  blockmap sha256 `7159e548f31388088b707510bd04b8f6b5c52f2c1294aad07beaa71af932e734`.
+  The artifact exists as a CI run artifact; it is NOT IN REPO and has NOT been
+  installed or tested on a real Windows machine. The CI job covered the NSIS
+  build + a clean hosted install check only. BL-02 stays OPEN because native
+  qualification is BLOCKED — see the Native qualification subsection below
+  (clean desktop, real install, ordinary-user use, native dialogs,
+  upgrade/rollback, settings + measurements persist, uninstall/reinstall,
+  screenshots + run logs — all awaiting the user's Windows machine).
+- **Linux side (v0.2.1, current):** the AppImage 0.2.1 is BUILT in CI from
+  `f119369` (Package Linux AppImage run 47109638473, `success`):
+  128,473,208 bytes, sha256
+  `86767041b8fadd0b578a4dd11b7bae9242b9aafd1f312c9962b2492ae3ec375c`.
+  The workflow verified build + extraction + startup headlessly. A real
+  X11/Wayland desktop run is BLOCKED — the user's Linux box is in "starting"
+  state.
+- **v0.2.0 history (dated 2026-12-02, preserved):** the v0.2.0 installer was
+  NOT built in this VM (PENDING-ARTIFACT). The v0.1.0 installer was built on
+  the user's Windows host via `electron-builder --win nsis` and is recorded by
+  hash only: `VIARA Desktop Workstation-0.1.0-setup.exe`, 124,139,168 bytes,
   sha256 `985a4ad89df7eb9ba19c9772dd0e30b4ded7f92d6fd2f62a479fa2715c23ec65`
   (see `VIARA/release-manifest.json`, `artifacts.windowsInstaller010.status: BUILT_AND_VERIFIED_WINDOWS_HOST`).
   The artifact is NOT IN REPO, but it was built natively on the user's Windows host
   from c0e005b and smoke/IPC/nav-tested there (exit 0, 15/15, 7/7), then uploaded as a
   GitHub Release v0.1.0 asset (asset entry not independently confirmed from this VM).
   v0.1.0 B-16 is closed by the user's own evidence. It is a DIFFERENT, OLDER build
-  from the 0.2.0 RC. The v0.2.0 installer is still PENDING-ARTIFACT — that is what
-  keeps BL-02 OPEN.
-- **Linux side (this VM):** the AppImage 0.2.0 WAS re-packed in the re-baseline pass from the new qualified
-  dist (`index-C4je0Y11.js`) — 128,926,219 bytes, md5 `6b2e69f5…`, embedded viewer-dist
+  from the 0.2.0 RC. The v0.2.0 installer was later built natively on the user's
+  Windows host (`VIARA Desktop Workstation-0.2.0-setup.exe`, 124,162,792 bytes,
+  sha256 `a7260024ffb25443de9ef8beb5b9c1b740733ef4bbc7edda3ca87c9f5e75d161`,
+  blockmap sha256 `7efac1e84450678d4ec5f009450e4361a6793a27d3168d8ef3b0631e9af5deb0`;
+  smoke exit 0, IPC 15/15, navigation 7/7) — hash-only evidence, binary never
+  independently verified from this VM.
+- **Linux side (v0.2.0 history, dated 2026-12-02, preserved):** the AppImage
+  0.2.0 WAS re-packed in the re-baseline pass from the then-qualified dist
+  (`index-C4je0Y11.js`) — 128,926,219 bytes, md5 `6b2e69f5…`, embedded viewer-dist
   byte-identical to `apps/viewer/dist/`, smoke exit 0, IPC 15/15, upgrade 0.1.0 →
   0.2.0 → 0.1.0 + rollback PASS. The v0.1.0 AppImage is retained unchanged as the
   upgrade/rollback reference (re-hashed by P6: same sha256/md5/bytes).
@@ -57,15 +86,28 @@ status below.
 - **Windows packaging remains BLOCKED in this VM:** Wine 9.0 64-bit exists but
   `wine32:i386` is missing and uninstallable (verified repeatedly; P5 proved
   `electron-builder --win nsis` hangs at the NSIS step until timeout). It was NOT
-  attempted in Phase 5 and NOT re-attempted in P6.
-- **Closes when:** the installer artifact itself is verified (hash match against
-  the recorded sha256 + smoke/IPC/navigation checks on a Windows machine).
+  attempted in Phase 5 and NOT re-attempted in P6. (Superseded for building by
+  the CI packaging workflows; native verification is the open item.)
+- **Closes when:** the installer artifact itself is verified on a real Windows
+  machine (hash match against the recorded sha256 + clean install,
+  ordinary-user use, native dialogs, upgrade/rollback, settings + measurements
+  persist, uninstall/reinstall, screenshots + run logs).
 
-### BL-03 — Vulnerability disposition (CLOSED in Phase 5, re-confirmed in P6)
-- **Status:** **CLOSED.** P6 fresh OSV scan 2026-12-02T14:21:35Z
-  (`audit/remediation/osv-scan-results.json`, synced to
+### BL-03 — Vulnerability disposition (CLOSED in Phase 5, re-confirmed in P6, re-scanned for v0.2.1)
+- **Status:** **CLOSED.** v0.2.1 fresh OSV scan 2026-12-03 (see
+  `audit/remediation/osv-scan-results.json`, synced to
   `VIARA/validation/osv-scan-results.json`):
-  **viewer 0/269, desktop 0/266 — 0 hits total.**
+  **viewer 0/269, desktop 0/266 — 0 hits total**, and CI security scan run
+  47038781697 `success` on candidate `f119369`. (The P6 scan 2026-12-02T14:21:35Z
+  was also viewer 0/269, desktop 0/266; the lockfiles are unchanged since P6 —
+  their sha256 matches the manifest.)
+- **Discrepancy note (2026-12-03):** the manifest
+  (`verification.osvVulnerabilityScan`) records viewer `0/268`, desktop
+  `0/265`. That is a denominator difference of 1 per scope against the scan
+  evidence: the same script on the same lockfiles (sha256 verified against
+  the manifest) queries 269/266 packages. The 0-hit conclusion is identical
+  under both countings. Manifest correction pending (one-line fix, follow-up
+  commit — not done in this docs pass).
 - What happened: the pre-override re-scan found 19 advisories in 2 dev-only
   desktop packages (minimatch ×2 MODERATE, tar ×17 — 16 new tar advisories had
   appeared in OSV in one day). The call sites were re-probed from the installed
@@ -93,7 +135,7 @@ status below.
   Live hospital PACS, live portal launch, physical GPU workstations, and real
   clinical patient datasets remain external to this offline engineering workspace.
 
-### BL-06 — Evidence register stale for the final dist (CLOSED in Phase 5, re-confirmed in P6)
+### BL-06 — Evidence register stale for the final dist (CLOSED in Phase 5, re-confirmed in P6, re-aligned for v0.2.1)
 - **Status:** **CLOSED.** The Phase 5 merge (`completion/phase5/merge-registers.py`)
   closed the RB-D C-1 divergence: `MASTER_FINDINGS_REGISTER.csv` ==
   `REMEDIATION_REGISTER.csv` on all six `Current *` columns for all 69 rows
@@ -101,13 +143,50 @@ status below.
   registers (`completion/v020/p6/reconcile-registers-p6.py`; 74 rows, divergence
   still 0) and re-synced the `audit/` copies from the reconciled `VIARA/` copies
   (they had drifted: the `audit/` copies still held the 69-row state). The
-  acceptance report body names the v0.2.0 qualified dist `index-C4je0Y11.js` (re-baselined;
-  the P6 dist was `index-Cd98pKR2.js`), and `VIARA/SHA256SUMS` was regenerated from the final state (`sha256sum -c`
-  passes on the in-repo entries). All 7 CSV registers and this report now trace
-  exact artifacts for `index-C4je0Y11.js` and the re-packed AppImage 0.2.0
-  (md5 `6b2e69f5…`). Caveat, stated plainly: the dist and the AppImage are
-  gitignored build outputs, verifiable in this VM / staging layout, not committed
-  to the repo; the Windows installer 0.2.0 is traced as PENDING-ARTIFACT (see BL-02).
+  v0.2.1 alignment (2026-12-03, docs commit on top of `cae3015`) appended an
+  identical `V021_Note` column to both registers in both locations (74 rows,
+  divergence still 0) and updated the v0.2.1 findings register
+  (`VIARA/validation/V021_INDEPENDENT_FINDINGS_REGISTER.csv`, 12 rows) to the
+  `f119369` evidence. The acceptance report body names the v0.2.0 qualified dist
+  `index-C4je0Y11.js` (re-baselined; the P6 dist was `index-Cd98pKR2.js`) as
+  history, and its v0.2.1 addendum names the current candidate dist
+  `index-CXUqWbG6.js` (md5 `9c339513…`); `VIARA/SHA256SUMS` was regenerated
+  from the final state (`sha256sum -c` passes on the in-repo entries) and
+  `VIARA/validation/V021_SHA256SUMS` from LF bytes (60 OK, 2 absent gitignored
+  installer files). All 7 CSV registers and this report now trace exact
+  artifacts for `index-CXUqWbG6.js` and the CI-built v0.2.1 packages.
+  Caveat, stated plainly: the dist and the AppImage are gitignored build
+  outputs, verifiable in this VM / staging layout, not committed to the repo;
+  the Windows installer 0.2.1 is traced as BUILT_IN_CI (see BL-02), not
+  natively verified.
+
+## Native qualification (v0.2.1, BLOCKED — recorded 2026-12-03)
+
+The v0.2.1 packages are CI-built and headless-verified only. The following
+native qualification is **BLOCKED / awaiting the user's machines** — it cannot
+be done from this VM and has not been done anywhere yet:
+
+- **Native Windows (user's Windows machine):** clean desktop, real install of
+  the v0.2.1 installer (sha256 `c8cb4f09…`, run 47109386770), ordinary-user use,
+  native dialogs, DICOM import / MPR / measurement / export, offline behavior,
+  upgrade/rollback (v0.2.0 → v0.2.1 → v0.2.0), settings + measurements
+  persist, uninstall/reinstall, screenshots + run logs.
+- **Native Linux (user's Linux desktop box, currently in "starting" state):**
+  wake a real desktop box and run the v0.2.1 AppImage (sha256 `86767041…`,
+  run 47109638473) on a real X11/Wayland desktop — DICOM import, MPR, offline
+  operation, upgrade/rollback, preference preservation, removal, reinstallation.
+- **Visual / Clinical (user + independent qualified reviewers):** review of the
+  real app with real CT/MRI/X-ray images, including human-factors validation
+  (IEC 62366-1). Synthetic phantom screenshots are not a substitute.
+
+**Permanent barriers (user's rules, standing):**
+
+- The package is **unsigned** (no code-signing certificate; see BL-04).
+- **No clinical / regulatory / PACS / GPU validation** — Gate H FAIL stands.
+- **No publishing and no draft update until native qualification is complete
+  or documented as BLOCKED.** The existing unpublished v0.2.1 draft and the
+  v0.2.0 assets are untouched; the CI-built v0.2.1 installer/AppImage exist
+  only as Actions run artifacts.
 
 ## Non-blocking residuals (do NOT block ENGINEERING_PROTOTYPE_ONLY, recorded for the next wave)
 

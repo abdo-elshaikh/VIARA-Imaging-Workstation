@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-02T22:49:30.341Z",
+  "generated": "2026-12-03T15:56:33.824Z",
   "method": "OSV API v1 querybatch (https://api.osv.dev/v1/querybatch), one batch per lockfile; exact locked name@version from package-lock.json",
   "npmAuditBlocked": "npm audit blocked in this VM: 403 policy_denied on registry.npmjs.org (viewer --omit=dev, full, desktop); npm audit --offline prints \"found 0 vulnerabilities\" with no advisory data — NOT used as evidence",
   "scopes": [

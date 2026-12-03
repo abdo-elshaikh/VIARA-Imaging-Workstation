@@ -1,5 +1,72 @@
 # FINAL PRODUCT ACCEPTANCE REPORT — VIARA Imaging Workstation (v0.2.0 P6 update)
 
+## v0.2.1 addendum — qualification candidate (2026-12-03)
+
+This addendum is the current-candidate record. The v0.2.0 P6 body below is
+preserved as history; where the two disagree, this addendum governs.
+
+- **Candidate branch:** `qualification/v0.2.1-roi`. **Product commit:**
+  `f1193697ca7429da1c9fb877130734387e9c91e0` (merge `df01a6a54d9901b3a109929ed038df15a1fb9daa`
+  of Phase 1 prep `9e4fcb8` + ROI-guard candidate `61628343e9a76bf7e0119369e3bccfea957e52e1`,
+  plus the test-only canvas-pixels patch). **Docs commit:**
+  `cae30158a382d0764d889d708dbf834d85d4c3ab` (manifest refresh only — no product,
+  test, or workflow code changed). GitHub `main` is still at `02f46fa`; this
+  candidate has not been merged to `main`.
+- **Qualified dist:** `apps/viewer/dist/assets/index-CXUqWbG6.js`, 5,090,224 bytes,
+  md5 `9c339513f5b11277a496d36d1b7304dc`,
+  sha256 `f302401d1653ce09d422bcca469b3d5df7ea538b989db5657d01b2891e662ea4`;
+  CSS `index-CFVKzOvY.css`, 41,511 bytes, md5 `fe988bdbb7b3c1e6f44b4001bcdeae0a`.
+  Fresh local rebuild from `f119369` is byte-identical (deterministic build).
+- **Verification on the candidate (all fresh):** Vitest **904/904** (57 files);
+  headless harnesses **405/405** (C 33, E 34, F 37, flip-rotate 35, phase2 34,
+  wave2 64, wave4 59, modes 25, remediation 26, cache-eviction 7,
+  v021-browser 20, v021-visual-DPR 15, import-integrity 16) + D-probe 19/19;
+  Python validators **120/120**; TypeScript 0 errors; `build:verified` + mount
+  gate PASS. GitHub Actions on `f119369`: CI run 47038669558, build-verify
+  run 47038707993, browser regression runs 47037342453 and 47038746087 (two
+  consecutive successes), security scan run 47038781697 — all `success`.
+  OSV **0/269 + 0/266** (CI security scan 47038781697; the manifest records
+  268/265 — denominator differs by 1 per scope, see BL-03; the 0-hit
+  conclusion is identical). Design probe 37/37
+  carried from v0.2.0 (no design change since).
+- **Packages (CI-built from `f119369`, not natively qualified):** Windows
+  installer sha256 `c8cb4f093499e7d61bf778b92368c4f5e70bc49e532abadd38d69e01fa5c39f3`,
+  124,308,146 bytes, run 47109386770; blockmap sha256
+  `7159e548f31388088b707510bd04b8f6b5c52f2c1294aad07beaa71af932e734`; Linux
+  AppImage sha256 `86767041b8fadd0b578a4dd11b7bae9242b9aafd1f312c9962b2492ae3ec375c`,
+  128,473,208 bytes, run 47109638473. Both exist as CI run artifacts only;
+  neither has been installed or run on a real Windows/Linux desktop.
+- **Provenance:** release-provenance run 47114256666 `success` on `f119369`
+  (attested the f119369 manifest). It does NOT cover the `cae3015` manifest;
+  re-attestation on `cae3015` is pending (watch armed).
+- **Decision unchanged: ENGINEERING_PROTOTYPE_ONLY, Gate H FAIL.** The
+  candidate is not approved for clinical/diagnostic use or production release.
+  Native qualification is BLOCKED — see `RELEASE_BLOCKERS.md` (BL-02 and the
+  Native qualification subsection): clean-desktop Windows install,
+  ordinary-user use, native dialogs, upgrade/rollback, settings + measurements
+  persist, uninstall/reinstall, screenshots + run logs; real X11/Wayland
+  desktop AppImage run; real CT/MRI/X-ray visual review + human-factors
+  validation. Permanent barriers: unsigned package; no
+  clinical/regulatory/PACS/GPU validation; no publishing or draft update until
+  native qualification is complete or documented as BLOCKED.
+
+### Current-candidate reproduction commands
+
+```bash
+md5sum apps/viewer/dist/assets/index-CXUqWbG6.js
+# expect 9c339513f5b11277a496d36d1b7304dc
+cd apps/viewer && npx tsc -b --force && npm test   # expect 0 errors; 904/904, 57 files
+# Headless sweep on the candidate dist: expect 405/405 + 120/120 Python
+# (see completion/v021-phase1/MERGE-REPORT.md for the harness list)
+node audit/remediation/osv-scan.mjs            # viewer 0/269, desktop 0/266
+cd VIARA && sha256sum -c SHA256SUMS                   # in-repo entries all OK
+cd ../VIARA/validation && sha256sum -c V021_SHA256SUMS  # 60 OK, 2 absent gitignored installer files
+```
+
+The v0.2.0 "Exact commands" block near the end of this file is the v0.2.0
+record (dist `index-C4je0Y11.js`, 873/873, 370/370, 108/108) — do not use it
+as the current-candidate commands.
+
 **Date:** 2026-12-02 (v0.2.0 P6). **Updated by:** P6 release-reconciliation agent
 (did not build this code and did not write the GitHub commits). This update
 supersedes the Phase 5 header figures: the final dist, the AppImage, the

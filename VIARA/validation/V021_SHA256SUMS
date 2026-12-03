@@ -12,6 +12,12 @@
 # bytes and did NOT verify their own HEAD (18 mismatches); do not repeat
 # that: regenerate from committed bytes or on a Linux host, never from a
 # CRLF working tree.
+# 2026-12-03 docs alignment (candidate cae3015): hash lines regenerated for
+# README.md, V021_FINAL_ACCEPTANCE_REPORT.md, V021_INDEPENDENT_FINDINGS_REGISTER.csv,
+# V021_RELEASE_PROVENANCE.json, audit/remediation/osv-scan-results.json; the
+# installer/blockmap lines now record the CI-built v0.2.1 hashes c8cb4f09… /
+# 7159e548… (run 47109386770) — the old d58f1d61… / a82b5669… values were
+# built-from-dirty-worktree artifacts, disqualified by the provenance record.
 2431c3a4d8452bd14d20ae007f8d3c3d8fed71b773434b51cc049e9fe27cb137  .github/workflows/browser-regression.yml
 1388b416a3a00214056a1f7c53c21a0bf18b36107331a5266628fbf8599c4953  .github/workflows/build-verify.yml
 53ca2604c5c29044c358c812d002dcd7c550e5233a1fb389eb063ee8ad82115f  .github/workflows/ci.yml
@@ -50,9 +56,9 @@ dc97692dcb38e66b9154b64a4a408022643b26583dc11dc04ed496c0099cd29e  apps/viewer/sr
 e05272dd9a6e062d444cbb18e6f45b1a1508fdf281f67e668bed23d378402c83  artifacts/validation/v021-soak-results.json
 7fab2c8b19e61ed07719d135b0ed574624349639c6dfef3332aa0ff4319573df  artifacts/validation/v021-visual-metrics.json
 f9e9ab45e657036ede5eb2ffd6fbbdc1db587cf605815a4229686f2d34d28f96  audit/remediation/osv-scan.mjs
-bb2d409cfe832c905b3ab74e013879c25fd3306f31381d7f81987608d4da2d10  audit/remediation/osv-scan-results.json
+f72272263fc833be2dbd07f62805dc413e41f28b73699fc52f657e849ade4c2d  audit/remediation/osv-scan-results.json
 3e84969c7cf90c519988eb4dea616e2308f92916afe74fe77e5633f25d7c42a6  docs/validation/DICOM_CONFORMANCE_STATEMENT.md
-cfe18746523aa8e482b57e527bf633caea42fba289b801f35fd499ff167b9e8c  README.md
+3df0bbd6ad4b07ec2fbe53651d7bba39a24146b78e02388b43f5902f8da28b7e  README.md
 cef15defd8bcd2a35fef3fd9f2f4933a29062020dcecd67962d9fd39d6ea1208  scripts/download-qualified-viewer-dist.mjs
 9795d9f4b6e63c2331a5d54e3281c3f4a7728b80b3084fca92781a335d9ce918  scripts/mount-gate.mjs
 450b1b74b8e26640b4797da851e1359458ef649eb4431a690a6f868de63424af  scripts/test-mount-gate.mjs
@@ -61,15 +67,15 @@ ae00d0bbdde3dd090dde41aef0d46f94045757f15874e104da3b094ae6e81124  scripts/test-r
 7fc78b50f214b8dc8fe699e942dfa93ff1a130c4077b3a759a0431fecb4e6ffa  tests/headless/v021-browser-verify.mjs
 612cd4ef8cf3729f6c06af6416e7f707ae7837be202090ad79a8830e4fe9e9dc  tests/headless/v021-orthanc-stow-verify.mjs
 6ad90fc97db0abdc0344d4a49b757aee84a22a096248d93e8c8041edb898ef73  tests/headless/v021-soak-and-benchmark.mjs
-d58f1d61710b0fa2cab294ff8fff8190c0c88b3556ad7ba479eb60b923944b33  VIARA/builds/windows/VIARA Desktop Workstation-0.2.1-setup.exe
-a82b566975a2b99abdceb95d10977eb5007bbdeac9cffecccb2eba92c956e46e  VIARA/builds/windows/VIARA Desktop Workstation-0.2.1-setup.exe.blockmap
+c8cb4f093499e7d61bf778b92368c4f5e70bc49e532abadd38d69e01fa5c39f3  VIARA/builds/windows/VIARA Desktop Workstation-0.2.1-setup.exe
+7159e548f31388088b707510bd04b8f6b5c52f2c1294aad07beaa71af932e734  VIARA/builds/windows/VIARA Desktop Workstation-0.2.1-setup.exe.blockmap
 ba1e3459736fe660fcd444cacf9789ce6834c3d765e415809a94794b9ee09dc1  VIARA/validation/V021_CI_RECOVERY_REPORT.md
 a31080a1dd28bccae9e54a6e3dd940e567704866c87bc6d686cf0e58c9a3963c  VIARA/validation/V021_DEFLATE_CONFORMANCE_AND_RESOURCE_TESTS.md
-b1f0e8cc2b219e3e0d726fda98a2a986dc79dc72c86a0ccffa0868c0daf34a31  VIARA/validation/V021_FINAL_ACCEPTANCE_REPORT.md
-4564c4af4b6193368bd771ee1063d60117bd8584428ca5bb3f1d25bac77f8adf  VIARA/validation/V021_INDEPENDENT_FINDINGS_REGISTER.csv
+432f335d22553e299e06b80faa1117dd2ea71cb1c7468fb3a51aee29b72cf441  VIARA/validation/V021_FINAL_ACCEPTANCE_REPORT.md
+5b1fbcce4050389c1d8aaa99cb282e984421efe34aae730f14d292220a823950  VIARA/validation/V021_INDEPENDENT_FINDINGS_REGISTER.csv
 fd9b0032e0f855829cc9d2079ac16fd944a9e6e83ae655cd9581a26bca4a23c3  VIARA/validation/V021_LUT_AND_PIXEL_PADDING_VALIDATION.md
 32a1bc5cb66e8b28c13f12f0c2b563c1ad3d4a164d8a24e2bf187fb7e20b58bc  VIARA/validation/V021_MEMORY_SOAK_REPORT.md
-a90f219953362694cb3289ee9758081a4e477d1873a707dd156e3929e97266c3  VIARA/validation/V021_RELEASE_PROVENANCE.json
+ceadd90ac7522ea42a872c93f1f7c20c55a1a187df47bf09b777f379160206a3  VIARA/validation/V021_RELEASE_PROVENANCE.json
 95486f86436bbb4dea173d1cf8877cdaa64cb575af30a45c54168f69fc50c29c  VIARA/validation/V021_RWVM_STANDARD_CONFORMANCE.md
 47ea37116a96d572cc8648eae7f3c90beb01b849fcfdce2c8329a3c68bfb36a9  VIARA/validation/V021_STOW_PERSISTENCE_VALIDATION.md
 d576658aea52fc16bd5c2db78c6d25e52eb2fc67e50c7637cd35056c4bf0f681  VIARA/validation/V021_TEST_QUALITY_AUDIT.md
