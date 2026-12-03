@@ -212,7 +212,18 @@ try {
       await sleep(250);
     }
     const p = path.join(TMP, `${name}.png`);
-    await viewportCanvas.screenshot({ path: p });
+    // Element screenshots still composite sibling HTML painted above the
+    // canvas. GitHub attempt 1 differed only in the status badge, cardinal
+    // labels and scale bar; their text antialiasing changed on the same view.
+    // Hide only those presentation elements during capture. Keep every
+    // image pixel and the zero-diff restore assertion. Orientation labels
+    // remain visible for the separate expectMarkers() UI checks.
+    await viewportCanvas.screenshot({
+      path: p,
+      style: `.viewport-wrap .viewport-status,
+              .viewport-wrap .orientation-marker,
+              .viewport-wrap .scale-indicator { visibility: hidden !important; }`,
+    });
     return p;
   };
   const expectMarkers = async (name, expected) => {
