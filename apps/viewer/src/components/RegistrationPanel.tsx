@@ -69,6 +69,8 @@ interface Props {
   fusionMovingVolume: Volume | null;
   fusionSliceIndex: number;
   fusionBusy: boolean;
+  fusionFixedModality?: string;
+  fusionMovingModality?: string;
   fitMethod?: '3-point-basis' | 'kabsch-svd';
   onFitMethodChange?: (method: '3-point-basis' | 'kabsch-svd') => void;
   fusionMode?: FusionMode;
@@ -106,6 +108,8 @@ export default function RegistrationPanel(props: Props) {
     fusionMovingVolume,
     fusionSliceIndex,
     fusionBusy,
+    fusionFixedModality,
+    fusionMovingModality,
     fitMethod = 'kabsch-svd',
     onFitMethodChange,
     fusionMode = 'alpha',
@@ -373,6 +377,8 @@ export default function RegistrationPanel(props: Props) {
               sliceIndex={fusionSliceIndex}
               blend={fusionBlend}
               mode={fusionMode}
+              fixedModality={fusionFixedModality}
+              movingModality={fusionMovingModality}
               language={lang}
             />
           )}

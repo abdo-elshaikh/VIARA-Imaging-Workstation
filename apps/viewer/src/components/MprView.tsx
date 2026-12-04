@@ -128,6 +128,7 @@ import { getPaddingMask } from '../lib/storedPixelRegistry';
 import { t, type UiLanguage } from '../lib/i18n';
 import type { Voi } from './Viewport';
 import Icon from './Icon';
+import ErrorBoundary from './ErrorBoundary';
 import MprPlaneControls from './MprPlaneControls';
 import ObliqueCprPane from './ObliqueCprPane';
 
@@ -250,7 +251,11 @@ export default function MprView({
     coronal: null,
     sagittal: null,
   });
+  const gridRef = useRef<HTMLDivElement | null>(null);
   const threeDElementRef = useRef<HTMLDivElement | null>(null);
+  const mountGenRef = useRef(0);
+  const threeDGenRef = useRef(0);
+  const refitRafRef = useRef<number | undefined>(undefined);
   const volumeRef = useRef<Volume | null>(null);
   const volumeIdRef = useRef<string | null>(null);
   const crosshairRef = useRef<Vec3 | null>(null);
@@ -478,80 +483,169 @@ export default function MprView({
    * re-centre on the volume).
    */
   const refitViewports = useCallback(() => {
-    try {
-      mprEngineRef.current?.resize();
-    } catch {
-      /* engine gone */
-    }
-    const fit = (vp: VolumeViewport | null) => {
-      if (!vp) return;
+    const engine = mprEngineRef.current as
+      | (ReturnType<typeof createMprRenderingEngine> & { hasBeenDestroyed?: boolean })
+      | null;
+    if (!engine || engine.hasBeenDestroyed) return;
+
+    const applyRefit = () => {
+      const curEngine = mprEngineRef.current as
+        | (ReturnType<typeof createMprRenderingEngine> & { hasBeenDestroyed?: boolean })
+        | null;
+      if (!curEngine || curEngine.hasBeenDestroyed) return;
       try {
-        const cam = vp.getCamera();
-        const focal: Vec3 | null =
-          cam.focalPoint && cam.focalPoint.every((v) => Number.isFinite(v))
-            ? [cam.focalPoint[0], cam.focalPoint[1], cam.focalPoint[2]]
-            : null;
-        const v = vp as unknown as {
-          resetCameraForResize?: () => boolean;
-          resetCamera?: () => boolean;
-        };
-        if (typeof v.resetCameraForResize === 'function') {
-          v.resetCameraForResize();
-        } else if (typeof v.resetCamera === 'function') {
-          v.resetCamera();
-        }
-        if (focal) {
-          const cam2 = vp.getCamera();
-          vp.setCamera({ ...cam2, focalPoint: focal });
-        }
-        vp.render();
+        curEngine.resize(true, false);
       } catch {
-        /* a gone viewport is a no-op */
+        /* engine gone */
       }
+      const fit = (vp: VolumeViewport | null) => {
+        if (!vp) return;
+        try {
+          const cam = vp.getCamera();
+          const focal: Vec3 | null =
+            cam.focalPoint && cam.focalPoint.every((v) => Number.isFinite(v))
+              ? [cam.focalPoint[0], cam.focalPoint[1], cam.focalPoint[2]]
+              : null;
+          const v = vp as unknown as {
+            resetCameraForResize?: () => boolean;
+            resetCamera?: () => boolean;
+          };
+          if (typeof v.resetCameraForResize === 'function') {
+            v.resetCameraForResize();
+          } else if (typeof v.resetCamera === 'function') {
+            v.resetCamera();
+          }
+          if (focal) {
+            const cam2 = vp.getCamera();
+            vp.setCamera({ ...cam2, focalPoint: focal });
+          }
+          vp.render();
+        } catch {
+          /* a gone viewport is a no-op */
+        }
+      };
+      for (const plane of MPR_PLANES) fit(viewportsRef.current[plane]);
+      fit(threeDViewportRef.current);
+      updatePlaneIndices();
     };
-    for (const plane of MPR_PLANES) fit(viewportsRef.current[plane]);
-    fit(threeDViewportRef.current);
-    updatePlaneIndices();
+
+    applyRefit();
+
+    // Post-frame backing-store convergence pass (same hazard as Viewport.tsx):
+    // ContextPoolRenderingEngine skips resize() if _animationFrameSet was already
+    // queued or DOM grid heights settled on the next paint frame.
+    if (typeof requestAnimationFrame !== 'undefined') {
+      if (refitRafRef.current !== undefined && typeof cancelAnimationFrame !== 'undefined') {
+        window.cancelAnimationFrame(refitRafRef.current);
+      }
+      refitRafRef.current = window.requestAnimationFrame(() => {
+        refitRafRef.current = undefined;
+        const curEngine = mprEngineRef.current as
+          | (ReturnType<typeof createMprRenderingEngine> & { hasBeenDestroyed?: boolean })
+          | null;
+        if (!curEngine || curEngine.hasBeenDestroyed) return;
+        const dpr = window.devicePixelRatio || 1;
+        const elements: Array<HTMLDivElement | null> = [
+          ...MPR_PLANES.map((p) => elementRefs.current[p]),
+          threeDElementRef.current,
+        ];
+        const needsSync = elements.some((el) => {
+          if (!el) return false;
+          const canvas = el.querySelector('canvas');
+          if (!canvas) return false;
+          const rect = el.getBoundingClientRect();
+          const targetW = Math.round(rect.width * dpr);
+          const targetH = Math.round(rect.height * dpr);
+          return targetW > 0 && targetH > 0 && (Math.abs(canvas.width - targetW) > 1 || Math.abs(canvas.height - targetH) > 1);
+        });
+        if (needsSync) {
+          applyRefit();
+        }
+      });
+    }
   }, [updatePlaneIndices]);
 
-  // Re-fit after the grid re-lays out (Show/Hide 3D changes pane
-  // sizes). The timeout lets the DOM settle at the new size first.
+  // Re-fit after the grid re-lays out (Show/Hide 3D, Oblique/CPR toggle, language direction).
   useEffect(() => {
     if (phase !== 'ready') return;
-    const t = window.setTimeout(() => refitViewports(), 50);
+    refitViewports();
+    const t = window.setTimeout(() => refitViewports(), 60);
     return () => window.clearTimeout(t);
-  }, [show3d, phase, refitViewports]);
+  }, [show3d, showObliqueCpr, language, phase, refitViewports]);
 
-  // Re-fit on window resize (debounced).
+  // Observe MPR grid and pane container size changes + window resize + fullscreen + DPR.
   useEffect(() => {
+    if (phase !== 'ready') return;
     let t: number | undefined;
-    const onResize = () => {
+    const scheduleRefit = (delayMs = 50) => {
       window.clearTimeout(t);
-      t = window.setTimeout(refitViewports, 150);
+      t = window.setTimeout(refitViewports, delayMs);
     };
+    const onResize = () => scheduleRefit(120);
+    const onFullscreen = () => scheduleRefit(60);
     window.addEventListener('resize', onResize);
+    document.addEventListener('fullscreenchange', onFullscreen);
+
+    const observer =
+      typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver(() => scheduleRefit(30))
+        : null;
+    if (observer) {
+      if (gridRef.current) observer.observe(gridRef.current);
+      for (const plane of MPR_PLANES) {
+        const el = elementRefs.current[plane];
+        if (el) observer.observe(el);
+      }
+      if (show3d && threeDElementRef.current) {
+        observer.observe(threeDElementRef.current);
+      }
+    }
+
+    let dprMql: MediaQueryList | null = null;
+    const onDprChange = () => {
+      attachDprListener();
+      scheduleRefit(30);
+    };
+    const attachDprListener = () => {
+      if (typeof window.matchMedia !== 'function') return;
+      dprMql?.removeEventListener('change', onDprChange);
+      dprMql = window.matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`);
+      dprMql.addEventListener('change', onDprChange);
+    };
+    attachDprListener();
+
     return () => {
+      observer?.disconnect();
+      dprMql?.removeEventListener('change', onDprChange);
       window.removeEventListener('resize', onResize);
+      document.removeEventListener('fullscreenchange', onFullscreen);
       window.clearTimeout(t);
     };
-  }, [refitViewports]);
+  }, [phase, show3d, showObliqueCpr, refitViewports]);
 
   // ---- mount: gate, load, validate, build volume, enable viewports -----
   useEffect(() => {
     if (!ready) return;
     let cancelled = false;
+    const gen = ++mountGenRef.current;
+    const isStale = () =>
+      cancelled ||
+      mountGenRef.current !== gen ||
+      (mprEngineRef.current as unknown as { hasBeenDestroyed?: boolean } | null)
+        ?.hasBeenDestroyed === true;
+
     const run = async () => {
       const imgs = imagesRef.current;
       try {
         await ensureCornerstoneInitialized();
       } catch (err) {
-        if (!cancelled) {
+        if (!cancelled && mountGenRef.current === gen) {
           setErrorMsg(`Cornerstone initialisation failed: ${errorMessage(err)}`);
           setPhase('error');
         }
         return;
       }
-      if (cancelled) return;
+      if (cancelled || mountGenRef.current !== gen) return;
 
       // D5 gate: never construct a volume viewport without WebGL.
       let webgl = false;
@@ -562,7 +656,7 @@ export default function MprView({
         webgl = false;
       }
       if (!webgl) {
-        if (!cancelled) setPhase('webgl-unavailable');
+        if (!cancelled && mountGenRef.current === gen) setPhase('webgl-unavailable');
         return;
       }
       setPhase('loading');
@@ -574,7 +668,7 @@ export default function MprView({
       try {
         for (const img of imgs) {
           const loaded = await imageLoader.loadImage(img.imageId);
-          if (cancelled) return;
+          if (cancelled || mountGenRef.current !== gen) return;
           inputs.push({
             geometry: img.geometry,
             rows: img.rows ?? loaded.rows,
@@ -587,7 +681,7 @@ export default function MprView({
           });
         }
       } catch (err) {
-        if (!cancelled) {
+        if (!cancelled && mountGenRef.current === gen) {
           setErrorMsg(`Could not load slices for MPR: ${errorMessage(err)}`);
           setPhase('error');
         }
@@ -598,14 +692,14 @@ export default function MprView({
       // build nothing. App returns to stack mode (onRefused).
       const result = validateSeriesGeometry(inputs);
       if (!result.ok) {
-        if (!cancelled && !refusedRef.current) {
+        if (!cancelled && mountGenRef.current === gen && !refusedRef.current) {
           refusedRef.current = true;
           onRefusedRef.current({ code: result.errorCode, message: result.message });
         }
         return;
       }
       const vol = result.volume;
-      if (cancelled) return;
+      if (cancelled || mountGenRef.current !== gen) return;
       volumeRef.current = vol;
       setVolume(vol);
 
@@ -640,13 +734,16 @@ export default function MprView({
             imageIds: orderedIds,
           });
           volumeObj = created as unknown as { load?: () => unknown };
-          if (cancelled) {
+          if (cancelled || mountGenRef.current !== gen) {
             if (cache.getVolume(vid)) cache.removeVolumeLoadObject(vid);
             return;
           }
-          volumeObj.load?.();
+          await Promise.resolve(volumeObj.load?.());
         }
-        if (cancelled) return;
+        if (cancelled || mountGenRef.current !== gen) {
+          if (cache.getVolume(vid)) cache.removeVolumeLoadObject(vid);
+          return;
+        }
 
         const engine = createMprRenderingEngine();
         mprEngineRef.current = engine;
@@ -684,11 +781,13 @@ export default function MprView({
           });
         }
         for (const plane of MPR_PLANES) {
+          if (isStale()) return;
           const vpId = mprViewportId(plane);
           tg.addViewport(vpId, MPR_RENDERING_ENGINE_ID);
           const vp = engine.getViewport(vpId) as VolumeViewport;
           viewportsRef.current[plane] = vp;
           await vp.setVolumes([{ volumeId: vid }]);
+          if (isStale()) return;
           vp.setOrientation(ORIENTATION[plane]);
           const v = voiByPlaneRef.current[plane];
           vp.setProperties({
@@ -697,6 +796,7 @@ export default function MprView({
           vp.resetCamera();
           vp.render();
         }
+        if (isStale()) return;
 
         const centre = defaultCrosshairPoint(vol);
         try {
@@ -723,9 +823,9 @@ export default function MprView({
           el?.addEventListener('wheel', wheel, { passive: false });
         }
         updatePlaneIndices();
-        if (!cancelled) setPhase('ready');
+        if (!isStale()) setPhase('ready');
       } catch (err) {
-        if (!cancelled) {
+        if (!cancelled && mountGenRef.current === gen) {
           setErrorMsg(`Could not start the MPR viewports: ${errorMessage(err)}`);
           setPhase('error');
         }
@@ -734,6 +834,11 @@ export default function MprView({
     void run();
     return () => {
       cancelled = true;
+      mountGenRef.current += 1;
+      if (refitRafRef.current !== undefined && typeof cancelAnimationFrame !== 'undefined') {
+        window.cancelAnimationFrame(refitRafRef.current);
+        refitRafRef.current = undefined;
+      }
       for (const plane of MPR_PLANES) {
         const el = elementRefs.current[plane];
         el?.removeEventListener(Enums.Events.CAMERA_MODIFIED, handleCameraModified);
@@ -859,10 +964,18 @@ export default function MprView({
     const vid = volumeIdRef.current;
     if (!el || !vid) return;
     let mounted = true;
+    const gen3d = ++threeDGenRef.current;
+    const isStale3d = () =>
+      !mounted ||
+      threeDGenRef.current !== gen3d ||
+      !mprEngineRef.current ||
+      (mprEngineRef.current as unknown as { hasBeenDestroyed?: boolean })
+        .hasBeenDestroyed === true;
+
     void (async () => {
       try {
         await ensureCornerstoneInitialized();
-        if (!mounted) return;
+        if (isStale3d()) return;
         const engine = mprEngineRef.current;
         if (!engine) return;
         engine.enableElement({
@@ -885,18 +998,23 @@ export default function MprView({
         const vp = engine.getViewport(MPR_3D_VIEWPORT_ID) as VolumeViewport;
         threeDViewportRef.current = vp;
         await vp.setVolumes([{ volumeId: vid }]);
+        if (isStale3d()) return;
         vp.setProperties({ preset: preset3d });
         vp.resetCamera();
         vp.render();
-        if (mounted) setThreeDError(null);
+        if (!isStale3d()) {
+          setThreeDError(null);
+          refitViewports();
+        }
       } catch (err) {
-        if (mounted) {
+        if (mounted && threeDGenRef.current === gen3d) {
           setThreeDError(`Could not start the 3D viewport: ${errorMessage(err)}`);
         }
       }
     })();
     return () => {
       mounted = false;
+      threeDGenRef.current += 1;
       try {
         ToolGroupManager.getToolGroup(MPR_3D_TOOL_GROUP_ID)?.removeViewports(MPR_RENDERING_ENGINE_ID);
       } catch {
@@ -1200,6 +1318,7 @@ export default function MprView({
         </div>
       )}
       <div
+        ref={gridRef}
         className="mpr-grid"
         style={{
           gridTemplateColumns: show3d || showObliqueCpr ? '1fr 1fr' : 'repeat(3, 1fr)',
@@ -1356,13 +1475,15 @@ export default function MprView({
           </div>
         )}
         {showObliqueCpr && volume && (
-          <ObliqueCprPane
-            key="oblique-cpr"
-            volume={volume}
-            crosshair={crosshair}
-            voi={voiByPlane.axial}
-            language={lang}
-          />
+          <ErrorBoundary label="Oblique / CPR">
+            <ObliqueCprPane
+              key="oblique-cpr"
+              volume={volume}
+              crosshair={crosshair}
+              voi={voiByPlane.axial}
+              language={lang}
+            />
+          </ErrorBoundary>
         )}
       </div>
     </div>

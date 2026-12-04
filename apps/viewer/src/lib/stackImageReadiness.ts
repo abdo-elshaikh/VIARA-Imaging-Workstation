@@ -23,14 +23,36 @@ export interface StackViewportSnapshot {
   image: object | null | undefined;
 }
 
+export interface StackReadinessStatus {
+  studyIdentity: string;
+  stackGeneration: number;
+  requestGeneration: number;
+  expectedImageId: string | null;
+  actualDisplayedImageId: string | null;
+  decodeCompleted: boolean;
+  cacheInserted: boolean;
+  pixelValidated: boolean;
+  renderConfirmed: boolean;
+  failedReason: string | null;
+  cancelled: boolean;
+}
+
 export class StackImageReadiness {
   private stackGeneration = 0;
   private requestGeneration = 0;
   private studyIdentity = '';
   private imageIds: readonly string[] = [];
   private expectedImageId: string | null = null;
+  private actualDisplayedImageId: string | null = null;
   private resolvedImage: object | null = null;
+  private cachedImage: object | null = null;
   private renderedImage: object | null = null;
+  private decodeCompleted = false;
+  private cacheInserted = false;
+  private pixelValidationState: 'unknown' | 'valid' | 'invalid' = 'unknown';
+  private renderConfirmed = false;
+  private failedReason: string | null = null;
+  private cancelled = false;
 
   beginStack(
     imageIds: readonly string[],
@@ -42,6 +64,7 @@ export class StackImageReadiness {
     this.studyIdentity = studyIdentity;
     this.imageIds = [...imageIds];
     this.expectedImageId = imageIds[initialIndex] ?? null;
+    this.cancelled = false;
     this.resetRequestEvidence();
     return this.currentToken();
   }
@@ -50,12 +73,13 @@ export class StackImageReadiness {
     if (!this.imageIds.includes(imageId)) return null;
     this.requestGeneration += 1;
     this.expectedImageId = imageId;
+    this.cancelled = false;
     this.resetRequestEvidence();
     return this.currentToken();
   }
 
   currentToken(): StackRequestToken | null {
-    if (!this.expectedImageId) return null;
+    if (!this.expectedImageId || this.cancelled) return null;
     return {
       stackGeneration: this.stackGeneration,
       requestGeneration: this.requestGeneration,
@@ -66,6 +90,7 @@ export class StackImageReadiness {
 
   isCurrent(token: StackRequestToken): boolean {
     return (
+      !this.cancelled &&
       token.stackGeneration === this.stackGeneration &&
       token.requestGeneration === this.requestGeneration &&
       token.studyIdentity === this.studyIdentity &&
@@ -86,6 +111,39 @@ export class StackImageReadiness {
       return false;
     }
     this.resolvedImage = image;
+    this.decodeCompleted = true;
+    return true;
+  }
+
+  markCacheInserted(
+    token: StackRequestToken,
+    imageId: string,
+    image: object | null | undefined,
+  ): boolean {
+    if (
+      !this.isCurrent(token) ||
+      token.imageId !== imageId ||
+      !image
+    ) {
+      return false;
+    }
+    this.cachedImage = image;
+    this.cacheInserted = true;
+    return true;
+  }
+
+  markPixelValidated(
+    token: StackRequestToken,
+    valid: boolean,
+    errorReason?: string | null,
+  ): boolean {
+    if (!this.isCurrent(token)) {
+      return false;
+    }
+    this.pixelValidationState = valid ? 'valid' : 'invalid';
+    if (!valid && errorReason) {
+      this.failedReason = errorReason;
+    }
     return true;
   }
 
@@ -101,12 +159,59 @@ export class StackImageReadiness {
     ) {
       return false;
     }
+    this.actualDisplayedImageId = actualImageId;
     this.renderedImage = image;
+    this.renderConfirmed = true;
+    return true;
+  }
+
+  markFailed(
+    token: StackRequestToken,
+    imageId: string,
+    reason: string,
+  ): boolean {
+    if (!this.isCurrent(token) || token.imageId !== imageId) {
+      return false;
+    }
+    this.failedReason = reason;
+    return true;
+  }
+
+  markCancelled(token: StackRequestToken): boolean {
+    if (!this.isCurrent(token)) {
+      return false;
+    }
+    this.cancelled = true;
     return true;
   }
 
   isRequestResolved(token: StackRequestToken): boolean {
-    return this.isCurrent(token) && this.resolvedImage !== null;
+    return this.isCurrent(token) && this.decodeCompleted && this.resolvedImage !== null;
+  }
+
+  hasInFlightRequest(): boolean {
+    return (
+      !this.cancelled &&
+      this.expectedImageId !== null &&
+      !this.decodeCompleted &&
+      this.failedReason === null
+    );
+  }
+
+  getStatus(): StackReadinessStatus {
+    return {
+      studyIdentity: this.studyIdentity,
+      stackGeneration: this.stackGeneration,
+      requestGeneration: this.requestGeneration,
+      expectedImageId: this.expectedImageId,
+      actualDisplayedImageId: this.actualDisplayedImageId,
+      decodeCompleted: this.decodeCompleted,
+      cacheInserted: this.cacheInserted,
+      pixelValidated: this.pixelValidationState === 'valid',
+      renderConfirmed: this.renderConfirmed,
+      failedReason: this.failedReason,
+      cancelled: this.cancelled,
+    };
   }
 
   evaluate(
@@ -124,11 +229,19 @@ export class StackImageReadiness {
       return { state: 'STALE', imageId: actualImageId ?? null };
     }
 
+    if (actualImageId !== undefined) {
+      this.actualDisplayedImageId = actualImageId ?? null;
+    }
+
     if (options.requestFailure?.imageId === token.imageId) {
+      this.failedReason = options.requestFailure.reason;
+    }
+
+    if (this.failedReason !== null) {
       return {
         state: 'FAILED',
         imageId: token.imageId,
-        reason: options.requestFailure.reason,
+        reason: this.failedReason,
       };
     }
 
@@ -139,27 +252,63 @@ export class StackImageReadiness {
     const cacheMatchesRequest =
       options.cachePresent &&
       options.cacheLoaded &&
-      options.cacheImage === this.resolvedImage;
+      options.cacheImage === this.resolvedImage &&
+      (!this.cachedImage || this.cachedImage === this.resolvedImage);
+
     if (cacheMatchesRequest && options.pixelError) {
+      this.pixelValidationState = 'invalid';
+      this.failedReason = options.pixelError;
       return {
         state: 'FAILED',
         imageId: token.imageId,
         reason: options.pixelError,
       };
     }
+
+    if (this.pixelValidationState === 'invalid') {
+      return {
+        state: 'FAILED',
+        imageId: token.imageId,
+        reason: this.failedReason ?? 'invalid pixel data',
+      };
+    }
+
     if (
+      cacheMatchesRequest &&
+      options.pixelError === undefined &&
+      this.pixelValidationState === 'unknown'
+    ) {
+      // Backwards compatibility when pure callers evaluate cached valid images without explicit pixelError arg
+      this.pixelValidationState = 'valid';
+    } else if (cacheMatchesRequest && options.pixelError === null) {
+      this.pixelValidationState = 'valid';
+    }
+
+    if (
+      !this.decodeCompleted ||
       !this.resolvedImage ||
       !cacheMatchesRequest ||
-      this.renderedImage !== this.resolvedImage
+      !this.renderConfirmed ||
+      this.renderedImage !== this.resolvedImage ||
+      this.pixelValidationState !== 'valid'
     ) {
       return { state: 'PENDING', imageId: token.imageId };
     }
+
+    this.cacheInserted = true;
     return { state: 'READY_VALID', imageId: token.imageId };
   }
 
   private resetRequestEvidence() {
+    this.actualDisplayedImageId = null;
     this.resolvedImage = null;
+    this.cachedImage = null;
     this.renderedImage = null;
+    this.decodeCompleted = false;
+    this.cacheInserted = false;
+    this.pixelValidationState = 'unknown';
+    this.renderConfirmed = false;
+    this.failedReason = null;
   }
 }
 
@@ -200,9 +349,17 @@ export function beginRequestFromPreStackEvent(
     return null;
   }
   const current = readiness.currentToken();
-  return current?.imageId === event.imageId
-    ? current
-    : readiness.beginRequest(event.imageId);
+  // Only adopt the already-pending token when an active request for this
+  // exact stack/request generation is still in flight; repeated or post-failure
+  // / post-completion triggers for the same imageId string MUST mint a fresh request token.
+  if (
+    current &&
+    current.imageId === event.imageId &&
+    readiness.hasInFlightRequest()
+  ) {
+    return current;
+  }
+  return readiness.beginRequest(event.imageId);
 }
 
 export function resolveRequestFromStackEvent(

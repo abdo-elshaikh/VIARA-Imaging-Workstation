@@ -36,6 +36,8 @@ export async function installRuntimeTelemetry(page, options = {}) {
     const cachedImageIds = new Set();
     const cacheObservationSeen = new Set();
     const heldDecoderResponses = [];
+    let cacheAddedTotal = 0;
+    let cacheRemovedTotal = 0;
     let activeWorkerCount = 0;
     let holdNextDecoderResponse = false;
     let nextWorkerId = 0;
@@ -282,6 +284,7 @@ export async function installRuntimeTelemetry(page, options = {}) {
               ? detail.image.imageId
               : undefined;
           if (normalizedType === 'IMAGE_CACHE_IMAGE_ADDED' && cacheImageId) {
+            cacheAddedTotal += 1;
             if (
               cacheObservationSeen.has(cacheImageId) ||
               cacheObservationSeen.size < cacheTrackingLimit
@@ -293,6 +296,7 @@ export async function installRuntimeTelemetry(page, options = {}) {
             }
           }
           if (normalizedType === 'IMAGE_CACHE_IMAGE_REMOVED' && cacheImageId) {
+            cacheRemovedTotal += 1;
             cachedImageIds.delete(cacheImageId);
             if (
               cacheObservationSeen.has(cacheImageId) ||
@@ -522,6 +526,17 @@ export async function installRuntimeTelemetry(page, options = {}) {
             events: [...events],
             failures: [...failures],
             counts: { ...counts },
+            retainedSampleCounts: {
+              eventsRetained: events.length,
+              failuresRetained: failures.length,
+              workersRetained: workers.length,
+            },
+            cacheSummary: {
+              addedTotal: cacheAddedTotal,
+              removedTotal: cacheRemovedTotal,
+              currentlyTrackedCount: cachedImageIds.size,
+              trackedIds: [...cachedImageIds].slice(0, 256),
+            },
             droppedEvents,
             droppedFailures,
             droppedWorkers,
@@ -590,24 +605,40 @@ export async function installRuntimeTelemetry(page, options = {}) {
   });
 
   const hostEvents = [];
+  const hostCounts = {
+    pageErrors: 0,
+    consoleErrors: 0,
+    consoleWarnings: 0,
+    requestFailed: 0,
+  };
   const pushHost = (type, detail) => {
     hostEvents.push({ at: new Date().toISOString(), type, detail });
     if (hostEvents.length > EVENT_LIMIT) hostEvents.shift();
   };
-  page.on('pageerror', (error) => pushHost('page-error', {
-    name: error.name,
-    message: error.message?.slice(0, TEXT_LIMIT),
-    stack: error.stack?.slice(0, TEXT_LIMIT),
-  }));
+  page.on('pageerror', (error) => {
+    hostCounts.pageErrors += 1;
+    pushHost('page-error', {
+      name: error.name,
+      message: error.message?.slice(0, TEXT_LIMIT),
+      stack: error.stack?.slice(0, TEXT_LIMIT),
+    });
+  });
   page.on('console', (message) => {
-    if (message.type() === 'error' || message.type() === 'warning') {
-      pushHost(`console-${message.type()}`, { text: message.text().slice(0, TEXT_LIMIT) });
+    if (message.type() === 'error') {
+      hostCounts.consoleErrors += 1;
+      pushHost('console-error', { text: message.text().slice(0, TEXT_LIMIT) });
+    } else if (message.type() === 'warning') {
+      hostCounts.consoleWarnings += 1;
+      pushHost('console-warning', { text: message.text().slice(0, TEXT_LIMIT) });
     }
   });
-  page.on('requestfailed', (request) => pushHost('request-failed', {
-    url: request.url().slice(0, 1000),
-    failure: request.failure()?.errorText?.slice(0, 1000),
-  }));
+  page.on('requestfailed', (request) => {
+    hostCounts.requestFailed += 1;
+    pushHost('request-failed', {
+      url: request.url().slice(0, 1000),
+      failure: request.failure()?.errorText?.slice(0, 1000),
+    });
+  });
 
   return {
     snapshot: () => page.evaluate(() => window.__viaraRuntimeDiagnostics?.snapshot() ?? null),
@@ -615,5 +646,6 @@ export async function installRuntimeTelemetry(page, options = {}) {
       () => window.__viaraRuntimeDiagnostics?.flushCriticalEvents() ?? null,
     ),
     hostEvents,
+    hostCounts,
   };
 }

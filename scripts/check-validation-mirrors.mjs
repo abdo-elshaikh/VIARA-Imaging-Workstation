@@ -70,9 +70,11 @@ const EXPECTED_DIVERGENCE = {
   'VIARA/validation/automated-tests/flip-rotate-pixel-diff.mjs':
     'Frozen Phase 5 version (viewport-element screenshots, no --inset). '
     + 'Live changed by cea2517 (close Transform popover), 845a7f06 '
-    + '(canvas-only screenshots), 4715c13 (blanket --inset 40), then '
+    + '(canvas-only screenshots), 4715c13 (blanket --inset 40), '
     + 'Phase 1 v0.2.1 (inset removed; popover closed + aria-expanded '
-    + 'poll before screenshot, full-canvas comparison).',
+    + 'poll before screenshot, full-canvas comparison), and Wave 3 '
+    + '(capture flip-rotate-mpr-avgip.png immediately after AvgIP checks '
+    + 'instead of after MinIP).',
   'VIARA/validation/automated-tests/milestone-c-check.mjs':
     'Frozen Phase 5 version (substring distance assertion). Live '
     + 'tightened by 687e9d2 (parsed calibrated distance, |valueMm-50|<=0.1).',

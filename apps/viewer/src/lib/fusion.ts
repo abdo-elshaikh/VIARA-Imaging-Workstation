@@ -71,9 +71,79 @@ export function fusionSampleVolume(volume: Volume, point: Vec3): number | null {
   return volume.sliceData[slice].pixelData[row * volume.columns + col];
 }
 
-/** Fixed window (CT soft tissue): WW 400, WL 40. Returns 0..1. */
-export function fusionWindowValue(hu: number): number {
-  const v = (hu - (40 - 200)) / 400;
+/** Fixed/moving intensity window & background threshold options for non-CT modalities (F-023). */
+export interface FusionWindow {
+  width: number;
+  center: number;
+}
+
+export interface FusionWindowOptions {
+  fixedWindow?: FusionWindow;
+  movingWindow?: FusionWindow;
+  /** Moving values strictly <= this threshold (e.g. -500 HU for CT air) stay plain grey. */
+  movingBackgroundThreshold?: number;
+}
+
+const DEFAULT_CT_WINDOW: FusionWindow = { width: 400, center: 40 };
+const DEFAULT_CT_BG_THRESHOLD = -500;
+
+/**
+ * Derive an appropriate modality display window for fusion rendering.
+ * CT defaults to clinical soft-tissue (WW 400, WL 40, -500 HU background);
+ * non-CT modalities (MR, PT, NM, US, etc.) derive a robust P2–P98 or
+ * min–max range directly from the volume's rescaled voxels.
+ */
+export function deriveFusionWindow(
+  volume: Volume,
+  modality?: string,
+): { window: FusionWindow; backgroundThreshold: number } {
+  const mod = typeof modality === 'string' ? modality.trim().toUpperCase() : '';
+  if (mod === 'CT') {
+    return { window: DEFAULT_CT_WINDOW, backgroundThreshold: DEFAULT_CT_BG_THRESHOLD };
+  }
+  let min = Infinity;
+  let max = -Infinity;
+  const samples: number[] = [];
+  for (let s = 0; s < volume.slices; s++) {
+    const px = volume.sliceData[s]!.pixelData;
+    const step = Math.max(1, Math.floor(px.length / 4096));
+    for (let i = 0; i < px.length; i += step) {
+      const v = px[i]!;
+      if (!Number.isFinite(v)) continue;
+      if (v < min) min = v;
+      if (v > max) max = v;
+      samples.push(v);
+    }
+  }
+  if (!Number.isFinite(min) || !Number.isFinite(max) || samples.length === 0) {
+    return { window: DEFAULT_CT_WINDOW, backgroundThreshold: DEFAULT_CT_BG_THRESHOLD };
+  }
+  if (!mod && min <= -800 && max >= 50) {
+    // Unlabelled CT-like Hounsfield range: preserve legacy CT default
+    return { window: DEFAULT_CT_WINDOW, backgroundThreshold: DEFAULT_CT_BG_THRESHOLD };
+  }
+  samples.sort((a, b) => a - b);
+  const p2 = samples[Math.floor((samples.length - 1) * 0.02)]!;
+  const p98 = samples[Math.floor((samples.length - 1) * 0.98)]!;
+  const lo = p98 > p2 ? p2 : min;
+  const hi = p98 > p2 ? p98 : max;
+  const width = Math.max(1e-3, hi - lo);
+  const center = (lo + hi) / 2;
+  // Background threshold sits just above the lowest signal floor (e.g. near-zero background for MR/PET)
+  const bgThreshold = lo + width * 0.02;
+  return {
+    window: { width, center },
+    backgroundThreshold: bgThreshold,
+  };
+}
+
+/** Map `value` through `[center - width/2, center + width/2]` into 0..1. */
+export function fusionWindowValue(
+  hu: number,
+  window: FusionWindow = DEFAULT_CT_WINDOW,
+): number {
+  const width = window.width > 0 ? window.width : 1;
+  const v = (hu - (window.center - width / 2)) / width;
   return Math.max(0, Math.min(1, v));
 }
 
@@ -96,7 +166,11 @@ export function computeFusionPixels(
   transform: RigidTransform,
   sliceIndex: number,
   blend: number,
+  windowOptions?: FusionWindowOptions,
 ): FusionPixels {
+  const fixedWin = windowOptions?.fixedWindow ?? DEFAULT_CT_WINDOW;
+  const movingWin = windowOptions?.movingWindow ?? DEFAULT_CT_WINDOW;
+  const bgThresh = windowOptions?.movingBackgroundThreshold ?? DEFAULT_CT_BG_THRESHOLD;
   const rows = fixedVolume.rows;
   const cols = fixedVolume.columns;
   const slice = Math.min(Math.max(0, sliceIndex), fixedVolume.slices - 1);
@@ -107,7 +181,7 @@ export function computeFusionPixels(
   for (let row = 0; row < rows; row++) {
     for (let col = 0; col < cols; col++) {
       const fixedValue = fixedVolume.sliceData[slice].pixelData[row * cols + col];
-      const grey = Math.round(fusionWindowValue(fixedValue) * 255);
+      const grey = Math.round(fusionWindowValue(fixedValue, fixedWin) * 255);
       const p = fusionVoxelToPatient(fixedVolume, slice, row, col);
       const d: Vec3 = [p[0] - t[0], p[1] - t[1], p[2] - t[2]];
       const pm: Vec3 = [
@@ -117,12 +191,12 @@ export function computeFusionPixels(
       ];
       const movingValue = fusionSampleVolume(movingVolume, pm);
       const i = (row * cols + col) * 4;
-      if (movingValue === null || movingValue <= -500) {
+      if (movingValue === null || movingValue <= bgThresh) {
         data[i] = grey;
         data[i + 1] = grey;
         data[i + 2] = grey;
       } else {
-        const a = fusionWindowValue(movingValue) * blend;
+        const a = fusionWindowValue(movingValue, movingWin) * blend;
         data[i] = Math.round(grey * (1 - a) + 255 * a);
         data[i + 1] = Math.round(grey * (1 - a));
         data[i + 2] = Math.round(grey * (1 - a));
@@ -151,10 +225,21 @@ export function computeFusionPixelsWithMode(
   blend: number,
   mode: FusionMode = 'alpha',
   checkerSizePx = 16,
+  windowOptions?: FusionWindowOptions,
 ): FusionPixels {
   if (mode === 'alpha') {
-    return computeFusionPixels(fixedVolume, movingVolume, transform, sliceIndex, blend);
+    return computeFusionPixels(
+      fixedVolume,
+      movingVolume,
+      transform,
+      sliceIndex,
+      blend,
+      windowOptions,
+    );
   }
+  const fixedWin = windowOptions?.fixedWindow ?? DEFAULT_CT_WINDOW;
+  const movingWin = windowOptions?.movingWindow ?? DEFAULT_CT_WINDOW;
+  const bgThresh = windowOptions?.movingBackgroundThreshold ?? DEFAULT_CT_BG_THRESHOLD;
   const rows = fixedVolume.rows;
   const cols = fixedVolume.columns;
   const slice = Math.min(Math.max(0, sliceIndex), fixedVolume.slices - 1);
@@ -165,7 +250,7 @@ export function computeFusionPixelsWithMode(
   for (let row = 0; row < rows; row++) {
     for (let col = 0; col < cols; col++) {
       const fixedValue = fixedVolume.sliceData[slice]!.pixelData[row * cols + col]!;
-      const grey = Math.round(fusionWindowValue(fixedValue) * 255);
+      const grey = Math.round(fusionWindowValue(fixedValue, fixedWin) * 255);
       const p = fusionVoxelToPatient(fixedVolume, slice, row, col);
       const d: Vec3 = [p[0] - t[0], p[1] - t[1], p[2] - t[2]];
       const pm: Vec3 = [
@@ -179,7 +264,7 @@ export function computeFusionPixelsWithMode(
       if (mode === 'checkerboard') {
         const tile = (Math.floor(row / checkerSizePx) + Math.floor(col / checkerSizePx)) % 2;
         if (tile === 1 && movingValue !== null) {
-          const mg = Math.round(fusionWindowValue(movingValue) * 255);
+          const mg = Math.round(fusionWindowValue(movingValue, movingWin) * 255);
           data[i] = mg;
           data[i + 1] = Math.round(mg * 0.92);
           data[i + 2] = Math.min(255, Math.round(mg + 20));
@@ -190,19 +275,21 @@ export function computeFusionPixelsWithMode(
         }
       } else if (mode === 'difference') {
         const mv = movingValue ?? fixedValue;
-        const diff = Math.min(255, Math.round((Math.abs(fixedValue - mv) / 400) * 255));
+        const scaleSpan = Math.max(fixedWin.width, movingWin.width, 1);
+        const diff = Math.min(255, Math.round((Math.abs(fixedValue - mv) / scaleSpan) * 255));
         data[i] = diff;
         data[i + 1] = Math.round(diff * 0.45);
         data[i + 2] = Math.max(0, 200 - diff);
       } else {
         // 'hot' colormap overlay
-        if (movingValue === null || movingValue <= -500) {
+        if (movingValue === null || movingValue <= bgThresh) {
           data[i] = grey;
           data[i + 1] = grey;
           data[i + 2] = grey;
         } else {
-          const a = fusionWindowValue(movingValue) * blend;
-          const [hr, hg, hb] = hotColormap(fusionWindowValue(movingValue));
+          const normM = fusionWindowValue(movingValue, movingWin);
+          const a = normM * blend;
+          const [hr, hg, hb] = hotColormap(normM);
           data[i] = Math.round(grey * (1 - a) + hr * a);
           data[i + 1] = Math.round(grey * (1 - a) + hg * a);
           data[i + 2] = Math.round(grey * (1 - a) + hb * a);

@@ -231,6 +231,20 @@ export function computeRigidTransform(
   return transform;
 }
 
+/** Return true if any triple in `points` is non-collinear above `COLLINEAR_EPS`. */
+function hasNonCollinearTriple(points: readonly Vec3[]): boolean {
+  for (let i = 0; i < points.length; i++) {
+    for (let j = i + 1; j < points.length; j++) {
+      for (let k = j + 1; k < points.length; k++) {
+        if (basisFromThreePoints(points[i]!, points[j]!, points[k]!) !== null) {
+          return true;
+        }
+      }
+    }
+  }
+  return false;
+}
+
 /**
  * Global least-squares rigid fit over ALL `N >= 3` landmark pairs using
  * Horn's unit-quaternion eigendecomposition (mathematically equivalent to
@@ -243,18 +257,16 @@ export function computeRigidTransformKabsch(
 ): RigidTransform {
   validateLandmarks(source, target);
 
-  const sourceBasis = basisFromThreePoints(source[0], source[1], source[2]);
-  if (!sourceBasis) {
+  if (!hasNonCollinearTriple(source)) {
     throw new Error(
-      'computeRigidTransformKabsch: first 3 source landmarks are collinear or degenerate ' +
-        '(cross-product norm below 1e-9) — they do not define a plane, so no rigid transform can be fitted',
+      'computeRigidTransformKabsch: source landmarks are all collinear or degenerate ' +
+        '(no triple spans a plane above 1e-9), so no unambiguous rigid rotation can be fitted',
     );
   }
-  const targetBasis = basisFromThreePoints(target[0], target[1], target[2]);
-  if (!targetBasis) {
+  if (!hasNonCollinearTriple(target)) {
     throw new Error(
-      'computeRigidTransformKabsch: first 3 target landmarks are collinear or degenerate ' +
-        '(cross-product norm below 1e-9) — they do not define a plane, so no rigid transform can be fitted',
+      'computeRigidTransformKabsch: target landmarks are all collinear or degenerate ' +
+        '(no triple spans a plane above 1e-9), so no unambiguous rigid rotation can be fitted',
     );
   }
 

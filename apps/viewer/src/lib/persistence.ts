@@ -57,7 +57,7 @@
 
 import { MISSING_SERIES_UID, MISSING_STUDY_UID } from './dicom';
 import { pixelToPatient, type ImageGeometry, type PixelCoord, type Vec3 } from './geometry';
-import type { SegmentStats } from './segmentation';
+import type { SegmentStats, SegmentStatsWithGeometry } from './segmentation';
 import type { RigidTransform } from './registration';
 import type { StoredMeasurement } from '../components/Viewport';
 
@@ -609,6 +609,17 @@ function validateSegmentStats(value: unknown, where: string): SegmentStats {
   if (!isFiniteNumber(value.volumeMm3) || (value.volumeMm3 as number) < 0) {
     throw new PersistenceError(`${where}: volumeMm3 must be a finite number >= 0.`);
   }
+  for (const field of ['maskVoxelCount', 'excludedPaddingCount'] as const) {
+    if (value[field] !== undefined && (!Number.isInteger(value[field]) || (value[field] as number) < 0)) {
+      throw new PersistenceError(`${where}: ${field} must be an integer >= 0.`);
+    }
+  }
+  if (
+    value.maskVolumeMm3 !== undefined &&
+    (!isFiniteNumber(value.maskVolumeMm3) || (value.maskVolumeMm3 as number) < 0)
+  ) {
+    throw new PersistenceError(`${where}: maskVolumeMm3 must be a finite number >= 0.`);
+  }
   for (const field of ['mean', 'min', 'max', 'stddev'] as const) {
     const v = value[field];
     if (v !== null && !isFiniteNumber(v)) {
@@ -698,16 +709,19 @@ function validateSegment(
     );
   }
   const stats = validateSegmentStats(value.stats, `${where}.stats`);
-  // The stored voxel count must agree with the decoded mask.
+  // The stored geometric mask count (or voxelCount on legacy records) must agree with the decoded mask.
   const decoded = decodeMaskRLE(
     value.mask,
     (value.rows as number) * (value.columns as number) * (value.slices as number),
   );
   let counted = 0;
   for (let i = 0; i < decoded.length; i++) if (decoded[i] === 1) counted += 1;
-  if (counted !== stats.voxelCount) {
+  const geomStats = stats as Partial<SegmentStatsWithGeometry>;
+  const expectedMaskCount =
+    typeof geomStats.maskVoxelCount === 'number' ? geomStats.maskVoxelCount : stats.voxelCount;
+  if (counted !== expectedMaskCount) {
     throw new PersistenceError(
-      `${where}: stats.voxelCount ${stats.voxelCount} disagrees with the decoded mask (${counted}).`,
+      `${where}: stats.voxelCount ${expectedMaskCount} disagrees with the decoded mask (${counted}).`,
     );
   }
   return {

@@ -20,6 +20,7 @@ import type { RegistrationArming, SeriesOption } from './RegistrationPanel';
 import type { BrushMode } from './SegmentationPanel';
 import type { StoredMeasurement, Voi } from './Viewport';
 import AuditLog from './AuditLog';
+import ErrorBoundary from './ErrorBoundary';
 import DicomWebSettings, { type DicomWebSettingsProps } from './DicomWebSettings';
 import ExportPanel from './ExportPanel';
 import MeasurementPanel from './MeasurementPanel';
@@ -340,6 +341,7 @@ export default function InspectorSidebar(props: InspectorSidebarProps) {
         />
       </div>
       <div className={`inspector-pane${activeTab === 'advanced' ? '' : ' is-tab-hidden'}`}>
+        <ErrorBoundary label="Segmentation panel">
         <SegmentationPanel
           studyUID={selectedStudyUID}
           studyLabel={studyLabel}
@@ -369,6 +371,8 @@ export default function InspectorSidebar(props: InspectorSidebarProps) {
           onExportDicomSeg={onExportDicomSeg}
           language={preferences.language}
         />
+        </ErrorBoundary>
+        <ErrorBoundary label="Registration & fusion panel">
         <RegistrationPanel
           seriesOptions={seriesOptions}
           sourceStudyUID={sourceStudyUID}
@@ -394,12 +398,15 @@ export default function InspectorSidebar(props: InspectorSidebarProps) {
           fusionMovingVolume={fusionVolumes?.moving ?? null}
           fusionSliceIndex={fusionVolumes?.sliceIndex ?? 0}
           fusionBusy={fusionBusy}
+          fusionFixedModality={fusionVolumes?.fixedModality}
+          fusionMovingModality={fusionVolumes?.movingModality}
           fitMethod={fitMethod}
           onFitMethodChange={onFitMethodChange}
           fusionMode={fusionMode}
           onFusionModeChange={onFusionModeChange}
           language={preferences.language}
         />
+        </ErrorBoundary>
       </div>
       <div className={`inspector-pane${activeTab === 'system' ? '' : ' is-tab-hidden'}`}>
         <PreferencesPanel

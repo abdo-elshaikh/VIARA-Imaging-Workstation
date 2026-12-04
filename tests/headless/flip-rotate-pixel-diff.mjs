@@ -443,6 +443,7 @@ try {
     const avgText = await paneText();
     check('B-11 full-slab AvgIP reads -40.5 HU (24 planes, slab -12.0–12.0 mm)', avgText.includes('AVGIP @ crosshair = -40.5 HU') && avgText.includes('(slab -12.0–12.0 mm, 24 planes)'), avgText.split('\n').filter((l) => l.includes('@ crosshair')).join(' | ') || 'no check line');
     check('B-11 axial pane labelled "AvgIP — 24 mm slab"', avgText.includes('AvgIP — 24 mm slab'), avgText.split('\n').slice(0, 4).join(' | '));
+    await page.screenshot({ path: path.join(ARTIFACTS, 'flip-rotate-mpr-avgip.png') });
     await setProjection('mip');
     const mipText = await paneText();
     check('B-11 full-slab MIP reads 100.0 HU', mipText.includes('MIP @ crosshair = 100.0 HU'), mipText.split('\n').filter((l) => l.includes('@ crosshair')).join(' | ') || 'no check line');
@@ -450,7 +451,7 @@ try {
     const minText = await paneText();
     check('B-11 full-slab MinIP reads -1024.0 HU', minText.includes('MINIP @ crosshair = -1024.0 HU'), minText.split('\n').filter((l) => l.includes('@ crosshair')).join(' | ') || 'no check line');
     b11Verified = true;
-    await page.screenshot({ path: path.join(ARTIFACTS, 'flip-rotate-mpr-avgip.png') });
+    await page.screenshot({ path: path.join(ARTIFACTS, 'flip-rotate-mpr-minip.png') });
     await page.getByRole('button', { name: 'Back to stack view', exact: true }).click();
     await page.getByText('Slice 1 / 24').first().waitFor({ timeout: 15000 });
   } else {

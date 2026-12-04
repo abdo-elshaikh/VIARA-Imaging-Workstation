@@ -21,6 +21,7 @@
 
 import { useState } from 'react';
 import type { SegmentRecord } from '../lib/persistence';
+import type { SegmentStatsWithGeometry } from '../lib/segmentation';
 import { SEGMENT_COLORS, segmentColor } from '../lib/annotationTokens';
 import Icon from './Icon';
 import { t, tf, type UiLanguage } from '../lib/i18n';
@@ -73,13 +74,20 @@ interface Props {
 }
 
 function statsSummary(s: SegmentRecord): string {
-  const st = s.stats;
-  if (st.voxelCount === 0) return 'empty — no voxels';
+  const st = s.stats as SegmentRecord['stats'] & Partial<SegmentStatsWithGeometry>;
+  const geomCount = st.maskVoxelCount ?? st.voxelCount;
+  const geomVol = st.maskVolumeMm3 ?? st.volumeMm3;
+  const padExcluded = st.excludedPaddingCount ?? 0;
+  if (geomCount === 0) return 'empty — no voxels';
+  if (st.voxelCount === 0) {
+    return `${geomCount} mask voxels · ${geomVol.toFixed(1)} mm³ geometric (0 valid samples, ${padExcluded} padding excluded)`;
+  }
   const mean = st.mean !== null ? st.mean.toFixed(1) : '—';
   const min = st.min !== null ? st.min.toFixed(0) : '—';
   const max = st.max !== null ? st.max.toFixed(0) : '—';
+  const padNote = padExcluded > 0 ? ` (${st.voxelCount} sampled · ${padExcluded} pad excluded)` : '';
   return (
-    `${st.voxelCount} voxels · ${st.volumeMm3.toFixed(1)} mm³ · ` +
+    `${geomCount} voxels · ${geomVol.toFixed(1)} mm³${padNote} · ` +
     `mean ${mean} HU · min ${min} · max ${max}`
   );
 }

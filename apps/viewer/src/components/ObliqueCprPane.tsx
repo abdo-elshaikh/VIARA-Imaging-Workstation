@@ -265,12 +265,12 @@ export default function ObliqueCprPane({ volume, crosshair, voi, language = 'en'
 
       {subTab === 'oblique' ? (
         <>
-          <div className="viewport-wrap" style={{ display: 'flex', justifyContent: 'center', background: '#000' }}>
+          <div className="viewport-wrap" style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', background: '#000' }}>
             <canvas
               ref={obliqueCanvasRef}
               onClick={handleObliqueClick}
               aria-label={t(lang, 'cprCanvasAria')}
-              style={{ maxWidth: '100%', maxHeight: 360, objectFit: 'contain', cursor: 'crosshair' }}
+              style={{ maxWidth: '100%', maxHeight: 360, width: 'auto', height: 'auto', objectFit: 'contain', cursor: 'crosshair' }}
             />
           </div>
           {measureReadout && (
@@ -349,12 +349,12 @@ export default function ObliqueCprPane({ volume, crosshair, voi, language = 'en'
         </>
       ) : (
         <>
-          <div className="viewport-wrap" style={{ display: 'flex', justifyContent: 'center', background: '#000' }}>
+          <div className="viewport-wrap" style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', background: '#000' }}>
             <canvas
               ref={cprCanvasRef}
               onClick={handleCprClick}
               aria-label={t(lang, 'cprCanvasMeasureAria')}
-              style={{ maxWidth: '100%', maxHeight: 360, objectFit: 'contain', cursor: 'crosshair' }}
+              style={{ maxWidth: '100%', maxHeight: 360, width: 'auto', height: 'auto', objectFit: 'contain', cursor: 'crosshair' }}
             />
           </div>
           {cprMeasureReadout && (

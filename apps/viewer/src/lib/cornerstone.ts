@@ -8,7 +8,7 @@
  * No credentials, no server URLs and no patient data live here.
  */
 
-import { init as csInit, RenderingEngine } from '@cornerstonejs/core';
+import { cache as csCache, init as csInit, RenderingEngine } from '@cornerstonejs/core';
 import {
   init as csToolsInit,
   addTool,
@@ -126,6 +126,8 @@ export function getSharedRenderingEngine(): RenderingEngine {
     if (debugHandlesEnabled()) {
       (window as unknown as Record<string, unknown>).__viaraRenderingEngine =
         sharedEngine;
+      (window as unknown as Record<string, unknown>).__viaraCornerstoneCache =
+        csCache;
     }
   }
   return sharedEngine;

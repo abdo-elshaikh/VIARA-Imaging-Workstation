@@ -35,8 +35,9 @@ import {
   type PixelPaddingRange,
   type RwvmInfo,
 } from './lut';
-import { registerModalityLutImage } from './modalityLutDisplay';
-import { captureStoredPixelData, registerStoredPixelConfig } from './storedPixelRegistry';
+import { clearMetadataCache, removeFileManagerEntries } from './loaderCache';
+import { registerModalityLutImage, unregisterModalityLutImages } from './modalityLutDisplay';
+import { captureStoredPixelData, registerStoredPixelConfig, unregisterStoredPixelData } from './storedPixelRegistry';
 
 export interface PerFrameMetadata {
   temporalPositionIndex?: number;
@@ -1404,7 +1405,9 @@ async function parseDicomInternal(
   // Register file ONCE with Cornerstone wadouri file loader.
   const baseImageId = wadouri.fileManager.add(file);
   const out: ParsedDicom[] = [];
+  const registeredIds: string[] = [baseImageId];
 
+  try {
   for (let frameIdx0 = 0; frameIdx0 < frameCountToEmit; frameIdx0++) {
     const frameNumber = frameIdx0 + 1;
     const warnings: string[] = [];
@@ -1502,6 +1505,7 @@ async function parseDicomInternal(
       numberOfFrames > 1 && expandFrames
         ? `${baseImageId}?frame=${frameNumber}`
         : baseImageId;
+    if (imageId !== baseImageId) registeredIds.push(imageId);
 
     const effectiveSlope = fgGeometry.rescaleSlope ?? topSlope;
     const effectiveIntercept = fgGeometry.rescaleIntercept ?? topIntercept;
@@ -1637,6 +1641,17 @@ async function parseDicomInternal(
   }
 
   return out;
+  } catch (err) {
+    try {
+      removeFileManagerEntries([baseImageId]);
+      unregisterModalityLutImages(registeredIds);
+      unregisterStoredPixelData(registeredIds);
+      clearMetadataCache(registeredIds);
+    } catch {
+      /* best-effort cleanup when multi-frame parse aborts mid-file */
+    }
+    throw err;
+  }
 }
 
 export async function parseDicomFile(

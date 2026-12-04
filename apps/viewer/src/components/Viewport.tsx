@@ -543,6 +543,11 @@ export default function Viewport({
         cacheLoaded = cache.isLoaded(actualImageId);
         if (image && cacheLoaded) {
           pixelError = imagePixelError(imagesRef.current, actualImageId);
+          readinessRef.current.markPixelValidated(
+            token,
+            pixelError === null,
+            pixelError,
+          );
         }
       }
     } catch {
@@ -555,15 +560,18 @@ export default function Viewport({
       pixelError,
       requestFailure,
     });
+    const status = readinessRef.current.getStatus();
     const element = elementRef.current;
     if (element) {
       element.dataset.readinessState = result.state;
       element.dataset.readinessStackGeneration = String(token.stackGeneration);
       element.dataset.readinessRequestGeneration = String(token.requestGeneration);
+      element.dataset.readinessExpectedImageId = status.expectedImageId ?? '';
+      element.dataset.readinessActualImageId = actualImageId ?? '';
       element.dataset.readinessImageIdentityMatch =
         result.state === 'READY_VALID' ? 'true' : 'false';
       element.dataset.readinessPixelValidated =
-        result.state === 'READY_VALID' ? 'true' : 'false';
+        status.pixelValidated && result.state === 'READY_VALID' ? 'true' : 'false';
     }
     return result;
   };
@@ -745,6 +753,14 @@ export default function Viewport({
               evaluateCurrentImage(token, actualImageId),
               'Could not load this image: it failed to decode',
             );
+          } else {
+            const currentToken = readinessRef.current.currentToken();
+            if (currentToken) {
+              applyReadiness(
+                evaluateCurrentImage(currentToken, actualImageId),
+                'Could not load this image: it failed to decode',
+              );
+            }
           }
         };
         const onPreStackNewImage = (ev: Event) => {
@@ -895,6 +911,7 @@ export default function Viewport({
             failure &&
             !readinessRef.current.isRequestResolved(token)
           ) {
+            readinessRef.current.markFailed(token, failure.imageId, failure.reason);
             applyReadiness(
               evaluateCurrentImage(token, actualImageId, failure),
               'Could not load this image: it failed to decode',
@@ -907,8 +924,14 @@ export default function Viewport({
           const actualImageId = viewport.getCurrentImageId();
           if (
             !token ||
-            cachedImage?.imageId !== token.imageId
+            !cachedImage ||
+            cachedImage.imageId !== token.imageId
           ) return;
+          readinessRef.current.markCacheInserted(
+            token,
+            cachedImage.imageId,
+            cachedImage.image,
+          );
           applyReadiness(
             evaluateCurrentImage(token, actualImageId),
             'Could not load this image: it failed to decode',
@@ -969,13 +992,15 @@ export default function Viewport({
             .catch((err: unknown) => {
               const actualImageId = viewport.getCurrentImageId();
               if (destroyed || !readinessRef.current.isCurrent(token)) return;
+              const reason = err instanceof Error ? err.message : String(err);
+              readinessRef.current.markFailed(token, token.imageId, reason);
               applyReadiness(
                 evaluateCurrentImage(
                   token,
                   actualImageId,
                   {
                     imageId: token.imageId,
-                    reason: err instanceof Error ? err.message : String(err),
+                    reason,
                   },
                 ),
                 'Could not load stack',
@@ -1175,6 +1200,8 @@ export default function Viewport({
         delete element.dataset.readinessState;
         delete element.dataset.readinessStackGeneration;
         delete element.dataset.readinessRequestGeneration;
+        delete element.dataset.readinessExpectedImageId;
+        delete element.dataset.readinessActualImageId;
         delete element.dataset.readinessImageIdentityMatch;
         delete element.dataset.readinessPixelValidated;
       }
@@ -1230,13 +1257,15 @@ export default function Viewport({
       .catch((err: unknown) => {
         const actualImageId = viewport.getCurrentImageId();
         if (cancelled || !readinessRef.current.isCurrent(token)) return;
+        const reason = err instanceof Error ? err.message : String(err);
+        readinessRef.current.markFailed(token, token.imageId, reason);
         applyReadiness(
           evaluateCurrentImage(
             token,
             actualImageId,
             {
               imageId: token.imageId,
-              reason: err instanceof Error ? err.message : String(err),
+              reason,
             },
           ),
           'Could not load stack',
@@ -1244,6 +1273,7 @@ export default function Viewport({
       });
     return () => {
       cancelled = true;
+      readinessRef.current.markCancelled(token);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [imageIdsKey]);
@@ -1254,6 +1284,7 @@ export default function Viewport({
     if (!viewport || imageIds.length === 0) return;
     const target = Math.min(Math.max(0, frameIndex), imageIds.length - 1);
     if (viewport.getCurrentImageIdIndex() !== target) {
+      let cancelled = false;
       const expectedImageId = imageIds[target];
       const token = readinessRef.current.beginRequest(expectedImageId);
       if (!token) return;
@@ -1262,6 +1293,7 @@ export default function Viewport({
         .then((resolvedImageId) => {
           const actualImageId = viewport.getCurrentImageId();
           if (
+            cancelled ||
             !readinessRef.current.isCurrent(token) ||
             resolvedImageId !== token.imageId ||
             actualImageId !== token.imageId
@@ -1278,19 +1310,24 @@ export default function Viewport({
         })
         .catch((err: unknown) => {
           const actualImageId = viewport.getCurrentImageId();
-          if (!readinessRef.current.isCurrent(token)) return;
+          if (cancelled || !readinessRef.current.isCurrent(token)) return;
+          const reason = err instanceof Error ? err.message : String(err);
+          readinessRef.current.markFailed(token, token.imageId, reason);
           applyReadiness(
             evaluateCurrentImage(
               token,
               actualImageId,
               {
                 imageId: token.imageId,
-                reason: err instanceof Error ? err.message : String(err),
+                reason,
               },
             ),
             'Could not load this image',
           );
         });
+      return () => {
+        cancelled = true;
+      };
     }
   }, [frameIndex, imageIds.length]);
 
@@ -1445,13 +1482,15 @@ export default function Viewport({
         .catch((err: unknown) => {
           const actualImageId = vp.getCurrentImageId();
           if (!readinessRef.current.isCurrent(token)) return;
+          const reason = err instanceof Error ? err.message : String(err);
+          readinessRef.current.markFailed(token, token.imageId, reason);
           applyReadiness(
             evaluateCurrentImage(
               token,
               actualImageId,
               {
                 imageId: token.imageId,
-                reason: err instanceof Error ? err.message : String(err),
+                reason,
               },
             ),
             'Could not load this image',

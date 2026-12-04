@@ -51,6 +51,7 @@ import {
 import { verifyNoMixing } from './lib/isolation';
 import { closeAllStudies, closeStudy, createImageCache } from './lib/cleanup';
 import { parseFramesWithProgress } from './lib/importPipeline';
+import { ImportTransaction } from './lib/importTransaction';
 import { clearMetadataCache, purgeLoaderCaches, removeFileManagerEntries } from './lib/loaderCache';
 import { unregisterModalityLutImages } from './lib/modalityLutDisplay';
 import { exportActiveViewportPng } from './lib/exportPng';
@@ -80,7 +81,7 @@ import {
   extractSurfaceMesh,
   keepLargestComponent,
   regionGrow,
-  segmentStats,
+  segmentStatsWithGeometry,
   surfaceMeshToStl,
   thresholdSegment,
 } from './lib/segmentation';
@@ -172,6 +173,7 @@ import {
   segExportMetadata,
 } from './lib/segExportSelection';
 import { resolveProtocolApplication } from './lib/protocolApplication';
+import { debugHandlesEnabled } from './lib/entryTiming';
 import { clearSettingsToken, clearStoredBaseUrl, type DicomWebError, type DicomWebStudy } from './lib/dicomweb';
 import { verifyQidoWadoIdentity } from './lib/qidoWadoIdentity';
 import { fetchStudyFiles, fetchStudyFilesWithManifest } from './lib/launchFetch';
@@ -328,7 +330,15 @@ export default function App() {
   // ---- Milestone F4 — LRU cache / prefetch / stale loads ----------------
   const lruCacheRef = useRef<LruImageCache | null>(null);
   if (lruCacheRef.current === null) {
-    lruCacheRef.current = new LruImageCache(createMemoryByteStore());
+    let budgetBytes: number | undefined;
+    if (debugHandlesEnabled() && typeof window !== 'undefined') {
+      const rawBudget = new URLSearchParams(window.location.search).get('cacheBudgetBytes');
+      const parsedBudget = rawBudget ? Number(rawBudget) : NaN;
+      if (Number.isFinite(parsedBudget) && parsedBudget > 0) {
+        budgetBytes = parsedBudget;
+      }
+    }
+    lruCacheRef.current = new LruImageCache(createMemoryByteStore(), budgetBytes);
   }
   const [cacheStatus, setCacheStatus] = useState<string>('');
   const loadTokenRef = useRef(0);
@@ -1333,7 +1343,7 @@ export default function App() {
       // entries this session (shown + prefetched, never evicted below
       // budget) — labelled as such, never presented as a sliding
       // window ("3 images at slice 100" was path-dependent).
-      `Cache ${(lru.sizeBytes() / 1048576).toFixed(1)} MB / 512 MB · ${lru.count()} images (tracked this session)${heapStatusPart()}`,
+      `Cache ${(lru.sizeBytes() / 1048576).toFixed(1)} MB / ${lru.budget >= 1048576 ? Math.round(lru.budget / 1048576) : (lru.budget / 1048576).toFixed(2)} MB · ${lru.count()} images (tracked this session)${heapStatusPart()}`,
     );
   }, [heapStatusPart]);
 
@@ -1642,7 +1652,7 @@ export default function App() {
           return;
         }
         const mask = thresholdSegment(volume, lower, upper);
-        const stats = segmentStats(mask, volume);
+        const stats = segmentStatsWithGeometry(mask, volume);
         const count = segmentsRef.current.filter(
           (s) => s.studyInstanceUID === selectedStudyUID,
         ).length;
@@ -1698,7 +1708,7 @@ export default function App() {
           col: Math.floor(volume.columns / 2),
         };
         const mask = regionGrow(volume, seed, lower, upper);
-        const stats = segmentStats(mask, volume);
+        const stats = segmentStatsWithGeometry(mask, volume);
         const count = segmentsRef.current.filter(
           (s) => s.studyInstanceUID === selectedStudyUID,
         ).length;
@@ -1755,7 +1765,7 @@ export default function App() {
         return;
       }
       const mask = new Uint8Array(volume.rows * volume.columns * volume.slices);
-      const stats = segmentStats(mask, volume);
+      const stats = segmentStatsWithGeometry(mask, volume);
       const count = segmentsRef.current.filter(
         (s) => s.studyInstanceUID === selectedStudyUID,
       ).length;
@@ -1822,7 +1832,7 @@ export default function App() {
       `${analysis.componentCount} connected component(s) before cleanup; largest is ${analysis.components[0]?.voxelCount ?? 0} voxels (${(analysis.components[0]?.volumeMm3 ?? 0).toFixed(1)} mm³).`,
     );
     const cleaned = keepLargestComponent(seg.mask, built.volume, 6);
-    const stats = segmentStats(cleaned, built.volume);
+    const stats = segmentStatsWithGeometry(cleaned, built.volume);
     applySegmentChange(
       segmentsRef.current.map((s) => (s.id === id ? { ...s, mask: cleaned, stats } : s)),
     );
@@ -2054,7 +2064,23 @@ export default function App() {
                 fixed.volume.slices - 1,
               )
             : Math.floor(fixed.volume.slices / 2);
-        setFusionVolumes({ fixed: fixed.volume, moving: moving.volume, sliceIndex });
+        const fixedModality =
+          studiesRef.current
+            .find((s) => s.studyInstanceUID === rec.targetStudyUID)
+            ?.series.find((sr) => sr.seriesInstanceUID === rec.targetSeriesUID)
+            ?.images[0]?.modality;
+        const movingModality =
+          studiesRef.current
+            .find((s) => s.studyInstanceUID === rec.sourceStudyUID)
+            ?.series.find((sr) => sr.seriesInstanceUID === rec.sourceSeriesUID)
+            ?.images[0]?.modality;
+        setFusionVolumes({
+          fixed: fixed.volume,
+          moving: moving.volume,
+          sliceIndex,
+          fixedModality,
+          movingModality,
+        });
       } finally {
         setFusionBusy(false);
       }
@@ -2103,7 +2129,7 @@ export default function App() {
         const nextSeg: SegmentRecord = {
           ...seg,
           mask: nextMask,
-          stats: segmentStats(nextMask, volume),
+          stats: segmentStatsWithGeometry(nextMask, volume),
           method: seg.method === 'empty' ? 'brush' : seg.method,
         };
         applySegmentChange(

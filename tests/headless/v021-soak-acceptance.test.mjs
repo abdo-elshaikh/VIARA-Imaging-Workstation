@@ -73,6 +73,28 @@ test('fails if pending-request diagnostics had to drop entries', () => {
   assert.ok(result.failures.includes('noPendingBrowserRequests'));
 });
 
+test('fails if completedLoops is zero even if imageReadinessVerifiedLoops is also zero', () => {
+  const result = evaluateSoakAcceptance({
+    ...passingInput,
+    completedLoops: 0,
+    imageReadinessVerifiedLoops: 0,
+  });
+  assert.equal(result.passed, false);
+  assert.ok(result.failures.includes('verifiedImageReadinessForEveryLoop'));
+});
+
+test('fails negative control when injected runtime failure causes both nonzero failure count and critical sink error', () => {
+  const result = evaluateSoakAcceptance({
+    ...passingInput,
+    runtimeImageLoadFailureCount: 2,
+    runtimeFailureEventCount: 2,
+    workerFailureCount: 1,
+    criticalEvidenceWriteErrors: 1,
+  });
+  assert.equal(result.passed, false);
+  assert.equal(result.failures.length, 4);
+});
+
 test('summarizes nearest-rank percentiles and early-versus-late windows', () => {
   assert.deepEqual(summarizeLatencies([10, 20, 30, 40]), {
     count: 4,

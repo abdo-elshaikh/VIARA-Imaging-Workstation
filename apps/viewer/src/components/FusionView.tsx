@@ -16,7 +16,11 @@
 import { useEffect, useRef } from 'react';
 import type { RigidTransform } from '../lib/registration';
 import type { Volume } from '../lib/volume';
-import { computeFusionPixelsWithMode, type FusionMode } from '../lib/fusion';
+import {
+  computeFusionPixelsWithMode,
+  deriveFusionWindow,
+  type FusionMode,
+} from '../lib/fusion';
 import { t, tf, type UiLanguage } from '../lib/i18n';
 
 interface Props {
@@ -32,6 +36,8 @@ interface Props {
   blend: number;
   /** Visual overlay mode (alpha, checkerboard, difference, hot). */
   mode?: FusionMode;
+  fixedModality?: string;
+  movingModality?: string;
   /** P2 (v0.2.0) — UI language; optional, defaults to English. */
   language?: UiLanguage;
 }
@@ -43,6 +49,8 @@ export default function FusionView({
   sliceIndex,
   blend,
   mode = 'alpha',
+  fixedModality,
+  movingModality,
   language = 'en',
 }: Props) {
   const lang: UiLanguage = language;
@@ -51,6 +59,8 @@ export default function FusionView({
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
+    const fixedDerived = deriveFusionWindow(fixedVolume, fixedModality);
+    const movingDerived = deriveFusionWindow(movingVolume, movingModality);
     const pixels = computeFusionPixelsWithMode(
       fixedVolume,
       movingVolume,
@@ -58,6 +68,12 @@ export default function FusionView({
       sliceIndex,
       blend,
       mode,
+      16,
+      {
+        fixedWindow: fixedDerived.window,
+        movingWindow: movingDerived.window,
+        movingBackgroundThreshold: movingDerived.backgroundThreshold,
+      },
     );
     canvas.width = pixels.cols;
     canvas.height = pixels.rows;
@@ -66,7 +82,7 @@ export default function FusionView({
     const image = ctx.createImageData(pixels.cols, pixels.rows);
     image.data.set(pixels.data);
     ctx.putImageData(image, 0, 0);
-  }, [fixedVolume, movingVolume, transform, sliceIndex, blend, mode]);
+  }, [fixedVolume, movingVolume, transform, sliceIndex, blend, mode, fixedModality, movingModality]);
 
   return (
     <div className="fusion-view">
