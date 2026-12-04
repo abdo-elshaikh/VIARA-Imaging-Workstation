@@ -73,6 +73,16 @@ import {
   ensureCornerstoneInitialized,
   getSharedRenderingEngine,
 } from '../lib/cornerstone';
+import { resolveStackFrameIdentity } from '../lib/stackFrameIdentity';
+import {
+  beginRequestFromPreStackEvent,
+  cacheAddedImage,
+  observeRenderedImage,
+  resolveRequestFromStackEvent,
+  StackImageReadiness,
+  type ImageReadiness,
+  type StackRequestToken,
+} from '../lib/stackImageReadiness';
 import {
   getLaunchUserId,
   recordAuditEvent,
@@ -113,7 +123,7 @@ import {
   type TextAnnotation,
 } from '../lib/measurements';
 import { isModalityLutApplied } from '../lib/modalityLutDisplay';
-import { isPixelPadding, transformMeasuredValue, transformRoiMeasuredValue, buildModalityLutInverse, modalityValueIsPadding } from '../lib/lut';
+import { isPixelPadding, transformMeasuredValue, buildModalityLutInverse, modalityValueIsPadding } from '../lib/lut';
 import { getPaddingMask, getStoredPixelArray, isPaddingBitSet } from '../lib/storedPixelRegistry';
 import {
   DEFAULT_OVERLAY_CONFIG,
@@ -136,6 +146,14 @@ import {
   MISSING_STUDY_UID,
   type ParsedDicom,
 } from '../lib/dicom';
+
+declare global {
+  interface Window {
+    __viaraRuntimeDiagnostics?: {
+      attachCornerstoneEventTarget?: (target: typeof eventTarget) => boolean;
+    };
+  }
+}
 
 export type ActiveTool =
   | 'windowlevel'
@@ -329,30 +347,21 @@ const ROI_TOOLS: ActiveTool[] = ['roiEllipse', 'roiRect'];
 
 /**
  * AUD-10 (remediation 2026-12-01) + A2-01 (Wave 1): core 5.24.0
- * `StackViewport.setStack` resolves even when per-image loads fail
- * (`loadImages` uses `Promise.allSettled` and only fires
- * `IMAGE_LOAD_ERROR`), so a stack whose images cannot decode (e.g.
- * unsupported transfer syntax) would otherwise present as loaded
- * with a black viewport. Verify the image at `start` actually
- * decoded: it must be in the image cache with non-empty pixel data,
- * AND the decoded pixel count must be exactly what the DICOM header
- * promises (rows x columns x SamplesPerPixel). The loader's own length
- * check is tautological (it sets `pixelDataLength` FROM the decoded
- * array), so a decoder that returns a wrong-length array — JPEG
- * Lossless 4.57 returned 3x the pixels — passed it and rendered a
- * silent black viewport. RB-B-05: the check must use the HEADER's
- * SamplesPerPixel, not the loader's component count — the loader
- * reported 3 components for the mismatched JPEG, so the old
- * loader-count check passed 64x64x3=12,288. Returns an explicit error
- * message, or null when the frame decoded exactly as promised. A failed
- * load leaves nothing cached (or an empty entry) — that is an error too.
+ * The loader's length check is tautological, so validate against the DICOM
+ * header's SamplesPerPixel once a decoded image is available.
  */
-function stackStartDecodeError(images: ParsedDicom[], start: number): string | null {
+function imagePixelError(
+  images: ParsedDicom[],
+  actualImageId: string,
+): string | null {
   try {
-    const parsed = images[start];
-    if (!parsed) return 'the image failed to load (nothing was cached for it)';
+    const resolved = resolveStackFrameIdentity(images, actualImageId, -1);
+    if (!resolved.image) {
+      return null;
+    }
+    const parsed = resolved.image as ParsedDicom;
     const img = cache.getImage(parsed.imageId);
-    if (!img) return 'the image failed to load (nothing was cached for it)';
+    if (!img || !cache.isLoaded(parsed.imageId)) return null;
     const px = img.getPixelData();
     return decodedPixelCountErrorForDicom(
       img.rows,
@@ -403,15 +412,17 @@ export default function Viewport({
   const elementRef = useRef<HTMLDivElement>(null);
   const viewportRef = useRef<StackViewport | null>(null);
   const columnRef = useRef<HTMLDivElement | null>(null);
-  const [initError, setInitError] = useState<string | null>(null);
+  const [initError, setInitErrorState] = useState<string | null>(null);
   // A2-01: the onRendered handler (registered once at mount) needs
   // to know whether the current init error is a decode error, so it
   // can clear it when the user navigates to a slice that decodes
   // cleanly. State is stale inside that closure; the ref is not.
   const initErrorRef = useRef<string | null>(null);
-  useEffect(() => {
-    initErrorRef.current = initError;
-  }, [initError]);
+  const setInitError = (error: string | null) => {
+    initErrorRef.current = error;
+    setInitErrorState(error);
+  };
+  const readinessRef = useRef(new StackImageReadiness());
   const [renderTick, setRenderTick] = useState(0);
   /**
    * Phase 4 (§12) — the tool group is created asynchronously inside
@@ -469,10 +480,13 @@ export default function Viewport({
     pixel: PixelCoord | null;
   } | null>(null);
   const handlersRef = useRef<{
-    onRendered: () => void;
+    onRendered: (ev: Event) => void;
+    onPreStackNewImage?: (ev: Event) => void;
+    onStackNewImage?: (ev: Event) => void;
     onCameraModified: () => void;
     onVoiModified: (ev: Event) => void;
     onImageLoadError?: (ev: Event) => void;
+    onImageCacheAdded?: (ev: Event) => void;
   } | null>(null);
   const currentIndexRef = useRef(0);
   const imagesRef = useRef(images);
@@ -505,7 +519,67 @@ export default function Viewport({
   const nextMeasurementId = useRef(1);
 
   const imageIds = images.map((i) => i.imageId);
-  const imageIdsKey = imageIds.join('|');
+  const imageIdsKey = JSON.stringify(images.map((image) => [
+    image.imageId,
+    image.patientID,
+    image.issuerOfPatientID,
+    image.studyInstanceUID,
+    image.seriesInstanceUID,
+  ]));
+
+  const evaluateCurrentImage = (
+    token: StackRequestToken,
+    actualImageId: string | null | undefined,
+    requestFailure?: { imageId: string; reason: string },
+  ): ImageReadiness => {
+    let image: ReturnType<typeof cache.getImage> = undefined;
+    let cacheLoaded = false;
+    let pixelError: string | null = null;
+    try {
+      if (actualImageId) {
+        image = cache.getImage(actualImageId);
+        cacheLoaded = cache.isLoaded(actualImageId);
+        if (image && cacheLoaded) {
+          pixelError = imagePixelError(imagesRef.current, actualImageId);
+        }
+      }
+    } catch {
+      pixelError = 'the image cache could not be read';
+    }
+    const result = readinessRef.current.evaluate(token, actualImageId, {
+      cacheImage: image ?? null,
+      cachePresent: Boolean(image),
+      cacheLoaded,
+      pixelError,
+      requestFailure,
+    });
+    const element = elementRef.current;
+    if (element) {
+      element.dataset.readinessState = result.state;
+      element.dataset.readinessStackGeneration = String(token.stackGeneration);
+      element.dataset.readinessRequestGeneration = String(token.requestGeneration);
+      element.dataset.readinessImageIdentityMatch =
+        result.state === 'READY_VALID' ? 'true' : 'false';
+      element.dataset.readinessPixelValidated =
+        result.state === 'READY_VALID' ? 'true' : 'false';
+    }
+    return result;
+  };
+
+  const applyReadiness = (
+    result: ImageReadiness,
+    failurePrefix: string,
+  ) => {
+    if (result.state === 'FAILED') {
+      setInitError(`${failurePrefix} — ${result.reason}`);
+    } else if (
+      result.state === 'READY_VALID' &&
+      initErrorRef.current &&
+      /decode|pixel data|image cache/i.test(initErrorRef.current)
+    ) {
+      setInitError(null);
+    }
+  };
   const clampedIndex = Math.min(
     Math.max(0, frameIndex),
     Math.max(0, images.length - 1),
@@ -634,36 +708,71 @@ export default function Viewport({
         // setup effect's hardcoded defaults) are what is bound.
         setToolGroupSeq((s) => s + 1);
 
-        const onRendered = () => {
+        const onRendered = (ev: Event) => {
           const vp = viewportRef.current;
           if (!vp) return;
-          const idx = vp.getCurrentImageIdIndex();
-          currentIndexRef.current = idx;
+          const actualImageId = vp.getCurrentImageId();
+          const resolvedFrame = resolveStackFrameIdentity(
+            imagesRef.current,
+            actualImageId,
+            -1,
+          );
+          if (resolvedFrame.index < 0) {
+            return;
+          }
+          currentIndexRef.current = resolvedFrame.index;
           setRenderTick((t) => t + 1);
-          if (idx !== frameIndexRef.current) {
-            onFrameChangeRef.current(idx, imagesRef.current[idx] ?? null);
+          if (resolvedFrame.index !== frameIndexRef.current) {
+            onFrameChangeRef.current(
+              resolvedFrame.index,
+              resolvedFrame.image as ParsedDicom,
+            );
           }
-          // A2-01: a slice navigated to later can decode to a
-          // wrong-length array too — validate the currently rendered
-          // frame on every render (cheap: cache read + length
-          // compare). A bad frame surfaces an explicit error instead
-          // of a silent black viewport; a clean frame clears a
-          // decode error left by a previous slice, so navigating
-          // away from a bad slice recovers the viewport. Only
-          // decode/pixel-data errors are ever cleared here. No
-          // image loaded yet (idx out of range) means nothing to
-          // validate — never a spurious error on an empty viewport.
-          const ids = imagesRef.current.map((i) => i.imageId);
-          if (idx < 0 || idx >= ids.length) return;
-          const decodeError = stackStartDecodeError(imagesRef.current, idx);
-          if (decodeError) {
-            setInitError(`Could not load this image: it failed to decode — ${decodeError}`);
-          } else if (
-            initErrorRef.current &&
-            /decode|pixel data/i.test(initErrorRef.current)
-          ) {
-            setInitError(null);
+          const token = observeRenderedImage(
+            readinessRef.current,
+            (ev as CustomEvent).detail,
+            {
+              viewportId,
+              imageId: actualImageId,
+              imageIndex: vp.getCurrentImageIdIndex(),
+              image: vp.getCornerstoneImage(),
+            },
+          );
+          if (token) {
+            applyReadiness(
+              evaluateCurrentImage(token, actualImageId),
+              'Could not load this image: it failed to decode',
+            );
           }
+        };
+        const onPreStackNewImage = (ev: Event) => {
+          const token = beginRequestFromPreStackEvent(
+            readinessRef.current,
+            (ev as CustomEvent).detail,
+            viewportId,
+            viewport.getImageIds(),
+          );
+          if (token) {
+            evaluateCurrentImage(token, viewport.getCurrentImageId());
+          }
+        };
+        const onStackNewImage = (ev: Event) => {
+          const actualImageId = viewport.getCurrentImageId();
+          const token = resolveRequestFromStackEvent(
+            readinessRef.current,
+            (ev as CustomEvent).detail,
+            {
+              viewportId,
+              imageId: actualImageId,
+              imageIndex: viewport.getCurrentImageIdIndex(),
+              image: viewport.getCornerstoneImage(),
+            },
+          );
+          if (!token) return;
+          applyReadiness(
+            evaluateCurrentImage(token, actualImageId),
+            'Could not load this image: it failed to decode',
+          );
         };
         const onCameraModified = () => {
           setRenderTick((t) => t + 1);
@@ -744,22 +853,24 @@ export default function Viewport({
           onVoiChangeRef.current?.({ windowWidth, windowCenter });
         };
         element.addEventListener(Enums.Events.IMAGE_RENDERED, onRendered);
+        element.addEventListener(
+          Enums.Events.PRE_STACK_NEW_IMAGE,
+          onPreStackNewImage,
+        );
+        element.addEventListener(Enums.Events.STACK_NEW_IMAGE, onStackNewImage);
         element.addEventListener(Enums.Events.CAMERA_MODIFIED, onCameraModified);
         element.addEventListener(Enums.Events.VOI_MODIFIED, onVoiModified);
-        // AUD-10: core fires IMAGE_LOAD_ERROR on its shared eventTarget
-        // when a stack image fails to decode (setStack itself resolves
-        // via allSettled). Surface a failure of the CURRENTLY DISPLAYED
-        // image as an init error instead of a silent black viewport;
-        // failures of prefetched non-displayed slices are ignored here
-        // (they are caught when navigated to, via the onRendered
-        // pixel-count validation / stackStartDecodeError).
+        // Ignore failures unless they belong to the exact active request.
         const onImageLoadError = (ev: Event) => {
           const detail = (ev as CustomEvent).detail as unknown;
-          const failedIds: string[] = [];
+          const failures: Array<{ imageId: string; reason: string }> = [];
           if (Array.isArray(detail)) {
             for (const item of detail as Array<{ status?: string; reason?: { imageId?: string } }>) {
               if (item?.status === 'rejected' && item.reason?.imageId) {
-                failedIds.push(item.reason.imageId);
+                failures.push({
+                  imageId: item.reason.imageId,
+                  reason: 'unsupported transfer syntax or corrupt data',
+                });
               }
             }
           } else if (
@@ -767,25 +878,57 @@ export default function Viewport({
             typeof detail === 'object' &&
             typeof (detail as { imageId?: unknown }).imageId === 'string'
           ) {
-            failedIds.push((detail as { imageId: string }).imageId);
+            failures.push({
+              imageId: (detail as { imageId: string }).imageId,
+              reason: 'unsupported transfer syntax or corrupt data',
+            });
           }
-          const current =
-            imagesRef.current[frameIndexRef.current]?.imageId ?? null;
-          if (current && failedIds.includes(current)) {
-            setInitError(
-              'Could not load this image: it failed to decode (unsupported transfer syntax or corrupt data).',
+          const token = readinessRef.current.currentToken();
+          const actualImageId = viewport.getCurrentImageId();
+          const failure = failures.find(
+            (item) => item.imageId === token?.imageId,
+          );
+          if (
+            token &&
+            failure &&
+            !readinessRef.current.isRequestResolved(token)
+          ) {
+            applyReadiness(
+              evaluateCurrentImage(token, actualImageId, failure),
+              'Could not load this image: it failed to decode',
             );
           }
         };
+        const onImageCacheAdded = (ev: Event) => {
+          const cachedImage = cacheAddedImage((ev as CustomEvent).detail);
+          const token = readinessRef.current.currentToken();
+          const actualImageId = viewport.getCurrentImageId();
+          if (
+            !token ||
+            cachedImage?.imageId !== token.imageId
+          ) return;
+          applyReadiness(
+            evaluateCurrentImage(token, actualImageId),
+            'Could not load this image: it failed to decode',
+          );
+        };
+        window.__viaraRuntimeDiagnostics?.attachCornerstoneEventTarget?.(eventTarget);
         eventTarget.addEventListener(
           Enums.Events.IMAGE_LOAD_ERROR,
           onImageLoadError as EventListener,
         );
+        eventTarget.addEventListener(
+          Enums.Events.IMAGE_CACHE_IMAGE_ADDED,
+          onImageCacheAdded as EventListener,
+        );
         handlersRef.current = {
           onRendered,
+          onPreStackNewImage,
+          onStackNewImage,
           onCameraModified,
           onVoiModified,
           onImageLoadError,
+          onImageCacheAdded,
         };
         // Load whatever stack App already assigned (covers late mount).
         const ids = imagesRef.current.map((i) => i.imageId);
@@ -794,20 +937,27 @@ export default function Viewport({
             Math.max(0, frameIndexRef.current),
             ids.length - 1,
           );
+          const token = readinessRef.current.beginStack(ids, start, imageIdsKey);
+          if (!token) return;
           void viewport
             .setStack(ids, start)
-            .then(() => {
-              // AUD-10: setStack resolves even when the image failed to
-              // decode — verify before presenting the stack as loaded.
-              // A2-01: the check is a pixel-count validation, so a
-              // decoder that returns a wrong-length array is caught.
-              const decodeError = stackStartDecodeError(imagesRef.current, start);
-              if (decodeError) {
-                setInitError(
-                  `Could not load stack: the first image failed to decode — ${decodeError}`,
-                );
-                return;
-              }
+            .then((resolvedImageId) => {
+              const actualImageId = viewport.getCurrentImageId();
+              if (
+                destroyed ||
+                !readinessRef.current.isCurrent(token) ||
+                resolvedImageId !== token.imageId ||
+                actualImageId !== token.imageId
+              ) return;
+              readinessRef.current.markRequestResolved(
+                token,
+                resolvedImageId,
+                viewport.getCornerstoneImage(),
+              );
+              applyReadiness(
+                evaluateCurrentImage(token, actualImageId),
+                'Could not load stack: the first image failed to decode',
+              );
               viewport.setProperties({
                 voiRange: voiRange(voi.windowWidth, voi.windowCenter),
                 invert,
@@ -815,8 +965,18 @@ export default function Viewport({
               viewport.render();
             })
             .catch((err: unknown) => {
-              setInitError(
-                `Could not load stack: ${err instanceof Error ? err.message : String(err)}`,
+              const actualImageId = viewport.getCurrentImageId();
+              if (destroyed || !readinessRef.current.isCurrent(token)) return;
+              applyReadiness(
+                evaluateCurrentImage(
+                  token,
+                  actualImageId,
+                  {
+                    imageId: token.imageId,
+                    reason: err instanceof Error ? err.message : String(err),
+                  },
+                ),
+                'Could not load stack',
               );
             });
         }
@@ -837,6 +997,15 @@ export default function Viewport({
       const h = handlersRef.current;
       if (el && h) {
         el.removeEventListener(Enums.Events.IMAGE_RENDERED, h.onRendered);
+        if (h.onPreStackNewImage) {
+          el.removeEventListener(
+            Enums.Events.PRE_STACK_NEW_IMAGE,
+            h.onPreStackNewImage,
+          );
+        }
+        if (h.onStackNewImage) {
+          el.removeEventListener(Enums.Events.STACK_NEW_IMAGE, h.onStackNewImage);
+        }
         el.removeEventListener(Enums.Events.CAMERA_MODIFIED, h.onCameraModified);
         el.removeEventListener(Enums.Events.VOI_MODIFIED, h.onVoiModified);
       }
@@ -844,6 +1013,12 @@ export default function Viewport({
         eventTarget.removeEventListener(
           Enums.Events.IMAGE_LOAD_ERROR,
           h.onImageLoadError as EventListener,
+        );
+      }
+      if (h?.onImageCacheAdded) {
+        eventTarget.removeEventListener(
+          Enums.Events.IMAGE_CACHE_IMAGE_ADDED,
+          h.onImageCacheAdded as EventListener,
         );
       }
       try {
@@ -992,6 +1167,15 @@ export default function Viewport({
     const viewport = viewportRef.current;
     if (!viewport) return;
     if (imageIds.length === 0) {
+      readinessRef.current.beginStack([], 0, imageIdsKey);
+      const element = elementRef.current;
+      if (element) {
+        delete element.dataset.readinessState;
+        delete element.dataset.readinessStackGeneration;
+        delete element.dataset.readinessRequestGeneration;
+        delete element.dataset.readinessImageIdentityMatch;
+        delete element.dataset.readinessPixelValidated;
+      }
       try {
         viewport.removeAllActors();
         viewport.render();
@@ -1002,35 +1186,58 @@ export default function Viewport({
     }
     let cancelled = false;
     const start = Math.min(Math.max(0, frameIndexRef.current), imageIds.length - 1);
+    const token = readinessRef.current.beginStack(imageIds, start, imageIdsKey);
+    if (!token) return;
     viewport
       .setStack(imageIds, start)
-      .then(() => {
-        if (cancelled) return;
-        // AUD-10: setStack resolves even when the image failed to
-        // decode (core uses allSettled) — verify before presenting
-        // the stack as loaded.
-        // A2-01: the check is a pixel-count validation, so a decoder
-        // that returns a wrong-length array is caught.
-        const decodeError = stackStartDecodeError(imagesRef.current, start);
-        if (decodeError) {
-          setInitError(
-            `Could not load stack: the first image failed to decode — ${decodeError}`,
-          );
-          return;
-        }
+      .then((resolvedImageId) => {
+        const actualImageId = viewport.getCurrentImageId();
+        if (
+          cancelled ||
+          !readinessRef.current.isCurrent(token) ||
+          resolvedImageId !== token.imageId ||
+          actualImageId !== token.imageId
+        ) return;
+        readinessRef.current.markRequestResolved(
+          token,
+          resolvedImageId,
+          viewport.getCornerstoneImage(),
+        );
+        applyReadiness(
+          evaluateCurrentImage(token, actualImageId),
+          'Could not load stack: the first image failed to decode',
+        );
         viewport.setProperties({
           voiRange: voiRange(voi.windowWidth, voi.windowCenter),
           invert,
         });
         viewport.render();
-        currentIndexRef.current = start;
-        if (start !== frameIndexRef.current) {
-          onFrameChangeRef.current(start, imagesRef.current[start] ?? null);
+        const resolvedStart = resolveStackFrameIdentity(
+          imagesRef.current,
+          actualImageId,
+          -1,
+        );
+        currentIndexRef.current = resolvedStart.index;
+        if (resolvedStart.index >= 0 && resolvedStart.index !== frameIndexRef.current) {
+          onFrameChangeRef.current(
+            resolvedStart.index,
+            resolvedStart.image as ParsedDicom,
+          );
         }
       })
       .catch((err: unknown) => {
-        setInitError(
-          `Could not load stack: ${err instanceof Error ? err.message : String(err)}`,
+        const actualImageId = viewport.getCurrentImageId();
+        if (cancelled || !readinessRef.current.isCurrent(token)) return;
+        applyReadiness(
+          evaluateCurrentImage(
+            token,
+            actualImageId,
+            {
+              imageId: token.imageId,
+              reason: err instanceof Error ? err.message : String(err),
+            },
+          ),
+          'Could not load stack',
         );
       });
     return () => {
@@ -1045,7 +1252,43 @@ export default function Viewport({
     if (!viewport || imageIds.length === 0) return;
     const target = Math.min(Math.max(0, frameIndex), imageIds.length - 1);
     if (viewport.getCurrentImageIdIndex() !== target) {
-      void viewport.setImageIdIndex(target);
+      const expectedImageId = imageIds[target];
+      const token = readinessRef.current.beginRequest(expectedImageId);
+      if (!token) return;
+      void viewport
+        .setImageIdIndex(target)
+        .then((resolvedImageId) => {
+          const actualImageId = viewport.getCurrentImageId();
+          if (
+            !readinessRef.current.isCurrent(token) ||
+            resolvedImageId !== token.imageId ||
+            actualImageId !== token.imageId
+          ) return;
+          readinessRef.current.markRequestResolved(
+            token,
+            resolvedImageId,
+            viewport.getCornerstoneImage(),
+          );
+          applyReadiness(
+            evaluateCurrentImage(token, actualImageId),
+            'Could not load this image: it failed to decode',
+          );
+        })
+        .catch((err: unknown) => {
+          const actualImageId = viewport.getCurrentImageId();
+          if (!readinessRef.current.isCurrent(token)) return;
+          applyReadiness(
+            evaluateCurrentImage(
+              token,
+              actualImageId,
+              {
+                imageId: token.imageId,
+                reason: err instanceof Error ? err.message : String(err),
+              },
+            ),
+            'Could not load this image',
+          );
+        });
     }
   }, [frameIndex, imageIds.length]);
 
@@ -1174,7 +1417,44 @@ export default function Viewport({
       const n = imagesRef.current.length;
       if (n < 2) return;
       const next = (currentIndexRef.current + 1) % n;
-      void vp.setImageIdIndex(next);
+      const expectedImageId = imagesRef.current[next]?.imageId;
+      if (!expectedImageId) return;
+      const token = readinessRef.current.beginRequest(expectedImageId);
+      if (!token) return;
+      void vp
+        .setImageIdIndex(next)
+        .then((resolvedImageId) => {
+          const actualImageId = vp.getCurrentImageId();
+          if (
+            !readinessRef.current.isCurrent(token) ||
+            resolvedImageId !== token.imageId ||
+            actualImageId !== token.imageId
+          ) return;
+          readinessRef.current.markRequestResolved(
+            token,
+            resolvedImageId,
+            vp.getCornerstoneImage(),
+          );
+          applyReadiness(
+            evaluateCurrentImage(token, actualImageId),
+            'Could not load this image: it failed to decode',
+          );
+        })
+        .catch((err: unknown) => {
+          const actualImageId = vp.getCurrentImageId();
+          if (!readinessRef.current.isCurrent(token)) return;
+          applyReadiness(
+            evaluateCurrentImage(
+              token,
+              actualImageId,
+              {
+                imageId: token.imageId,
+                reason: err instanceof Error ? err.message : String(err),
+              },
+            ),
+            'Could not load this image',
+          );
+        });
     }, 1000 / Math.max(1, cineFpsRef.current));
     return () => window.clearInterval(id);
   }, [cinePlaying, cineFps, imageIds.length]);
@@ -1537,7 +1817,7 @@ export default function Viewport({
     const out = new Float32Array(px.values.length);
     const semantics = new Array<RoiValueSemantics>(px.values.length);
     for (let i = 0; i < px.values.length; i++) {
-      const m = transformRoiMeasuredValue(px.values[i]!, {
+      const m = transformMeasuredValue(px.values[i]!, {
         ...input,
         storedValue: storedPixels?.[i],
       });
@@ -1545,8 +1825,11 @@ export default function Viewport({
       semantics[i] = {
         unit: m.unit,
         source: m.transform,
-        rwvmMapping: m.rwvmMapping,
-        invalidRwvm: m.invalidRwvm,
+        ...(m.unitCodeIdentity !== undefined ? { unitIdentity: m.unitCodeIdentity } : {}),
+        ...(m.unitCodeIdentityValid !== undefined
+          ? { unitIdentityValid: m.unitCodeIdentityValid }
+          : {}),
+        ...(m.rwvmMappingIndex !== undefined ? { mappingIndex: m.rwvmMappingIndex } : {}),
       };
     }
     return {
@@ -1757,6 +2040,8 @@ export default function Viewport({
       stddev: stats.stddev,
       median: stats.median,
       valueUnit: stats.unit,
+      ...(stats.unitIdentity !== undefined ? { valueUnitIdentity: stats.unitIdentity } : {}),
+      ...(stats.source !== undefined ? { valueSource: stats.source } : {}),
       areaPx,
       areaMm2: geom && calib.calibrated ? roiAreaMm2(geom, areaPx) : null,
     });
@@ -1876,6 +2161,8 @@ export default function Viewport({
       stddev: stats.stddev,
       median: stats.median,
       valueUnit: stats.unit,
+      ...(stats.unitIdentity !== undefined ? { valueUnitIdentity: stats.unitIdentity } : {}),
+      ...(stats.source !== undefined ? { valueSource: stats.source } : {}),
       areaPx,
       areaMm2: geom && calib.calibrated ? polygonAreaMm2(geom, points) : null,
       perimeterPx,

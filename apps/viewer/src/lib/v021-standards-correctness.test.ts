@@ -206,15 +206,24 @@ describe('IMG-01 — DICOM PS3.3 C.7.6.16.2.11.1.1 independent RWVM conformance'
         firstMapped: 0,
         lastMapped: 4095,
         unitsCode: 'mg/ml',
+        unitsCodingScheme: 'UCUM',
+        unitCodeIdentity: JSON.stringify({
+          codeType: 'code',
+          code: 'mg/ml',
+          codingSchemeDesignator: 'UCUM',
+          codingSchemeVersion: null,
+        }),
+        unitCodeIdentityValid: true,
       },
     });
     expect(reps.stored).toBe(100);
     expect(reps.modality).toBe(210);
-    expect(reps.realWorld).toEqual({
+    expect(reps.realWorld).toMatchObject({
       status: 'mapped',
       value: 305,
       unit: 'mg/ml',
-      label: undefined,
+      mappingIndex: 0,
+      unitCodeIdentityValid: true,
     });
     const measured = transformMeasuredValue(rawPreScaled, {
       alreadyRescaled: true,
@@ -228,9 +237,23 @@ describe('IMG-01 — DICOM PS3.3 C.7.6.16.2.11.1.1 independent RWVM conformance'
         firstMapped: 0,
         lastMapped: 4095,
         unitsCode: 'mg/ml',
+        unitsCodingScheme: 'UCUM',
+        unitCodeIdentity: JSON.stringify({
+          codeType: 'code',
+          code: 'mg/ml',
+          codingSchemeDesignator: 'UCUM',
+          codingSchemeVersion: null,
+        }),
+        unitCodeIdentityValid: true,
       },
     });
-    expect(measured).toEqual({ value: 305, unit: 'mg/ml', transform: 'rwvm' });
+    expect(measured).toMatchObject({
+      value: 305,
+      unit: 'mg/ml',
+      transform: 'rwvm',
+      unitCodeIdentityValid: true,
+      rwvmMappingIndex: 0,
+    });
   });
 
   it('captures exact stored pixels from Part-10 DICOM with non-identity Rescale AND RWVM', async () => {
@@ -243,7 +266,13 @@ describe('IMG-01 — DICOM PS3.3 C.7.6.16.2.11.1.1 independent RWVM conformance'
       elShortStr(0x0040, 0x9210, 'SH', 'CONC'),
       elUint16(0x0040, 0x9211, 'US', [4095]),
       elUint16(0x0040, 0x9216, 'US', [0]),
-      sqElement(0x0040, 0x08ea, [sqItem([elShortStr(0x0008, 0x0100, 'SH', 'mg/ml')])]),
+      sqElement(0x0040, 0x08ea, [
+        sqItem([
+          elShortStr(0x0008, 0x0100, 'SH', 'mg/ml'),
+          elShortStr(0x0008, 0x0102, 'SH', 'UCUM'),
+          elShortStr(0x0008, 0x0104, 'LO', 'mg/ml'),
+        ]),
+      ]),
     ]);
     const bytes = buildPart10(
       makeBaseCtDataset({
@@ -265,7 +294,13 @@ describe('IMG-01 — DICOM PS3.3 C.7.6.16.2.11.1.1 independent RWVM conformance'
       rescaleIntercept: img.rescaleIntercept,
       rwvmInfo: img.rwvmInfo,
     });
-    expect(measured).toEqual({ value: 305, unit: 'mg/ml', transform: 'rwvm' });
+    expect(measured).toMatchObject({
+      value: 305,
+      unit: 'mg/ml',
+      transform: 'rwvm',
+      unitCodeIdentityValid: true,
+      rwvmMappingIndex: 0,
+    });
     unregisterModalityLutImages([img.imageId]);
   });
 
@@ -282,7 +317,13 @@ describe('IMG-01 — DICOM PS3.3 C.7.6.16.2.11.1.1 independent RWVM conformance'
               elFloat64(0x0040, 0x9225, 0.5),
               elUint16(0x0040, 0x9211, 'SS', [-10]),
               elUint16(0x0040, 0x9216, 'SS', [-500]),
-              sqElement(0x0040, 0x08ea, [sqItem([elShortStr(0x0008, 0x0100, 'SH', 'Z')])]),
+              sqElement(0x0040, 0x08ea, [
+                sqItem([
+                  elShortStr(0x0008, 0x0100, 'SH', 'Z'),
+                  elShortStr(0x0008, 0x0102, 'SH', 'UCUM'),
+                  elShortStr(0x0008, 0x0104, 'LO', 'Z'),
+                ]),
+              ]),
             ]),
           ]),
         ],
@@ -294,13 +335,62 @@ describe('IMG-01 — DICOM PS3.3 C.7.6.16.2.11.1.1 independent RWVM conformance'
     expect(rwvm.valid).toBe(true);
     expect(rwvm.firstMapped).toBe(-500);
     expect(rwvm.lastMapped).toBe(-10);
-    expect(evaluateRwvmFromStored(-100, rwvm)).toEqual({
+    expect(evaluateRwvmFromStored(-100, rwvm)).toMatchObject({
       status: 'mapped',
       value: -60,
       unit: 'Z',
-      label: undefined,
+      unitCodeIdentityValid: true,
+      mappingIndex: 0,
     });
     expect(evaluateRwvmFromStored(50, rwvm)).toEqual({ status: 'out-of-range' });
+  });
+
+  it('does not use Code Meaning as a coded unit when Code Value and coding scheme are missing', () => {
+    const bytes = buildPart10(
+      makeBaseCtDataset({
+        sopUid: '1.2.826.0.1.3680043.8.498.99990001.16',
+        pixelBytes: new Uint8Array(32),
+        extra: [
+          sqElement(0x0040, 0x9096, [
+            sqItem([
+              elFloat64(0x0040, 0x9224, 0),
+              elFloat64(0x0040, 0x9225, 1),
+              elUint16(0x0040, 0x9211, 'US', [255]),
+              elUint16(0x0040, 0x9216, 'US', [0]),
+              sqElement(0x0040, 0x08ea, [
+                sqItem([elShortStr(0x0008, 0x0104, 'LO', 'milligrams per milliliter')]),
+              ]),
+            ]),
+          ]),
+        ],
+      }),
+    );
+    const rwvm = parseRwvmSequence(dicomParser.parseDicom(bytes));
+    expect(rwvm.valid).toBe(true);
+    expect(rwvm.unitsCode).toBeUndefined();
+    expect(rwvm.unitCodeIdentityValid).toBe(false);
+
+    const measured = transformMeasuredValue(0, {
+      storedValue: 0,
+      alreadyRescaled: false,
+      modality: 'CT',
+      rwvmInfo: rwvm,
+    });
+    expect(() =>
+      computeRoiStats(
+        [measured.value],
+        1,
+        1,
+        { kind: 'rect', center: { row: 0, col: 0 }, rx: 1, ry: 1 },
+        undefined,
+        () => ({
+          unit: measured.unit,
+          source: measured.transform,
+          unitIdentityValid: measured.unitCodeIdentityValid,
+          mappingIndex: measured.rwvmMappingIndex,
+        }),
+      ),
+    ).toThrow(/coded measurement unit/);
   });
 
   it('handles disjoint multiple RWVM items by stored range and rejects overlapping multi-item sequences', () => {
