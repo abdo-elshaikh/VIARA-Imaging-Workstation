@@ -27,7 +27,19 @@ type TestState =
 type StowState =
   | { status: 'idle' }
   | { status: 'uploading' }
-  | { status: 'ok'; stored: number; failed: number; unknown: number; total: number; outcome: string; httpStatus: number }
+  | {
+      status: 'ok';
+      stored: number;
+      failed: number;
+      unknown: number;
+      unattempted: number;
+      warningInstances: number;
+      cancelled: boolean;
+      total: number;
+      outcome: string;
+      httpStatus: number;
+      warning?: string;
+    }
   | { status: 'error'; message: string };
 
 export interface DicomWebSettingsProps {
@@ -168,17 +180,22 @@ export default function DicomWebSettings({ launchActive = false, onOpenStudy, la
         stored: result.storedCount,
         failed: result.failedCount,
         unknown: result.unknownCount,
+        unattempted: result.unattemptedCount ?? 0,
+        warningInstances: result.warningInstances ?? 0,
+        cancelled: result.cancelled ?? false,
         total: stowFiles.length,
         outcome: result.outcome,
         httpStatus: result.status,
+        warning: result.warning,
       });
       void recordAuditEvent(
         resolveAuditStore().adapter,
-        result.failedCount > 0 || result.unknownCount > 0 ? 'error' : 'import',
+        result.failedCount > 0 || result.unknownCount > 0 || (result.unattemptedCount ?? 0) > 0 ? 'error' : 'import',
         '',
         `STOW-RS upload to DICOMweb (${result.outcome}, HTTP ${result.status}): stored ${result.storedCount} of ${stowFiles.length} instance(s)` +
           (result.failedCount > 0 ? `, ${result.failedCount} failed` : '') +
           (result.unknownCount > 0 ? `, ${result.unknownCount} unconfirmed` : '') +
+          ((result.unattemptedCount ?? 0) > 0 ? `, ${result.unattemptedCount} unattempted` : '') +
           '.',
         getLaunchUserId(),
       );
@@ -479,6 +496,7 @@ export default function DicomWebSettings({ launchActive = false, onOpenStudy, la
                 {study.issuerOfPatientID ? ` · ${tf(lang, 'dwIssuerLabel', { issuer: study.issuerOfPatientID })}` : ''}
                 {study.studyDate ? ` · ${study.studyDate}` : ''}
                 {study.modality ? ` · ${study.modality}` : ''}
+                {study.numberOfSeries !== undefined ? ` · ${study.numberOfSeries} series` : ''}
                 {study.numberOfInstances !== undefined
                   ? ` · ${tf(lang, 'dwInstanceCount', { n: study.numberOfInstances })}`
                   : ''}
@@ -571,7 +589,11 @@ export default function DicomWebSettings({ launchActive = false, onOpenStudy, la
           )}
           {stow.status === 'ok' && (
             <div
-              className={stow.outcome === 'unconfirmed' || stow.failed > 0 || stow.unknown > 0 ? 'status error' : 'status ok'}
+              className={
+                stow.outcome === 'unconfirmed' || stow.failed > 0 || stow.unknown > 0 || stow.unattempted > 0 || stow.cancelled
+                  ? 'status error'
+                  : 'status ok'
+              }
               role="status"
               data-testid="stow-result"
             >
@@ -581,7 +603,10 @@ export default function DicomWebSettings({ launchActive = false, onOpenStudy, la
                   <>
                     {tf(lang, 'dwStored', { s: stow.stored, t: stow.total })}
                     {stow.failed > 0 ? tf(lang, 'dwStoredFailed', { f: stow.failed }) : ''}
-                    {stow.unknown > 0 ? tf(lang, 'dwStowUnknownSuffix', { u: stow.unknown }) : stow.failed === 0 ? '.' : ''}
+                    {stow.unknown > 0 ? tf(lang, 'dwStowUnknownSuffix', { u: stow.unknown }) : stow.failed === 0 && stow.unattempted === 0 ? '.' : ''}
+                    {stow.unattempted > 0 ? ` (${stow.unattempted} unattempted)` : ''}
+                    {stow.warningInstances > 0 ? ` · ${stow.warningInstances} warning(s)` : ''}
+                    {stow.cancelled ? ' [cancelled mid-batch — prior receipts preserved]' : ''}
                   </>
                 )}
             </div>

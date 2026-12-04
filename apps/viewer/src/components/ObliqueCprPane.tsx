@@ -23,7 +23,12 @@ import {
   type MprPlane,
   type MprProjectionMode,
 } from '../lib/mpr';
-import type { Volume } from '../lib/volume';
+import {
+  defaultCenterlineWaypoints,
+  volumeCenterPatient,
+  volumePatientToVoxel,
+  type Volume,
+} from '../lib/volume';
 import { t, tf, type UiLanguage } from '../lib/i18n';
 import type { Voi } from './Viewport';
 
@@ -82,17 +87,13 @@ export default function ObliqueCprPane({ volume, crosshair, voi, language = 'en'
   const [cprKind, setCprKind] = useState<'straightened' | 'stretched'>('straightened');
   const [cprAngle, setCprAngle] = useState(0);
   const [cprHalfWidthMm, setCprHalfWidthMm] = useState(15);
-  const [waypoints, setWaypoints] = useState<Vec3[]>(() => {
-    const o = volume.origin;
-    const zSpan = (volume.slices - 1) * volume.sliceSpacing;
-    const cx = o[0] + ((volume.columns - 1) * volume.colSpacing) / 2;
-    const cy = o[1] + ((volume.rows - 1) * volume.rowSpacing) / 2;
-    return [
-      [cx, cy, o[2]],
-      [cx, cy, o[2] + zSpan / 2],
-      [cx, cy, o[2] + zSpan],
-    ];
-  });
+  const [waypoints, setWaypoints] = useState<Vec3[]>(
+    () => defaultCenterlineWaypoints(volume) ?? [volume.origin, volume.origin, volume.origin],
+  );
+  useEffect(() => {
+    const next = defaultCenterlineWaypoints(volume);
+    if (next) setWaypoints(next);
+  }, [volume]);
   const [useAutoVessel, setUseAutoVessel] = useState(false);
   const cprCanvasRef = useRef<HTMLCanvasElement>(null);
   // Phase 4 (§10, CPR-pane distance): two-click calibrated distance
@@ -110,11 +111,7 @@ export default function ObliqueCprPane({ volume, crosshair, voi, language = 'en'
   }, [volume, useIsotropic]);
 
   const obliqueSlice = useMemo(() => {
-    const center: Vec3 = crosshair ?? [
-      workingVolume.origin[0] + ((workingVolume.columns - 1) * workingVolume.colSpacing) / 2,
-      workingVolume.origin[1] + ((workingVolume.rows - 1) * workingVolume.rowSpacing) / 2,
-      workingVolume.origin[2] + ((workingVolume.slices - 1) * workingVolume.sliceSpacing) / 2,
-    ];
+    const center: Vec3 = crosshair ?? volumeCenterPatient(workingVolume) ?? workingVolume.origin;
     const spacing = Math.min(workingVolume.rowSpacing, workingVolume.colSpacing);
     const basis = doubleObliqueBasis(basePlane, pitch, roll, yaw);
     return resliceObliquePlane(
@@ -142,15 +139,13 @@ export default function ObliqueCprPane({ volume, crosshair, voi, language = 'en'
 
   const centerlineExtraction = useMemo(() => {
     if (!useAutoVessel || waypoints.length < 2) return null;
-    const toVoxel = (pt: Vec3) => ({
-      col: Math.round((pt[0] - workingVolume.origin[0]) / workingVolume.colSpacing),
-      row: Math.round((pt[1] - workingVolume.origin[1]) / workingVolume.rowSpacing),
-      slice: Math.round((pt[2] - workingVolume.origin[2]) / workingVolume.sliceSpacing),
-    });
+    const startV = volumePatientToVoxel(workingVolume, waypoints[0]!);
+    const endV = volumePatientToVoxel(workingVolume, waypoints[waypoints.length - 1]!);
+    if (!startV || !endV) return null;
     return extractVesselCenterlineDetailed(
       workingVolume,
-      toVoxel(waypoints[0]!),
-      toVoxel(waypoints[waypoints.length - 1]!),
+      { col: Math.round(startV.col), row: Math.round(startV.row), slice: Math.round(startV.slice) },
+      { col: Math.round(endV.col), row: Math.round(endV.row), slice: Math.round(endV.slice) },
     );
   }, [useAutoVessel, waypoints, workingVolume]);
 
@@ -174,7 +169,7 @@ export default function ObliqueCprPane({ volume, crosshair, voi, language = 'en'
         angleDeg: cprAngle,
       });
     }
-    return computeStretchedCpr(workingVolume, effectiveCenterline, [0, 1, 0], {
+    return computeStretchedCpr(workingVolume, effectiveCenterline, workingVolume.colDirection, {
       halfWidthMm: cprHalfWidthMm,
     });
   }, [workingVolume, effectiveCenterline, cprKind, cprHalfWidthMm, cprAngle]);

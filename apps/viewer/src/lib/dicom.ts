@@ -95,6 +95,7 @@ export interface ParsedDicom extends PatientIdentity {
   bitsStored?: number;
   pixelRepresentation?: number;
   samplesPerPixel?: number;
+  planarConfiguration?: number;
   pixelPadding?: PixelPaddingRange;
   photometricInterpretation?: string;
   pixelSpacing?: [number, number];
@@ -150,6 +151,7 @@ export const MISSING_SERIES_UID = '__missing-series-instance-uid__';
 const SUPPORTED_TRANSFER_SYNTAXES = new Set([
   '1.2.840.10008.1.2', // Implicit VR Little Endian
   '1.2.840.10008.1.2.1', // Explicit VR Little Endian
+  '1.2.840.10008.1.2.2', // Explicit VR Big Endian
 ]);
 
 /**
@@ -469,6 +471,27 @@ export function validateDicomIntegrity(
       );
     }
   }
+  const bitsAllocatedVal = dataSet.uint16('x00280100');
+  const bitsStoredVal = dataSet.uint16('x00280101');
+  const highBitVal = dataSet.uint16('x00280102');
+  if (
+    bitsAllocatedVal !== undefined &&
+    bitsStoredVal !== undefined &&
+    (bitsStoredVal < 1 || bitsStoredVal > bitsAllocatedVal)
+  ) {
+    throw new Error(
+      `Invalid BitsStored (${bitsStoredVal}) for BitsAllocated=${bitsAllocatedVal} in file ${fileName} — refused at import.`,
+    );
+  }
+  if (
+    bitsStoredVal !== undefined &&
+    highBitVal !== undefined &&
+    highBitVal !== bitsStoredVal - 1
+  ) {
+    throw new Error(
+      `Unsupported HighBit (${highBitVal}) for BitsStored=${bitsStoredVal} in file ${fileName} (expected LSB-aligned HighBit=${bitsStoredVal - 1}) — refused safely to avoid corrupt pixel shifts.`,
+    );
+  }
   if (SUPPORTED_TRANSFER_SYNTAXES.has(ts) && length !== 0xffffffff) {
     const rows = dataSet.uint16('x00280010');
     const columns = dataSet.uint16('x00280011');
@@ -476,11 +499,19 @@ export function validateDicomIntegrity(
     const samplesPerPixel = dataSet.uint16('x00280002') ?? 1;
     const frames = dataSet.intString('x00280008') ?? 1;
     if (rows && columns && bitsAllocated && samplesPerPixel && frames) {
-      const bytesPerSample = Math.ceil(bitsAllocated / 8);
-      const expected = rows * columns * frames * samplesPerPixel * bytesPerSample;
+      const expected =
+        bitsAllocated === 1
+          ? Math.ceil((rows * columns * frames) / 8)
+          : rows * columns * frames * samplesPerPixel * Math.ceil(bitsAllocated / 8);
+      const legalMax = expected + (expected % 2);
       if (length < expected) {
         throw new Error(
           `PixelData in file ${fileName} is truncated: ${length} bytes present but ${rows}x${columns}x${frames} at ${bitsAllocated} bits needs ${expected} bytes.`,
+        );
+      }
+      if (length > legalMax) {
+        throw new Error(
+          `PixelData in file ${fileName} has unexpected trailing bytes: ${length} bytes present but expected ${expected} bytes (max ${legalMax} with legal even padding).`,
         );
       }
     }
@@ -1496,13 +1527,15 @@ async function parseDicomInternal(
       Boolean(pixelPadding);
     const pxEl = dataSet.elements['x7fe00010'];
     const tsUid = dataSet.string('x00020010') ?? '';
-    const isUncompressedLe =
+    const isUncompressedStd =
       tsUid === '' ||
       tsUid === '1.2.840.10008.1.2' ||
-      tsUid === EXPLICIT_VR_LITTLE_ENDIAN_UID;
+      tsUid === EXPLICIT_VR_LITTLE_ENDIAN_UID ||
+      tsUid === '1.2.840.10008.1.2.2';
+    const littleEndian = tsUid !== '1.2.840.10008.1.2.2';
     if (
       needsStoredCapture &&
-      isUncompressedLe &&
+      isUncompressedStd &&
       pxEl &&
       pxEl.length !== 0xffffffff &&
       samplesPerPixel === 1 &&
@@ -1513,14 +1546,20 @@ async function parseDicomInternal(
       const framePixels = rows * columns;
       const bytesPerSample = bitsAllocated / 8;
       const frameByteOffset = pxEl.dataOffset + frameIdx0 * framePixels * bytesPerSample;
+      const effBitsStored =
+        bitsStored && bitsStored >= 1 && bitsStored <= bitsAllocated ? bitsStored : bitsAllocated;
+      const bitMask = effBitsStored === 16 ? 0xffff : effBitsStored === 8 ? 0xff : (1 << effBitsStored) - 1;
+      const signBit = 1 << (effBitsStored - 1);
+      const signExtDelta = 1 << effBitsStored;
       if (frameByteOffset + framePixels * bytesPerSample <= byteArray.length) {
         if (bytesPerSample === 1) {
           const rawSlice = isSigned
             ? new Int8Array(framePixels)
             : new Uint8Array(framePixels);
           for (let p = 0; p < framePixels; p++) {
-            const b = byteArray[frameByteOffset + p]!;
-            rawSlice[p] = isSigned && b >= 128 ? b - 256 : b;
+            let val = (byteArray[frameByteOffset + p]! & bitMask);
+            if (isSigned && (val & signBit) !== 0) val -= signExtDelta;
+            rawSlice[p] = val;
           }
           captureStoredPixelData(imageId, rawSlice, 1);
         } else {
@@ -1533,7 +1572,9 @@ async function parseDicomInternal(
             ? new Int16Array(framePixels)
             : new Uint16Array(framePixels);
           for (let p = 0; p < framePixels; p++) {
-            rawSlice[p] = isSigned ? view.getInt16(p * 2, true) : view.getUint16(p * 2, true);
+            let val = view.getUint16(p * 2, littleEndian) & bitMask;
+            if (isSigned && (val & signBit) !== 0) val -= signExtDelta;
+            rawSlice[p] = val;
           }
           captureStoredPixelData(imageId, rawSlice, 2);
         }
@@ -1573,6 +1614,7 @@ async function parseDicomInternal(
       bitsStored,
       pixelRepresentation,
       samplesPerPixel,
+      planarConfiguration: dataSet.uint16('x00280006'),
       pixelPadding,
       photometricInterpretation: dataSet.string('x00280004'),
       pixelSpacing,

@@ -373,6 +373,132 @@ export interface MprSample {
 }
 
 /**
+ * Validate that a volume carries finite, non-degenerate, positive spacings
+ * and non-coplanar patient-space basis vectors (F-011).
+ */
+export function volumeHasValidBasis(volume: Volume): boolean {
+  if (
+    !(volume.rows > 0) ||
+    !(volume.columns > 0) ||
+    !(volume.slices > 0) ||
+    !(volume.rowSpacing > 0) ||
+    !(volume.colSpacing > 0) ||
+    !(volume.sliceSpacing > 0)
+  ) {
+    return false;
+  }
+  const vecs = [volume.origin, volume.rowDirection, volume.colDirection, volume.sliceNormal];
+  for (const v of vecs) {
+    if (!Number.isFinite(v[0]) || !Number.isFinite(v[1]) || !Number.isFinite(v[2])) {
+      return false;
+    }
+  }
+  const rx = volume.rowDirection;
+  const cy = volume.colDirection;
+  const sz = volume.sliceNormal;
+  // Cross(rx, cy) . sz
+  const cx = rx[1] * cy[2] - rx[2] * cy[1];
+  const cyv = rx[2] * cy[0] - rx[0] * cy[2];
+  const cz = rx[0] * cy[1] - rx[1] * cy[0];
+  const det = cx * sz[0] + cyv * sz[1] + cz * sz[2];
+  if (!Number.isFinite(det) || Math.abs(det) < 1e-6) return false;
+  return true;
+}
+
+/**
+ * Exact patient-space LPS point for continuous `(slice, row, col)` indices:
+ * `origin + col * colSpacing * rowDirection + row * rowSpacing * colDirection + slice * sliceSpacing * sliceNormal`.
+ * Returns `null` if the volume basis is invalid/degenerate.
+ */
+export function volumeVoxelToPatient(
+  volume: Volume,
+  slice: number,
+  row: number,
+  col: number,
+): Vec3 | null {
+  if (!volumeHasValidBasis(volume)) return null;
+  if (!Number.isFinite(slice) || !Number.isFinite(row) || !Number.isFinite(col)) return null;
+  return [
+    volume.origin[0] +
+      col * volume.colSpacing * volume.rowDirection[0] +
+      row * volume.rowSpacing * volume.colDirection[0] +
+      slice * volume.sliceSpacing * volume.sliceNormal[0],
+    volume.origin[1] +
+      col * volume.colSpacing * volume.rowDirection[1] +
+      row * volume.rowSpacing * volume.colDirection[1] +
+      slice * volume.sliceSpacing * volume.sliceNormal[1],
+    volume.origin[2] +
+      col * volume.colSpacing * volume.rowDirection[2] +
+      row * volume.rowSpacing * volume.colDirection[2] +
+      slice * volume.sliceSpacing * volume.sliceNormal[2],
+  ];
+}
+
+/**
+ * Inverse transform from patient-space LPS point to continuous `(slice, row, col)`
+ * using the full 3x3 direction+spacing matrix (never assuming axis alignment).
+ * Returns `null` when the volume basis is degenerate/singular.
+ */
+export function volumePatientToVoxel(
+  volume: Volume,
+  point: Vec3,
+): { slice: number; row: number; col: number } | null {
+  if (!volumeHasValidBasis(volume)) return null;
+  if (!Number.isFinite(point[0]) || !Number.isFinite(point[1]) || !Number.isFinite(point[2])) {
+    return null;
+  }
+  const ax = volume.colSpacing * volume.rowDirection[0];
+  const ay = volume.colSpacing * volume.rowDirection[1];
+  const az = volume.colSpacing * volume.rowDirection[2];
+  const bx = volume.rowSpacing * volume.colDirection[0];
+  const by = volume.rowSpacing * volume.colDirection[1];
+  const bz = volume.rowSpacing * volume.colDirection[2];
+  const cx = volume.sliceSpacing * volume.sliceNormal[0];
+  const cy = volume.sliceSpacing * volume.sliceNormal[1];
+  const cz = volume.sliceSpacing * volume.sliceNormal[2];
+
+  const det =
+    ax * (by * cz - bz * cy) -
+    bx * (ay * cz - az * cy) +
+    cx * (ay * bz - az * by);
+  if (!Number.isFinite(det) || Math.abs(det) < 1e-12) return null;
+
+  const dx = point[0] - volume.origin[0];
+  const dy = point[1] - volume.origin[1];
+  const dz = point[2] - volume.origin[2];
+
+  const col =
+    (dx * (by * cz - bz * cy) - bx * (dy * cz - dz * cy) + cx * (dy * bz - dz * by)) / det;
+  const row =
+    (ax * (dy * cz - dz * cy) - dx * (ay * cz - az * cy) + cx * (ay * dz - az * dy)) / det;
+  const slice =
+    (ax * (by * dz - bz * dy) - bx * (ay * dz - az * dy) + dx * (ay * bz - az * by)) / det;
+
+  return { slice, row, col };
+}
+
+/** Patient-space center of the volume along all three oriented axes. */
+export function volumeCenterPatient(volume: Volume): Vec3 | null {
+  return volumeVoxelToPatient(
+    volume,
+    (volume.slices - 1) / 2,
+    (volume.rows - 1) / 2,
+    (volume.columns - 1) / 2,
+  );
+}
+
+/** Three default centerline waypoints spanning first -> center -> last slice along `sliceNormal`. */
+export function defaultCenterlineWaypoints(volume: Volume): [Vec3, Vec3, Vec3] | null {
+  const mr = (volume.rows - 1) / 2;
+  const mc = (volume.columns - 1) / 2;
+  const p0 = volumeVoxelToPatient(volume, 0, mr, mc);
+  const p1 = volumeVoxelToPatient(volume, (volume.slices - 1) / 2, mr, mc);
+  const p2 = volumeVoxelToPatient(volume, volume.slices - 1, mr, mc);
+  if (!p0 || !p1 || !p2) return null;
+  return [p0, p1, p2];
+}
+
+/**
  * Fractional volume coordinates of a patient-space point:
  * fx = columns, fy = rows, fz = slice index (all fractional, 0-based,
  * pixel/voxel-centre convention). Returns null when the point lies
@@ -382,10 +508,9 @@ export function volumeCoordinates(
   volume: Volume,
   point: Vec3,
 ): { fx: number; fy: number; fz: number } | null {
-  const d = sub(point, volume.origin);
-  const fx = dot(d, volume.rowDirection) / volume.colSpacing;
-  const fy = dot(d, volume.colDirection) / volume.rowSpacing;
-  const fz = dot(d, volume.sliceNormal) / volume.sliceSpacing;
+  const solved = volumePatientToVoxel(volume, point);
+  if (!solved) return null;
+  const { col: fx, row: fy, slice: fz } = solved;
   const eps = 1e-6;
   if (
     fx < -0.5 - eps ||

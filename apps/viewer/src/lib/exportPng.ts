@@ -32,7 +32,7 @@ import {
   exportLabel,
   exportMetadataEntries,
 } from './export';
-import { mapPixelForExport } from './exportDisplay';
+import { renderExportRgbaBuffer } from './colorPixel';
 import { isModalityLutApplied } from './modalityLutDisplay';
 import { guardAction, type ViewerMode } from './modes';
 import type { AuditEventType } from './audit';
@@ -195,16 +195,25 @@ export async function exportActiveViewportPng(input: ExportPngInput): Promise<vo
       rescaleSlope: currentImage.rescaleSlope,
       rescaleIntercept: currentImage.rescaleIntercept,
     };
+    const imgColorFlag = (image as unknown as { color?: boolean }).color;
     const voiLutApplied = !!currentImage.voiLut?.valid;
+    const rgba = renderExportRgbaBuffer({
+      pixelData,
+      rows: h,
+      columns: w,
+      samplesPerPixel: currentImage.samplesPerPixel,
+      photometricInterpretation: currentImage.photometricInterpretation,
+      planarConfiguration: currentImage.planarConfiguration,
+      numberOfComponents: image.numberOfComponents,
+      alreadyConvertedToRgb: imgColorFlag === true,
+      colorFlagFromLoader: imgColorFlag === true,
+      invert: activeSlotState.invert,
+      windowWidth: voi.windowWidth,
+      windowCenter: voi.windowCenter,
+      grayscaleInput: exportInput,
+    });
     const imgData = baseCtx.createImageData(w, h);
-    for (let i = 0; i < w * h; i++) {
-      let v = mapPixelForExport(pixelData[i] as number, voi.windowWidth, voi.windowCenter, exportInput);
-      if (activeSlotState.invert) v = 255 - v;
-      imgData.data[i * 4] = v;
-      imgData.data[i * 4 + 1] = v;
-      imgData.data[i * 4 + 2] = v;
-      imgData.data[i * 4 + 3] = 255;
-    }
+    imgData.data.set(rgba);
     baseCtx.putImageData(imgData, 0, 0);
     const out = document.createElement('canvas');
     out.width = footerWidth;

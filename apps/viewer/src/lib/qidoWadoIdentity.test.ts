@@ -396,4 +396,40 @@ describe('F-008 — QIDO-RS / WADO-RS patient identity cross-check', () => {
     });
     expect(verifyQidoWadoIdentity(BASE_STUDY, [imValid]).ok).toBe(true);
   });
+
+  it('13. accepts enhanced multi-frame DICOM sharing one SOPInstanceUID across distinct frames while rejecting duplicate frame numbers', async () => {
+    const frameBytes = buildDicomBytes({
+      studyUID: BASE_STUDY.studyInstanceUID,
+      seriesUID: `${BASE_STUDY.studyInstanceUID}.1`,
+      sopUID: `${BASE_STUDY.studyInstanceUID}.1.9`,
+      patientID: 'PAT-QIDO-01',
+      issuer: 'HOSP-A',
+      universalID: '1.2.840.100',
+      universalIDType: 'ISO',
+    });
+    const baseParsed = await parsePart10('multiframe.dcm', {
+      studyUID: BASE_STUDY.studyInstanceUID,
+      seriesUID: `${BASE_STUDY.studyInstanceUID}.1`,
+      sopUID: `${BASE_STUDY.studyInstanceUID}.1.9`,
+      patientID: 'PAT-QIDO-01',
+      issuer: 'HOSP-A',
+      universalID: '1.2.840.100',
+      universalIDType: 'ISO',
+    });
+    void frameBytes;
+    const f1: ParsedDicom = { ...baseParsed, frameNumber: 1, numberOfFrames: 3, imageId: `${baseParsed.imageId}?frame=1` };
+    const f2: ParsedDicom = { ...baseParsed, frameNumber: 2, numberOfFrames: 3, imageId: `${baseParsed.imageId}?frame=2` };
+    const f3: ParsedDicom = { ...baseParsed, frameNumber: 3, numberOfFrames: 3, imageId: `${baseParsed.imageId}?frame=3` };
+
+    const multiOk = verifyQidoWadoIdentity(BASE_STUDY, [f1, f2, f3], {
+      expectedSeriesUIDs: new Set([`${BASE_STUDY.studyInstanceUID}.1`]),
+      expectedSopUIDs: new Set([`${BASE_STUDY.studyInstanceUID}.1.9`]),
+    });
+    expect(multiOk.ok).toBe(true);
+
+    // Duplicate frame 2 must still be rejected
+    const dupFrame = verifyQidoWadoIdentity(BASE_STUDY, [f1, f2, f2]);
+    expect(dupFrame.ok).toBe(false);
+    expect(dupFrame.problems.some((p) => /Duplicate SOPInstanceUID/i.test(p))).toBe(true);
+  });
 });

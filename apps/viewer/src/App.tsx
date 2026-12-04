@@ -174,7 +174,7 @@ import {
 import { resolveProtocolApplication } from './lib/protocolApplication';
 import { clearSettingsToken, clearStoredBaseUrl, type DicomWebError, type DicomWebStudy } from './lib/dicomweb';
 import { verifyQidoWadoIdentity } from './lib/qidoWadoIdentity';
-import { fetchStudyFiles } from './lib/launchFetch';
+import { fetchStudyFiles, fetchStudyFilesWithManifest } from './lib/launchFetch';
 import {
   publishEntryTiming,
   recordFirstPaint,
@@ -3040,7 +3040,13 @@ export default function App() {
 
   const importFiles = useCallback(async (
     files: File[],
-    opts?: { internalPatientFetch?: boolean; expectedStudy?: DicomWebStudy; signal?: AbortSignal },
+    opts?: {
+      internalPatientFetch?: boolean;
+      expectedStudy?: DicomWebStudy;
+      expectedSeriesUIDs?: ReadonlySet<string>;
+      expectedSopUIDs?: ReadonlySet<string>;
+      signal?: AbortSignal;
+    },
   ) => {
     if (files.length === 0) return;
     // V3-01: a new import clears the previous warnings with the errors.
@@ -3196,6 +3202,8 @@ export default function App() {
     // insertion, or state update.
     if (opts?.expectedStudy) {
       const qidoWadoCheck = verifyQidoWadoIdentity(opts.expectedStudy, parsed, {
+        expectedSeriesUIDs: opts.expectedSeriesUIDs,
+        expectedSopUIDs: opts.expectedSopUIDs,
         launch: launchRef.current,
       });
       if (!qidoWadoCheck.ok) {
@@ -3521,7 +3529,7 @@ export default function App() {
         );
         throw new Error(message);
       }
-      const files = await fetchStudyFiles({
+      const { files, expectedSeriesUIDs, expectedSopUIDs } = await fetchStudyFilesWithManifest({
         baseUrl,
         token,
         studyInstanceUID: study.studyInstanceUID,
@@ -3535,7 +3543,12 @@ export default function App() {
           `Study ${study.studyInstanceUID} has no instances to open — the server returned an empty study.`,
         );
       }
-      await importFiles(files, { expectedStudy: study, signal: options.signal });
+      await importFiles(files, {
+        expectedStudy: study,
+        expectedSeriesUIDs,
+        expectedSopUIDs,
+        signal: options.signal,
+      });
       recordAudit(
         'study-opened',
         study.studyInstanceUID,

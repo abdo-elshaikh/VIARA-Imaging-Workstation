@@ -30,15 +30,35 @@ export interface DicomSegSegmentInput {
 export interface DicomSegMetadata {
   patientName?: string;
   patientID?: string;
+  patientBirthDate?: string;
+  patientSex?: string;
   studyInstanceUID: string;
+  studyDate?: string;
+  studyTime?: string;
+  accessionNumber?: string;
+  studyID?: string;
+  manufacturer?: string;
+  referringPhysicianName?: string;
   seriesInstanceUID?: string;
   sopInstanceUID?: string;
   frameOfReferenceUID?: string;
   seriesDescription?: string;
   contentLabel?: string;
+  contentCreationDate?: string;
+  contentCreationTime?: string;
+  contentCreatorName?: string;
   referencedSeriesUID?: string;
   sourceSopInstanceUIDs?: string[];
   sourceSopClassUID?: string;
+}
+
+function sanitizeCsLabel(raw: string | undefined, fallback: string): string {
+  const cleaned = (raw ?? fallback)
+    .toUpperCase()
+    .replace(/[^A-Z0-9 _]/g, '_')
+    .trim()
+    .slice(0, 16);
+  return cleaned.length > 0 ? cleaned : fallback;
 }
 
 function uid(suffix: number): string {
@@ -48,6 +68,7 @@ function uid(suffix: number): string {
 class ByteWriter {
   private chunks: Uint8Array[] = [];
   private totalLength = 0;
+  private prevTag = -1;
 
   pushBytes(bytes: Uint8Array): void {
     this.chunks.push(bytes);
@@ -67,6 +88,20 @@ class ByteWriter {
   }
 
   pushTag(group: number, element: number): void {
+    if (group !== 0xfffe) {
+      const tagInt = ((group & 0xffff) << 16) | (element & 0xffff);
+      // Allow unsigned comparison because groups >= 0x8000 would flip signed 32-bit sign bit
+      const tagUnsigned = tagInt >>> 0;
+      const prevUnsigned = this.prevTag >>> 0;
+      if (this.prevTag !== -1 && tagUnsigned <= prevUnsigned) {
+        const pg = ((this.prevTag >>> 16) & 0xffff).toString(16).padStart(4, '0');
+        const pe = (this.prevTag & 0xffff).toString(16).padStart(4, '0');
+        const cg = group.toString(16).padStart(4, '0');
+        const ce = element.toString(16).padStart(4, '0');
+        throw new Error(`DICOM PS3.5 tag order violation: (${cg},${ce}) after (${pg},${pe})`);
+      }
+      this.prevTag = tagInt;
+    }
     const b = new Uint8Array(4);
     const v = new DataView(b.buffer);
     v.setUint16(0, group, true);
@@ -269,17 +304,21 @@ export function buildDicomSegBytes(
   fileWriter.pushElementU32(0x0002, 0x0000, 'UL', [metaBytes.length]);
   fileWriter.pushBytes(metaBytes);
 
-  // Main dataset (tags strictly ascending!)
+  // Main dataset (tags strictly ascending per DICOM PS3.5 Section 7.1)
   fileWriter.pushElementString(0x0008, 0x0005, 'CS', 'ISO_IR 192');
   fileWriter.pushElementString(0x0008, 0x0016, 'UI', DICOM_SEG_SOP_CLASS_UID);
   fileWriter.pushElementString(0x0008, 0x0018, 'UI', sopInstanceUID);
+  fileWriter.pushElementString(0x0008, 0x0020, 'DA', meta.studyDate ?? '');
+  fileWriter.pushElementString(0x0008, 0x0030, 'TM', meta.studyTime ?? '');
+  fileWriter.pushElementString(0x0008, 0x0050, 'SH', meta.accessionNumber ?? '');
   fileWriter.pushElementString(0x0008, 0x0060, 'CS', 'SEG');
+  fileWriter.pushElementString(0x0008, 0x0070, 'LO', meta.manufacturer ?? 'VIARA Imaging Workstation');
+  fileWriter.pushElementString(0x0008, 0x0090, 'PN', meta.referringPhysicianName ?? '');
   fileWriter.pushElementString(0x0008, 0x103e, 'LO', meta.seriesDescription ?? 'VIARA Segmentation');
 
   if (meta.referencedSeriesUID && meta.sourceSopInstanceUIDs && meta.sourceSopInstanceUIDs.length > 0) {
     fileWriter.pushSequence(0x0008, 0x1115, [
       (w) => {
-        w.pushElementString(0x0020, 0x000e, 'UI', meta.referencedSeriesUID!);
         w.pushSequence(
           0x0008,
           0x114a,
@@ -288,18 +327,23 @@ export function buildDicomSegBytes(
             instW.pushElementString(0x0008, 0x1155, 'UI', sopUid);
           }),
         );
+        w.pushElementString(0x0020, 0x000e, 'UI', meta.referencedSeriesUID!);
       },
     ]);
   }
 
   fileWriter.pushElementString(0x0010, 0x0010, 'PN', meta.patientName ?? 'ANONYMOUS');
   fileWriter.pushElementString(0x0010, 0x0020, 'LO', meta.patientID ?? 'UNKNOWN');
+  fileWriter.pushElementString(0x0010, 0x0030, 'DA', meta.patientBirthDate ?? '');
+  fileWriter.pushElementString(0x0010, 0x0040, 'CS', meta.patientSex ?? '');
 
   fileWriter.pushElementString(0x0020, 0x000d, 'UI', meta.studyInstanceUID);
   fileWriter.pushElementString(0x0020, 0x000e, 'UI', seriesInstanceUID);
+  fileWriter.pushElementString(0x0020, 0x0010, 'SH', meta.studyID ?? '1');
   fileWriter.pushElementString(0x0020, 0x0011, 'IS', '900');
   fileWriter.pushElementString(0x0020, 0x0013, 'IS', '1');
   fileWriter.pushElementString(0x0020, 0x0052, 'UI', frameOfRefUID);
+  fileWriter.pushElementString(0x0020, 0x1040, 'LO', '');
 
   fileWriter.pushElementU16(0x0028, 0x0002, 'US', [1]);
   fileWriter.pushElementString(0x0028, 0x0004, 'CS', 'MONOCHROME2');
@@ -310,16 +354,14 @@ export function buildDicomSegBytes(
   fileWriter.pushElementU16(0x0028, 0x0101, 'US', [1]);
   fileWriter.pushElementU16(0x0028, 0x0102, 'US', [0]);
   fileWriter.pushElementU16(0x0028, 0x0103, 'US', [0]);
+  fileWriter.pushElementString(0x0028, 0x0301, 'CS', 'NO');
+  fileWriter.pushElementString(0x0028, 0x2110, 'CS', '00');
 
   fileWriter.pushElementString(0x0062, 0x0001, 'CS', 'BINARY');
   fileWriter.pushSequence(
     0x0062,
     0x0002,
     segments.map((seg) => (sw) => {
-      sw.pushElementU16(0x0062, 0x0004, 'US', [seg.segmentNumber]);
-      sw.pushElementString(0x0062, 0x0005, 'LO', seg.label.slice(0, 64));
-      sw.pushElementString(0x0062, 0x0008, 'CS', 'SEMIAUTOMATIC');
-      sw.pushElementString(0x0062, 0x0009, 'LO', 'VIARA_SEG');
       sw.pushSequence(0x0062, 0x0003, [
         (cw) => {
           cw.pushElementString(0x0008, 0x0100, 'SH', seg.categoryCodeValue ?? 'T-D0050');
@@ -327,6 +369,11 @@ export function buildDicomSegBytes(
           cw.pushElementString(0x0008, 0x0104, 'LO', seg.categoryMeaning ?? 'Tissue');
         },
       ]);
+      sw.pushElementU16(0x0062, 0x0004, 'US', [seg.segmentNumber]);
+      sw.pushElementString(0x0062, 0x0005, 'LO', seg.label.slice(0, 64));
+      sw.pushElementString(0x0062, 0x0008, 'CS', 'SEMIAUTOMATIC');
+      sw.pushElementString(0x0062, 0x0009, 'LO', 'VIARA_SEG');
+      sw.pushElementU16(0x0062, 0x000d, 'US', [45000, 32768, 32768]);
       sw.pushSequence(0x0062, 0x000f, [
         (tw) => {
           tw.pushElementString(0x0008, 0x0100, 'SH', seg.categoryCodeValue ?? 'T-D0050');
@@ -334,13 +381,14 @@ export function buildDicomSegBytes(
           tw.pushElementString(0x0008, 0x0104, 'LO', seg.label.slice(0, 64));
         },
       ]);
-      // Recommended Display CIELab fallback centered nicely
-      sw.pushElementU16(0x0062, 0x000d, 'US', [45000, 32768, 32768]);
     }),
   );
 
-  fileWriter.pushElementString(0x0070, 0x0080, 'CS', meta.contentLabel ?? 'VIARA_SEG');
+  fileWriter.pushElementString(0x0070, 0x0080, 'CS', sanitizeCsLabel(meta.contentLabel, 'VIARA_SEG'));
   fileWriter.pushElementString(0x0070, 0x0081, 'LO', 'VIARA Segmentation Export');
+  fileWriter.pushElementString(0x0070, 0x0082, 'DA', meta.contentCreationDate ?? '20261201');
+  fileWriter.pushElementString(0x0070, 0x0083, 'TM', meta.contentCreationTime ?? '000000');
+  fileWriter.pushElementString(0x0070, 0x0084, 'PN', meta.contentCreatorName ?? 'VIARA^Workstation');
 
   // Shared Functional Groups (5200,9229)
   const iop = [
@@ -373,6 +421,19 @@ export function buildDicomSegBytes(
     0x5200,
     0x9230,
     frames.map((f) => (pf) => {
+      const sourceSop = meta.sourceSopInstanceUIDs?.[f.slice];
+      if (sourceSop) {
+        pf.pushSequence(0x0008, 0x9124, [
+          (dw) => {
+            dw.pushSequence(0x0008, 0x2112, [
+              (sw) => {
+                sw.pushElementString(0x0008, 0x1150, 'UI', meta.sourceSopClassUID ?? '1.2.840.10008.5.1.4.1.1.2');
+                sw.pushElementString(0x0008, 0x1155, 'UI', sourceSop);
+              },
+            ]);
+          },
+        ]);
+      }
       const ipp: [number, number, number] = [
         volume.origin[0] + f.slice * volume.sliceSpacing * volume.sliceNormal[0],
         volume.origin[1] + f.slice * volume.sliceSpacing * volume.sliceNormal[1],

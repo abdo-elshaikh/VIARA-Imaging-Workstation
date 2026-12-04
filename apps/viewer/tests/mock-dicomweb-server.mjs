@@ -223,13 +223,15 @@ function buildCatalogue() {
 }
 
 function studyJson(study) {
+  const seriesCount = study.series.length;
   const instanceCount = study.series.reduce((n, s) => n + s.instances.length, 0);
   const entry = {
     '0020000D': attr('UI', [study.studyUID]),
     '00100010': attr('PN', [{ Alphabetic: study.patientName }]),
     '00100020': attr('LO', [study.patientID]),
     '00080061': attr('CS', ['CT']),
-    '00201206': attr('IS', [instanceCount]),
+    '00201206': attr('IS', [seriesCount]),
+    '00201208': attr('IS', [instanceCount]),
   };
   // P4 (B-13): IssuerOfPatientID (0010,0021) is emitted when the
   // catalogue carries one — STOWed studies carry the issuer parsed

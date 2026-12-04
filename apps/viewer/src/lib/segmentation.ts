@@ -38,17 +38,30 @@ import { isPaddingBitSet } from './storedPixelRegistry';
 /** A binary segment mask: 1 = in segment, 0 = out. See header for layout. */
 export type SegmentMask = Uint8Array;
 
-/** Statistics over the masked voxels of a volume (HU, already rescaled). */
+/** Statistics over the masked voxels of a volume (HU, already rescaled).
+ * `voxelCount` and `volumeMm3` count valid quantitative samples (mask === 1,
+ * excluding Pixel Padding and non-finite samples). Use `segmentStatsWithGeometry`
+ * when the total geometric mask count/volume is also required.
+ */
 export interface SegmentStats {
   voxelCount: number;
   /** voxelCount * rowSpacing * colSpacing * sliceSpacing (mm³). */
   volumeMm3: number;
-  /** null when the mask is empty — never a faked zero. */
+  /** null when valid sample count is 0 — never a faked zero. */
   mean: number | null;
   min: number | null;
   max: number | null;
-  /** Population standard deviation (÷ N); null when the mask is empty. */
+  /** Population standard deviation (÷ voxelCount); null when valid sample count is 0. */
   stddev: number | null;
+}
+
+export interface SegmentStatsWithGeometry extends SegmentStats {
+  /** Physical mask voxel count (mask === 1 regardless of padding exclusion). */
+  maskVoxelCount: number;
+  /** Masked voxels excluded from intensity stats because stored Pixel Padding is set. */
+  excludedPaddingCount: number;
+  /** Physical geometric volume of all masked voxels (maskVoxelCount * voxelVolumeMm3). */
+  maskVolumeMm3: number;
 }
 
 function assertMaskLength(mask: SegmentMask, volume: Volume, fn: string): void {
@@ -194,10 +207,15 @@ export function regionGrow(
  * Empty mask → voxelCount 0, volumeMm3 0, and mean/min/max/stddev all
  * null (never faked zeros).
  */
-export function segmentStats(mask: SegmentMask, volume: Volume): SegmentStats {
+export function segmentStatsWithGeometry(
+  mask: SegmentMask,
+  volume: Volume,
+): SegmentStatsWithGeometry {
   assertMaskLength(mask, volume, 'segmentStats');
   const voxelVolumeMm3 = volume.rowSpacing * volume.colSpacing * volume.sliceSpacing;
   let voxelCount = 0;
+  let maskVoxelCount = 0;
+  let excludedPaddingCount = 0;
   let min = Infinity;
   let max = -Infinity;
   let sum = 0;
@@ -207,20 +225,28 @@ export function segmentStats(mask: SegmentMask, volume: Volume): SegmentStats {
     const padMask = slice.paddingMask;
     const base = s * volume.rows * volume.columns;
     for (let i = 0; i < data.length; i++) {
-      if (padMask && isPaddingBitSet(padMask, i)) continue;
-      if (mask[base + i] === 1) {
-        const v = data[i];
-        voxelCount++;
-        sum += v;
-        if (v < min) min = v;
-        if (v > max) max = v;
+      if (mask[base + i] !== 1) continue;
+      maskVoxelCount++;
+      if (padMask && isPaddingBitSet(padMask, i)) {
+        excludedPaddingCount++;
+        continue;
       }
+      const v = data[i];
+      if (!Number.isFinite(v)) continue;
+      voxelCount++;
+      sum += v;
+      if (v < min) min = v;
+      if (v > max) max = v;
     }
   }
+  const maskVolumeMm3 = maskVoxelCount * voxelVolumeMm3;
   if (voxelCount === 0) {
     return {
       voxelCount: 0,
       volumeMm3: 0,
+      maskVoxelCount,
+      excludedPaddingCount,
+      maskVolumeMm3,
       mean: null,
       min: null,
       max: null,
@@ -228,26 +254,38 @@ export function segmentStats(mask: SegmentMask, volume: Volume): SegmentStats {
     };
   }
   const mean = sum / voxelCount;
-  // Second pass for the population variance (stable for HU-scale values).
+  // Second pass uses IDENTICAL inclusion criteria (mask === 1, non-padding, finite).
   let sqDiffSum = 0;
   for (let s = 0; s < volume.slices; s++) {
-    const data = volume.sliceData[s].pixelData;
+    const slice = volume.sliceData[s];
+    const data = slice.pixelData;
+    const padMask = slice.paddingMask;
     const base = s * volume.rows * volume.columns;
     for (let i = 0; i < data.length; i++) {
-      if (mask[base + i] === 1) {
-        const d = data[i] - mean;
-        sqDiffSum += d * d;
-      }
+      if (mask[base + i] !== 1) continue;
+      if (padMask && isPaddingBitSet(padMask, i)) continue;
+      const v = data[i];
+      if (!Number.isFinite(v)) continue;
+      const d = v - mean;
+      sqDiffSum += d * d;
     }
   }
   return {
     voxelCount,
     volumeMm3: voxelCount * voxelVolumeMm3,
+    maskVoxelCount,
+    excludedPaddingCount,
+    maskVolumeMm3,
     mean,
     min,
     max,
     stddev: Math.sqrt(sqDiffSum / voxelCount),
   };
+}
+
+export function segmentStats(mask: SegmentMask, volume: Volume): SegmentStats {
+  const { voxelCount, volumeMm3, mean, min, max, stddev } = segmentStatsWithGeometry(mask, volume);
+  return { voxelCount, volumeMm3, mean, min, max, stddev };
 }
 
 /** Plane extent and per-axis spacing (mm) for a brush / slice operation. */

@@ -50,34 +50,32 @@ export interface FetchStudyFilesInput {
   options?: DicomWebOptions;
 }
 
+export interface FetchStudyFilesManifest {
+  files: File[];
+  expectedSeriesUIDs: ReadonlySet<string>;
+  expectedSopUIDs: ReadonlySet<string>;
+}
+
 /**
- * Fetch every instance of one study as `File` objects, in server
- * order (series order, then instance order). The files are named
- * `<SOPInstanceUID>.dcm` — importFiles groups by UID, never by
- * filename, so the name is only a label.
+ * Fetch every instance of one study as `File` objects along with the
+ * authoritative QIDO-RS series and SOP Instance UID sets so callers can
+ * enforce strict WADO-RS allow-list checks (F-008).
  */
-export async function fetchStudyFiles(input: FetchStudyFilesInput): Promise<File[]> {
+export async function fetchStudyFilesWithManifest(
+  input: FetchStudyFilesInput,
+): Promise<FetchStudyFilesManifest> {
   const { baseUrl, token, studyInstanceUID, options = {} } = input;
   if (!studyInstanceUID) {
     throw new Error('fetchStudyFiles requires a StudyInstanceUID.');
   }
-  // REMEDIATION (B-14, found by the scoped-mock remediation check):
-  // an explicit token wins; otherwise the token is resolved from
-  // sessionStorage — launch token first when a launch is active, else
-  // the settings token. The documented contract ("undefined lets the
-  // client resolve it from sessionStorage") was NEVER honoured: the
-  // token travelled as `undefined` all the way to fetchDicomWeb,
-  // which sends no Authorization header at all — so the patient
-  // auto-fetch was anonymous and any auth-enforcing gateway (the
-  // real VIARA gateway returns 401 without a token) rejected it.
-  // The unscoped mock hid this: it serves without auth, which is why
-  // modes-check M-g passed. Resolving here also feeds the resolved
-  // token to fetchDicomWeb's stored-launch-token expiry pre-check.
   const resolvedToken = resolveDicomWebToken(token);
   const series = await listSeries(baseUrl, resolvedToken, studyInstanceUID, options);
   const files: File[] = [];
+  const expectedSeriesUIDs = new Set<string>();
+  const expectedSopUIDs = new Set<string>();
   let total = 0;
   for (const s of series) {
+    expectedSeriesUIDs.add(s.seriesInstanceUID);
     const instances = await listInstances(
       baseUrl,
       resolvedToken,
@@ -92,6 +90,7 @@ export async function fetchStudyFiles(input: FetchStudyFilesInput): Promise<File
       );
     }
     for (const inst of instances) {
+      expectedSopUIDs.add(inst.sopInstanceUID);
       const buf = await fetchInstance(
         baseUrl,
         resolvedToken,
@@ -100,12 +99,20 @@ export async function fetchStudyFiles(input: FetchStudyFilesInput): Promise<File
         inst.sopInstanceUID,
         options,
       );
-      // Copy into a fresh ArrayBuffer: TS 5.9's DOM lib types
-      // Uint8Array<ArrayBufferLike> as not assignable to BlobPart.
       const copy = new ArrayBuffer(buf.byteLength);
       new Uint8Array(copy).set(new Uint8Array(buf));
       files.push(new File([copy], `${inst.sopInstanceUID}.dcm`));
     }
   }
-  return files;
+  return { files, expectedSeriesUIDs, expectedSopUIDs };
+}
+
+/**
+ * Fetch every instance of one study as `File` objects, in server
+ * order (series order, then instance order). The files are named
+ * `<SOPInstanceUID>.dcm` — importFiles groups by UID, never by
+ * filename, so the name is only a label.
+ */
+export async function fetchStudyFiles(input: FetchStudyFilesInput): Promise<File[]> {
+  return (await fetchStudyFilesWithManifest(input)).files;
 }

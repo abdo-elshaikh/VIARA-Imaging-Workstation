@@ -58,6 +58,7 @@
  */
 import { spawn, execSync, execFile } from 'node:child_process';
 import fs from 'node:fs';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -113,7 +114,9 @@ if (!fs.existsSync(path.join(DIST, 'index.html'))) {
 }
 
 // Preflight: free :4173 and :8043 (same convention as milestone-c-check.mjs).
-try { execSync('fuser -k 4173/tcp 8043/tcp 2>/dev/null || true'); } catch { /* nothing listening */ }
+if (process.platform !== 'win32') {
+  try { execSync('fuser -k 4173/tcp 8043/tcp 2>/dev/null || true'); } catch { /* nothing listening */ }
+}
 await sleep(500);
 
 // Wave 1 / A6-01: serve a COPY of dist whose config.json declares the
@@ -130,7 +133,30 @@ fs.writeFileSync(
 );
 console.log('served dist copy with test config.json (gateway origin 127.0.0.1:8043)');
 
-const distServer = startServer('python3', ['-m', 'http.server', '4173', '--directory', SERVED_DIST], ROOT);
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.wasm': 'application/wasm',
+  '.json': 'application/json; charset=utf-8',
+  '.png': 'image/png',
+  '.svg': 'image/svg+xml',
+  '.txt': 'text/plain; charset=utf-8',
+};
+const distHttpServer = http.createServer((req, res) => {
+  const reqPath = decodeURIComponent((req.url ?? '/').split('?')[0]);
+  const cleanRel = (reqPath === '/' ? 'index.html' : reqPath.replace(/^\/+/, ''));
+  const filePath = path.resolve(SERVED_DIST, cleanRel);
+  if (!filePath.startsWith(SERVED_DIST) || !fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
+    res.writeHead(404).end('Not found');
+    return;
+  }
+  const ext = path.extname(filePath).toLowerCase();
+  res.writeHead(200, { 'Content-Type': MIME[ext] || 'application/octet-stream' });
+  fs.createReadStream(filePath).pipe(res);
+});
+await new Promise((resolve) => distHttpServer.listen(4173, '127.0.0.1', resolve));
+const distServer = { kill: () => { try { distHttpServer.close(); } catch { /* ignore */ } } };
 const mockServer = startServer('node', [path.join(VIEWER, 'tests/mock-dicomweb-server.mjs'), '8043'], ROOT);
 
 let browser;
@@ -407,7 +433,7 @@ try {
     await page.locator('.viewport-wrap > .viewport-element').first().screenshot({ path: shot });
     gPixels = await new Promise((resolve) => {
       execFile(
-        'python3',
+        process.platform === 'win32' ? 'python' : 'python3',
         [
           path.join(__dirname, 'png_markers_bright.py'), shot,
           String(gMarkerXY.ax), String(gMarkerXY.ay),

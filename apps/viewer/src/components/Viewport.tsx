@@ -123,6 +123,7 @@ import {
   type TextAnnotation,
 } from '../lib/measurements';
 import { isModalityLutApplied } from '../lib/modalityLutDisplay';
+import { isColorDicomImage, readColorPixelAt } from '../lib/colorPixel';
 import { isPixelPadding, transformMeasuredValue, buildModalityLutInverse, modalityValueIsPadding } from '../lib/lut';
 import { getPaddingMask, getStoredPixelArray, isPaddingBitSet } from '../lib/storedPixelRegistry';
 import {
@@ -457,6 +458,7 @@ export default function Viewport({
     col: number;
     value: number;
     unit: string;
+    rgb?: [number, number, number];
     patient: Vec3 | null;
     canvasX: number;
     canvasY: number;
@@ -1708,6 +1710,8 @@ export default function Viewport({
     cols: number;
     alreadyRescaled: boolean;
     modalityLutApplied: boolean;
+    numberOfComponents?: number;
+    isColor?: boolean;
   } | null => {
     const vp = viewportRef.current;
     const img = currentImage;
@@ -1728,6 +1732,8 @@ export default function Viewport({
           cols: cached.columns,
           alreadyRescaled: !!preScale?.scalingParameters,
           modalityLutApplied: isModalityLutApplied(values),
+          numberOfComponents: cached.numberOfComponents,
+          isColor: (cached as unknown as { color?: boolean }).color,
         };
       }
     } catch {
@@ -1980,6 +1986,17 @@ export default function Viewport({
       setRoiNotice('ROI not saved: decoded pixel data was unavailable for this slice.');
       return;
     }
+    if (
+      isColorDicomImage({
+        samplesPerPixel: currentImage?.samplesPerPixel,
+        photometricInterpretation: currentImage?.photometricInterpretation,
+      })
+    ) {
+      setRoiNotice(
+        'Scalar ROI intensity statistics are not supported on multi-channel color images (RGB/YBR/Palette). Use Pixel Probe for RGB channel values or Line/Angle for geometry.',
+      );
+      return;
+    }
     // Stats are computed on the measured values — the SAME transformed
     // values the display shows (D-02 / RB-B-03 / D-01): modality values
     // (rescale or Modality LUT), real-world values when a linear RWVM is
@@ -2113,6 +2130,17 @@ export default function Viewport({
       setRoiNotice('ROI not saved: decoded pixel data was unavailable for this slice.');
       return;
     }
+    if (
+      isColorDicomImage({
+        samplesPerPixel: currentImage?.samplesPerPixel,
+        photometricInterpretation: currentImage?.photometricInterpretation,
+      })
+    ) {
+      setRoiNotice(
+        'Scalar ROI intensity statistics are not supported on multi-channel color images (RGB/YBR/Palette). Use Pixel Probe for RGB channel values or Line/Angle for geometry.',
+      );
+      return;
+    }
     // Same shared transform as finishRoi (see there).
     // RB-B-09: pixel-padding pixels are excluded from the stats.
     const values = px.values;
@@ -2215,6 +2243,40 @@ export default function Viewport({
       setProbeReadout(null);
       return;
     }
+    const patient =
+      currentImage?.geometry && calib.calibrated
+        ? pixelToPatient(currentImage.geometry, { row, col })
+        : null;
+    const rect = element.getBoundingClientRect();
+    const isColor = isColorDicomImage({
+      samplesPerPixel: currentImage?.samplesPerPixel,
+      photometricInterpretation: currentImage?.photometricInterpretation,
+      numberOfComponents: px.numberOfComponents,
+      color: px.isColor,
+    });
+    if (isColor) {
+      const rgb = readColorPixelAt(row, col, {
+        pixelData: px.values,
+        rows: px.rows,
+        columns: px.cols,
+        samplesPerPixel: currentImage?.samplesPerPixel,
+        photometricInterpretation: currentImage?.photometricInterpretation,
+        planarConfiguration: currentImage?.planarConfiguration,
+        numberOfComponents: px.numberOfComponents,
+        alreadyConvertedToRgb: px.isColor === true,
+      });
+      setProbeReadout({
+        row,
+        col,
+        value: rgb.r,
+        unit: 'RGB',
+        rgb: [rgb.r, rgb.g, rgb.b],
+        patient,
+        canvasX: clientX - rect.left,
+        canvasY: clientY - rect.top,
+      });
+      return;
+    }
     const pxIdx = row * px.cols + col;
     const raw = px.values[pxIdx] ?? 0;
     const storedValue = currentImage ? getStoredPixelArray(currentImage.imageId)?.[pxIdx] : undefined;
@@ -2231,11 +2293,6 @@ export default function Viewport({
       pixelRepresentation: currentImage?.pixelRepresentation,
       voiRange: voiRange(voi.windowWidth, voi.windowCenter),
     });
-    const patient =
-      currentImage?.geometry && calib.calibrated
-        ? pixelToPatient(currentImage.geometry, { row, col })
-        : null;
-    const rect = element.getBoundingClientRect();
     setProbeReadout({
       row,
       col,
@@ -2575,7 +2632,9 @@ export default function Viewport({
       const lps = probeReadout.patient
         ? ` · LPS (${probeReadout.patient[0].toFixed(1)}, ${probeReadout.patient[1].toFixed(1)}, ${probeReadout.patient[2].toFixed(1)})`
         : '';
-      return `Probe (${probeReadout.row}, ${probeReadout.col}): ${probeReadout.value.toFixed(1)} ${probeReadout.unit}${lps}`;
+      return probeReadout.rgb
+        ? `Probe (${probeReadout.row}, ${probeReadout.col}): RGB(${probeReadout.rgb[0]}, ${probeReadout.rgb[1]}, ${probeReadout.rgb[2]})${lps}`
+        : `Probe (${probeReadout.row}, ${probeReadout.col}): ${probeReadout.value.toFixed(1)} ${probeReadout.unit}${lps}`;
     }
     if (!latest) return null;
     switch (latest.kind) {
@@ -3096,7 +3155,9 @@ export default function Viewport({
               pointerEvents: 'none',
             }}
           >
-            ({probeReadout.row},{probeReadout.col}) {probeReadout.value.toFixed(1)} {probeReadout.unit}
+            {probeReadout.rgb
+              ? `(${probeReadout.row},${probeReadout.col}) RGB(${probeReadout.rgb[0]}, ${probeReadout.rgb[1]}, ${probeReadout.rgb[2]})`
+              : `(${probeReadout.row},${probeReadout.col}) ${probeReadout.value.toFixed(1)} ${probeReadout.unit}`}
           </div>
         )}
         {activeTool === 'magnify' && magnifyPos && (

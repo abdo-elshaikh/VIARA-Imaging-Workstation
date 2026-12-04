@@ -83,6 +83,10 @@ const EXPECTED_DIVERGENCE = {
     'Frozen Phase 5 version. Live changed by Phase 1 v0.2.1 '
     + '(deterministic cancel test: 600 ms DICOMweb delay + in-flight '
     + 'assertion, frame-count detector requires loaded study text).',
+  'VIARA/validation/automated-tests/modes-check.mjs':
+    'Frozen Phase 5 version (Linux-only fuser/python3 harness). '
+    + 'Live updated in Wave 2 to guard fuser on win32, use Node http '
+    + 'server instead of python3, and use python on win32 without altering assertions.',
 };
 
 const toPosix = (p) => p.split(path.sep).join('/');

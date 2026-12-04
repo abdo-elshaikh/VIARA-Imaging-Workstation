@@ -40,7 +40,9 @@
  */
 import { spawn, execFile, execSync } from 'node:child_process';
 import fs from 'node:fs';
+import http from 'node:http';
 import os from 'node:os';
+const PY_EXE = process.platform === 'win32' ? 'python' : 'python3';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
@@ -105,7 +107,7 @@ function pixelDiff(a, b) {
     // 2026-12-03 — see completion/v021-phase1/inset/INSET-REPORT.md).
     // That artifact is removed at its source instead: shot() closes the
     // popover and waits for the close to land before screenshotting.
-    execFile('python3', [path.join(__dirname, 'pixel_diff.py'), a, b], (err, stdout) => {
+    execFile(PY_EXE, [path.join(__dirname, 'pixel_diff.py'), a, b], (err, stdout) => {
       if (err) return reject(err);
       resolve(JSON.parse(stdout));
     });
@@ -113,7 +115,7 @@ function pixelDiff(a, b) {
 }
 function mapMarkers(png, threshold = 100) {
   return new Promise((resolve, reject) => {
-    execFile('python3', [path.join(__dirname, 'map_markers.py'), png, String(threshold)], (err, stdout) => {
+    execFile(PY_EXE, [path.join(__dirname, 'map_markers.py'), png, String(threshold)], (err, stdout) => {
       if (err) return reject(err);
       resolve(JSON.parse(stdout));
     });
@@ -121,7 +123,7 @@ function mapMarkers(png, threshold = 100) {
 }
 function pngSize(png) {
   return new Promise((resolve, reject) => {
-    execFile('python3', ['-c', `from PIL import Image; print(Image.open(${JSON.stringify(png)}).size)`], (err, stdout) => {
+    execFile(PY_EXE, ['-c', `from PIL import Image; print(Image.open(${JSON.stringify(png)}).size)`], (err, stdout) => {
       if (err) return reject(err);
       const [w, h] = stdout.trim().slice(1, -1).split(',').map((s) => parseInt(s.trim(), 10));
       resolve({ w, h });
@@ -129,10 +131,35 @@ function pngSize(png) {
   });
 }
 
-try { execSync('fuser -k 4173/tcp 2>/dev/null || true'); } catch { /* nothing listening */ }
+if (process.platform !== 'win32') {
+  try { execSync('fuser -k 4173/tcp 2>/dev/null || true'); } catch { /* nothing listening */ }
+}
 await sleep(500);
 
-const distServer = startServer('python3', ['-m', 'http.server', '4173', '--directory', DIST], ROOT);
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.wasm': 'application/wasm',
+  '.json': 'application/json; charset=utf-8',
+  '.png': 'image/png',
+  '.svg': 'image/svg+xml',
+  '.txt': 'text/plain; charset=utf-8',
+};
+const distHttpServer = http.createServer((req, res) => {
+  const reqPath = decodeURIComponent((req.url ?? '/').split('?')[0]);
+  const cleanRel = reqPath === '/' ? 'index.html' : reqPath.replace(/^\/+/, '');
+  const filePath = path.resolve(DIST, cleanRel);
+  if (!filePath.startsWith(DIST) || !fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
+    res.writeHead(404).end('Not found');
+    return;
+  }
+  const ext = path.extname(filePath).toLowerCase();
+  res.writeHead(200, { 'Content-Type': MIME[ext] || 'application/octet-stream' });
+  fs.createReadStream(filePath).pipe(res);
+});
+await new Promise((resolve) => distHttpServer.listen(4173, '127.0.0.1', resolve));
+const distServer = { kill: () => { try { distHttpServer.close(); } catch { /* ignore */ } } };
 let browser;
 let b11Verified = false;
 try {

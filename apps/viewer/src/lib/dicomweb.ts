@@ -102,6 +102,9 @@ export interface DicomWebStudy {
   /** First modality in ModalitiesInStudy, when the server reports it. */
   modality?: string;
   modalities?: string[];
+  /** Number of Study Related Series (0020,1206). */
+  numberOfSeries?: number;
+  /** Number of Study Related Instances (0020,1208). */
   numberOfInstances?: number;
 }
 
@@ -290,11 +293,21 @@ export function clearStoredBaseUrl(
   }
 }
 
-function buildUrl(base: string, path: string, params?: Record<string, string | number | undefined>): string {
+function buildUrl(
+  base: string,
+  path: string,
+  params?: Record<string, string | number | readonly string[] | undefined>,
+): string {
   const url = new URL(`${base}${path}`);
   if (params) {
     for (const [key, value] of Object.entries(params)) {
-      if (value !== undefined && value !== '') url.searchParams.set(key, String(value));
+      if (Array.isArray(value)) {
+        for (const item of value) {
+          if (item !== undefined && item !== '') url.searchParams.append(key, String(item));
+        }
+      } else if (value !== undefined && value !== '') {
+        url.searchParams.set(key, String(value));
+      }
     }
   }
   return url.toString();
@@ -626,6 +639,7 @@ export async function searchStudies(
     PatientName: query.patientName,
     StudyDate: query.studyDate,
     Modality: query.modality,
+    includefield: ['00100021', '00100024', '00201206', '00201208'],
     limit: query.limit,
     offset: query.offset,
   });
@@ -667,8 +681,12 @@ export async function searchStudies(
     if (modality) study.modality = modality;
     else if (modalities && modalities.length > 0) study.modality = modalities[0];
     if (modalities) study.modalities = modalities;
-    const count = jsonNumber(rec, '00201206', 'NumberOfStudyRelatedInstances');
-    if (count !== undefined) study.numberOfInstances = count;
+    const parseNonNegInt = (n: number | undefined): number | undefined =>
+      n !== undefined && Number.isFinite(n) && Number.isInteger(n) && n >= 0 ? n : undefined;
+    const seriesCount = parseNonNegInt(jsonNumber(rec, '00201206', 'NumberOfStudyRelatedSeries'));
+    if (seriesCount !== undefined) study.numberOfSeries = seriesCount;
+    const instanceCount = parseNonNegInt(jsonNumber(rec, '00201208', 'NumberOfStudyRelatedInstances'));
+    if (instanceCount !== undefined) study.numberOfInstances = instanceCount;
     return study;
   });
 }
@@ -897,7 +915,7 @@ export const MAX_STOW_TOTAL_BYTES = 512 * 1024 * 1024;
 export const DEFAULT_STOW_CHUNK_BYTES = 32 * 1024 * 1024;
 export const DEFAULT_STOW_CHUNK_COUNT = 25;
 
-export type StowOutcome = 'stored' | 'partial' | 'failed' | 'unconfirmed';
+export type StowOutcome = 'stored' | 'partial' | 'failed' | 'unconfirmed' | 'cancelled';
 
 export interface StowFailedInstance {
   sopInstanceUid?: string;
@@ -910,6 +928,10 @@ export interface StowResult {
   storedCount: number;
   failedCount: number;
   unknownCount: number;
+  warningInstances?: number;
+  unattemptedCount?: number;
+  cancelled?: boolean;
+  errors?: string[];
   referencedSopUids: string[];
   failedInstances: StowFailedInstance[];
   warning?: string;
@@ -1162,16 +1184,32 @@ export async function storeInstances(
   let storedCount = 0;
   let failedCount = 0;
   let unknownCount = 0;
+  let warningInstances = 0;
+  let unattemptedCount = 0;
+  let cancelled = false;
+  let duplicateReceiptCount = 0;
+  const seenRefSopUids = new Set<string>();
   const referencedSopUids: string[] = [];
   const failedInstances: StowFailedInstance[] = [];
   const warnings: string[] = [];
+  const errors: string[] = [];
   let lastJson: unknown;
   let sentInstances = 0;
 
-  for (const chunk of chunks) {
+  for (let chunkIdx = 0; chunkIdx < chunks.length; chunkIdx++) {
+    const chunk = chunks[chunkIdx]!;
     if (options.signal?.aborted) {
-      throw new Error('DICOMweb request cancelled.');
+      if (chunkIdx === 0) {
+        throw new Error('DICOMweb request cancelled.');
+      }
+      cancelled = true;
+      unattemptedCount = instances.length - sentInstances;
+      warnings.push(
+        `STOW-RS upload cancelled after ${sentInstances} instance(s); preserved prior chunk receipts (${unattemptedCount} unattempted).`,
+      );
+      break;
     }
+
     const chunkBytes: Uint8Array[] = [];
     for (const item of chunk) {
       if (item instanceof Uint8Array) {
@@ -1179,13 +1217,44 @@ export async function storeInstances(
       } else {
         const ab = await item.arrayBuffer();
         if (options.signal?.aborted) {
-          throw new Error('DICOMweb request cancelled.');
+          if (chunkIdx === 0) {
+            throw new Error('DICOMweb request cancelled.');
+          }
+          cancelled = true;
+          unattemptedCount = instances.length - sentInstances;
+          warnings.push(
+            `STOW-RS upload cancelled before chunk ${chunkIdx + 1}; preserved prior chunk receipts (${unattemptedCount} unattempted).`,
+          );
+          break;
         }
         chunkBytes.push(new Uint8Array(ab));
       }
     }
+    if (cancelled) break;
 
-    const res = await stowChunkWithTimeoutAndRetries(url, token, chunkBytes, options);
+    let res: { status: number; responseText: string };
+    try {
+      res = await stowChunkWithTimeoutAndRetries(url, token, chunkBytes, options);
+    } catch (err) {
+      const isCancel =
+        options.signal?.aborted === true ||
+        (err instanceof Error && err.message === 'DICOMweb request cancelled.');
+      if (chunkIdx === 0) {
+        throw err;
+      }
+      if (err instanceof DicomWebError && typeof err.status === 'number') {
+        finalStatus = err.status;
+      }
+      if (isCancel) cancelled = true;
+      unknownCount += chunk.length;
+      unattemptedCount = Math.max(0, instances.length - sentInstances - chunk.length);
+      const errMsg = err instanceof Error ? err.message : String(err);
+      errors.push(`Chunk ${chunkIdx + 1} failed (${errMsg})`);
+      warnings.push(
+        `Chunk ${chunkIdx + 1} ${isCancel ? 'cancelled' : 'failed'} (${errMsg}); preserved prior confirmed receipts (${storedCount} stored, ${failedCount} failed, ${unknownCount} unknown, ${unattemptedCount} unattempted).`,
+      );
+      break;
+    }
     finalStatus = res.status;
 
     let parsedJson: unknown;
@@ -1195,10 +1264,17 @@ export async function storeInstances(
         parsedJson = JSON.parse(trimmed);
         lastJson = parsedJson;
       } catch {
-        throw new DicomWebError(
-          'malformed',
-          `STOW-RS returned malformed JSON with HTTP ${res.status}.`,
+        const malMsg = `STOW-RS returned malformed JSON with HTTP ${res.status}.`;
+        if (chunkIdx === 0) {
+          throw new DicomWebError('malformed', malMsg);
+        }
+        unknownCount += chunk.length;
+        unattemptedCount = Math.max(0, instances.length - sentInstances - chunk.length);
+        errors.push(`Chunk ${chunkIdx + 1}: ${malMsg}`);
+        warnings.push(
+          `Chunk ${chunkIdx + 1} returned malformed JSON; preserved prior confirmed receipts (${unknownCount} unknown, ${unattemptedCount} unattempted).`,
         );
+        break;
       }
     }
 
@@ -1206,8 +1282,24 @@ export async function storeInstances(
       const rec = parsedJson as Record<string, unknown>;
       const refItems = readDicomJsonSequenceItems(rec['00081199']);
       const failItems = readDicomJsonSequenceItems(rec['00081198']);
+      const warnItems = readDicomJsonSequenceItems(rec['0008119A']) ?? readDicomJsonSequenceItems(rec['0008119a']);
+      if (warnItems && warnItems.length > 0) {
+        warningInstances += warnItems.length;
+      }
       if (refItems !== undefined || failItems !== undefined) {
-        const chunkStored = refItems?.length ?? 0;
+        let chunkStored = 0;
+        for (const it of refItems ?? []) {
+          const uid = readDicomJsonStringAttr(it, '00081155');
+          if (uid) {
+            if (seenRefSopUids.has(uid)) {
+              duplicateReceiptCount++;
+              continue;
+            }
+            seenRefSopUids.add(uid);
+            referencedSopUids.push(uid);
+          }
+          chunkStored++;
+        }
         const chunkFailed = failItems?.length ?? 0;
         storedCount += chunkStored;
         failedCount += chunkFailed;
@@ -1217,10 +1309,6 @@ export async function storeInstances(
           warnings.push(
             `HTTP ${res.status} reported ${chunkStored} stored and ${chunkFailed} failed out of ${chunk.length} uploaded instances (${unaccounted} unconfirmed).`,
           );
-        }
-        for (const it of refItems ?? []) {
-          const uid = readDicomJsonStringAttr(it, '00081155');
-          if (uid) referencedSopUids.push(uid);
         }
         for (const it of failItems ?? []) {
           failedInstances.push({
@@ -1245,12 +1333,26 @@ export async function storeInstances(
     options.onProgress?.({ sentInstances, totalInstances: instances.length });
   }
 
+  if (duplicateReceiptCount > 0) {
+    warnings.push(
+      `Deduplicated ${duplicateReceiptCount} duplicate ReferencedSOPSequence receipt entry(ies).`,
+    );
+  }
+
   let outcome: StowOutcome;
-  if (storedCount === instances.length && failedCount === 0 && unknownCount === 0) {
+  if (
+    !cancelled &&
+    storedCount === instances.length &&
+    failedCount === 0 &&
+    unknownCount === 0 &&
+    unattemptedCount === 0
+  ) {
     outcome = 'stored';
-  } else if (storedCount === 0 && failedCount > 0 && unknownCount === 0) {
+  } else if (cancelled && storedCount === 0 && failedCount === 0) {
+    outcome = 'cancelled';
+  } else if (storedCount === 0 && failedCount > 0 && unknownCount === 0 && unattemptedCount === 0) {
     outcome = 'failed';
-  } else if (storedCount === 0 && failedCount === 0) {
+  } else if (storedCount === 0 && failedCount === 0 && unattemptedCount === 0) {
     outcome = 'unconfirmed';
   } else {
     outcome = 'partial';
@@ -1262,6 +1364,10 @@ export async function storeInstances(
     storedCount,
     failedCount,
     unknownCount,
+    warningInstances,
+    unattemptedCount,
+    cancelled,
+    ...(errors.length > 0 ? { errors } : {}),
     referencedSopUids,
     failedInstances,
     warning: warnings.length > 0 ? warnings.join(' ') : undefined,
