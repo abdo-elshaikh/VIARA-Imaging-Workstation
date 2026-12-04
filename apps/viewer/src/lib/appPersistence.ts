@@ -64,19 +64,63 @@ export function patientKeyForStudy(study: Study | undefined): string | undefined
   return qualifiedPatientKey(first) ?? undefined;
 }
 
+export type PersistenceRestoreRejectionReason =
+  | 'missing-study-identity'
+  | 'missing-saved-patient-identity'
+  | 'identity-or-scope-mismatch';
+
+export interface PersistenceRestoreDecision {
+  ok: boolean;
+  reason?: PersistenceRestoreRejectionReason;
+  message?: string;
+}
+
 /**
  * Verify that saved persistence data belongs safely to the imported study's
- * qualified patient identity (`IssuerOfPatientID` + `PatientID`) before restoring
- * annotations into live App state.
+ * qualified patient identity (`PatientID` + assigning authority) before restoring
+ * any annotations into live App state. Strictly fail-closed (F-001): missing
+ * identity on either side is refused rather than assumed to match.
  */
+export function evaluateStudyPersistenceRestoration(
+  study: Study,
+  saved: StudyPersistenceData,
+  allStudies: Study[] = [study],
+): PersistenceRestoreDecision {
+  const first = study.series[0]?.images[0];
+  const studyKey = qualifiedPatientKey(study);
+  if (!first || !studyKey) {
+    return {
+      ok: false,
+      reason: 'missing-study-identity',
+      message: `Saved annotations for study ${study.studyInstanceUID} were not restored because the open study has no qualified patient identity (PatientID + IssuerOfPatientID); any stored record was preserved untouched.`,
+    };
+  }
+  if (!saved.patientIdentityKey) {
+    return {
+      ok: false,
+      reason: 'missing-saved-patient-identity',
+      message: `Legacy/unverified persistence record for study ${study.studyInstanceUID} has no patientIdentityKey and was not restored; the stored record was preserved untouched.`,
+    };
+  }
+  const studiesForCheck = allStudies.some((s) => s.studyInstanceUID === study.studyInstanceUID)
+    ? allStudies
+    : [study, ...allStudies];
+  if (!canRestoreAnnotations(saved, studiesForCheck)) {
+    return {
+      ok: false,
+      reason: 'identity-or-scope-mismatch',
+      message: `Saved annotations for study ${study.studyInstanceUID} failed patient/reference verification and were not restored; the stored record was preserved untouched.`,
+    };
+  }
+  return { ok: true };
+}
+
 export function canRestoreStudyPersistence(
   study: Study,
   saved: StudyPersistenceData,
+  allStudies: Study[] = [study],
 ): boolean {
-  const first = study.series[0]?.images[0];
-  if (!first) return true;
-  if (!saved.patientIdentityKey) return true;
-  return canRestoreAnnotations(saved, [study]);
+  return evaluateStudyPersistenceRestoration(study, saved, allStudies).ok;
 }
 
 export function groupStateForPersistence(

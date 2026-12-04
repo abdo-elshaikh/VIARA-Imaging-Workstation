@@ -105,7 +105,7 @@ import {
   type AuditEventType,
 } from './lib/audit';
 import {
-  canRestoreStudyPersistence,
+  evaluateStudyPersistenceRestoration,
   groupStateForPersistence,
   measurementSummary,
   triggerFileDownload,
@@ -173,6 +173,7 @@ import {
 } from './lib/segExportSelection';
 import { resolveProtocolApplication } from './lib/protocolApplication';
 import { clearSettingsToken, clearStoredBaseUrl, type DicomWebError, type DicomWebStudy } from './lib/dicomweb';
+import { verifyQidoWadoIdentity } from './lib/qidoWadoIdentity';
 import { fetchStudyFiles } from './lib/launchFetch';
 import {
   publishEntryTiming,
@@ -434,7 +435,9 @@ export default function App() {
   // Persistence (C1): records loaded from storage on mount, keyed by
   // study UID; merged into state when that study's files are imported.
   const persistedRef = useRef(new Map<string, StudyPersistenceData>());
+  const rejectedPersistenceUidsRef = useRef(new Set<string>());
   const persistenceLoadedRef = useRef(false);
+  const importGenerationRef = useRef(0);
   const [persistenceBackend, setPersistenceBackend] = useState<string>('…');
   const [persistenceStatus, setPersistenceStatus] = useState<string | null>(null);
   const [persistenceError, setPersistenceError] = useState<string | null>(null);
@@ -848,15 +851,26 @@ export default function App() {
           const mergedK = [...keyImagesRef.current];
           const mergedS = [...segmentsRef.current];
           const mergedR = [...registrationsRef.current];
+          const rejectionNotices: string[] = [];
           let changed = false;
           for (const record of list) {
-            if (
-              !studiesRef.current.some(
-                (s) => s.studyInstanceUID === record.studyInstanceUID,
-              )
-            ) {
+            const targetStudy = studiesRef.current.find(
+              (s) => s.studyInstanceUID === record.studyInstanceUID,
+            );
+            if (!targetStudy) continue;
+            const decision = evaluateStudyPersistenceRestoration(
+              targetStudy,
+              record,
+              studiesRef.current,
+            );
+            if (!decision.ok) {
+              rejectedPersistenceUidsRef.current.add(record.studyInstanceUID);
+              const msg = decision.message ?? `Saved annotations for ${record.studyInstanceUID} were not restored.`;
+              rejectionNotices.push(msg);
+              recordAudit('error', record.studyInstanceUID, `Persistence restore refused: ${msg}`);
               continue;
             }
+            rejectedPersistenceUidsRef.current.delete(record.studyInstanceUID);
             for (const m of record.measurements) {
               if (!mergedM.some((x) => x.id === m.id)) {
                 mergedM.push(fromPersistedMeasurement(m));
@@ -881,6 +895,9 @@ export default function App() {
                 changed = true;
               }
             }
+          }
+          if (rejectionNotices.length > 0) {
+            setPersistenceError(rejectionNotices[0]!);
           }
           if (changed) {
             setMeasurements(mergedM);
@@ -946,6 +963,15 @@ export default function App() {
             registrations,
           );
           for (const record of records) {
+            const hasLiveItems =
+              record.measurements.length > 0 ||
+              record.keyImages.length > 0 ||
+              record.segments.length > 0 ||
+              record.registrations.length > 0;
+            if (rejectedPersistenceUidsRef.current.has(record.studyInstanceUID)) {
+              if (!hasLiveItems) continue;
+              rejectedPersistenceUidsRef.current.delete(record.studyInstanceUID);
+            }
             await store.saveStudy(record);
             persistedRef.current.set(record.studyInstanceUID, record);
           }
@@ -2481,6 +2507,31 @@ export default function App() {
       try {
         const text = await file.text();
         const doc = importFromJson(text);
+        // F-001: validate EVERY study persistence record against the
+        // currently loaded studies + qualified patient identity BEFORE
+        // mutating persistedRef or any live application state.
+        const currentStudies = studiesRef.current;
+        for (const record of doc.studies) {
+          const matchingStudy = currentStudies.find(
+            (s) => s.studyInstanceUID === record.studyInstanceUID,
+          );
+          if (!matchingStudy) {
+            throw new Error(
+              `Import refused: study ${record.studyInstanceUID} is not currently open with a verified patient identity.`,
+            );
+          }
+          const decision = evaluateStudyPersistenceRestoration(
+            matchingStudy,
+            record,
+            currentStudies,
+          );
+          if (!decision.ok) {
+            throw new Error(
+              decision.message ??
+                `Import refused: persistence record for study ${record.studyInstanceUID} failed patient/reference verification.`,
+            );
+          }
+        }
         let addedMeas = 0;
         let addedKeys = 0;
         let addedSegs = 0;
@@ -2603,6 +2654,7 @@ export default function App() {
       setFusionVolumes(null);
     }
     persistedRef.current.delete(uid);
+    rejectedPersistenceUidsRef.current.delete(uid);
     void getPersistenceStore()
       .clearStudy(uid)
       .catch((err: unknown) => {
@@ -2697,6 +2749,7 @@ export default function App() {
       /* Cache eviction is best-effort; the App state is already cleared. */
     }
     loadTokenRef.current += 1;
+    importGenerationRef.current += 1;
     const lru = lruCacheRef.current;
     if (lru) {
       setCacheStatus(
@@ -2747,18 +2800,21 @@ export default function App() {
       setRegShowFusion(false);
       setFusionVolumes(null);
     }
-    persistedRef.current.delete(uid);
+    const wasRejected = rejectedPersistenceUidsRef.current.delete(uid);
+    if (!wasRejected) {
+      persistedRef.current.delete(uid);
+      void getPersistenceStore()
+        .clearStudy(uid)
+        .catch(() => {
+          /* The in-memory state is already cleared; a stale stored copy
+             is reported on the next load, not fatal here. */
+        });
+    }
     // V4-v020-01 (re-baseline 2026-12-02): the mount-load status ("Loaded saved
     // data for N studie(s)...") describes the study just closed — clear it so
     // the Measure tab cannot show a stale saved-data line next to
     // "No measurements yet" after close/reopen.
     setPersistenceStatus(null);
-    void getPersistenceStore()
-      .clearStudy(uid)
-      .catch(() => {
-        /* The in-memory state is already cleared; a stale stored copy
-           is reported on the next load, not fatal here. */
-      });
     setImportedCount(
       result.studies.reduce(
         (n, s) => n + s.series.reduce((m, ser) => m + ser.images.length, 0),
@@ -2823,6 +2879,7 @@ export default function App() {
       /* Cache eviction is best-effort; the App state is already cleared. */
     }
     loadTokenRef.current += 1;
+    importGenerationRef.current += 1;
     const lru = lruCacheRef.current;
     if (lru) {
       setCacheStatus(
@@ -2852,6 +2909,8 @@ export default function App() {
     setRegShowFusion(false);
     setFusionVolumes(null);
     for (const studyUID of closedUIDs) {
+      const wasRejected = rejectedPersistenceUidsRef.current.delete(studyUID);
+      if (wasRejected) continue;
       persistedRef.current.delete(studyUID);
       void getPersistenceStore()
         .clearStudy(studyUID)
@@ -2968,7 +3027,21 @@ export default function App() {
     preferences.keyBindings,
   ]);
 
-  const importFiles = useCallback(async (files: File[], opts?: { internalPatientFetch?: boolean; signal?: AbortSignal }) => {
+  const releaseParsedRegistrations = useCallback((items: readonly ParsedDicom[]) => {
+    if (items.length === 0) return;
+    const ids = items.map((item) => item.imageId);
+    try {
+      removeFileManagerEntries(ids);
+      unregisterModalityLutImages(ids);
+    } catch {
+      /* Best-effort cleanup of rejected parse entries. */
+    }
+  }, []);
+
+  const importFiles = useCallback(async (
+    files: File[],
+    opts?: { internalPatientFetch?: boolean; expectedStudy?: DicomWebStudy; signal?: AbortSignal },
+  ) => {
     if (files.length === 0) return;
     // V3-01: a new import clears the previous warnings with the errors.
     setImportWarnings([]);
@@ -3087,6 +3160,12 @@ export default function App() {
       setImportWarnings((prev) => [...preWarnings, ...prev]);
     }
     if (cancelled) {
+      if (opts?.expectedStudy || opts?.signal?.aborted) {
+        releaseParsedRegistrations(parsed);
+        setImportNotice('Import cancelled — retrieved files were discarded and earlier studies are unchanged.');
+        recordAudit('error', opts?.expectedStudy?.studyInstanceUID ?? '', 'Import cancelled; retrieved frames discarded.');
+        return;
+      }
       if (parsed.length === 0) {
         setImportNotice(
           'Import cancelled — no files were imported. Earlier studies are unchanged.',
@@ -3111,12 +3190,35 @@ export default function App() {
       setImportErrors(errors);
       return;
     }
+    // F-008: When opening a study from QIDO-RS over WADO-RS, verify every
+    // retrieved instance's PatientID, assigning authority, StudyInstanceUID,
+    // launch scope, and duplicate SOP integrity BEFORE any batch merge, cache
+    // insertion, or state update.
+    if (opts?.expectedStudy) {
+      const qidoWadoCheck = verifyQidoWadoIdentity(opts.expectedStudy, parsed, {
+        launch: launchRef.current,
+      });
+      if (!qidoWadoCheck.ok) {
+        releaseParsedRegistrations(parsed);
+        const detail = qidoWadoCheck.problems.join(' ');
+        const msg = `DICOMweb retrieval refused — QIDO/WADO identity verification failed: ${detail}`;
+        setImportErrors([...errors, msg]);
+        recordAudit('error', opts.expectedStudy.studyInstanceUID, msg);
+        throw new Error(msg);
+      }
+    }
     // B-03/B-13 — import gate: dedupe by SOP Instance UID and refuse
     // PatientID conflicts (same SOP UID or same Study UID under a
     // different PatientID), with both identities named in the error.
     // Duplicates are skipped visibly; conflicts are quarantined —
     // neither is ever silently merged.
     const gate = checkImportBatch(parsed, studiesRef.current);
+    const acceptedSet = new Set(gate.accepted);
+    const acceptedBaseIds = new Set(gate.accepted.map((item) => item.imageId.split('?')[0]));
+    const rejectedItems = parsed.filter(
+      (item) => !acceptedSet.has(item) && !acceptedBaseIds.has(item.imageId.split('?')[0]),
+    );
+    releaseParsedRegistrations(rejectedItems);
     if (gate.duplicates.length > 0) {
       const noun = gate.duplicates.length === 1 ? 'duplicate file' : 'duplicate files';
       errors.push(
@@ -3151,6 +3253,8 @@ export default function App() {
     const { inScope: inScopeStudies, outOfScope: skippedStudies } =
       partitionStudiesByScope(grouped, launchRef.current);
     if (skippedStudies.length > 0) {
+      const skippedImgs = skippedStudies.flatMap((s) => s.series.flatMap((ser) => ser.images));
+      releaseParsedRegistrations(skippedImgs);
       const skippedUIDs = skippedStudies.map((s) => s.studyInstanceUID).join(', ');
       const skipNoun = skippedStudies.length === 1 ? 'study' : 'studies';
       errors.push(
@@ -3163,13 +3267,6 @@ export default function App() {
       );
     }
     setImportErrors(errors);
-    for (const study of inScopeStudies) {
-      for (const series of study.series) {
-        for (const img of series.images) {
-          imageCacheRef.current.add(img.imageId, study.studyInstanceUID);
-        }
-      }
-    }
     // B-02: merge into the existing list (scope-filtered), preserving
     // prior studies — importing a second study no longer replaces the
     // first. B-13/PID-05: the merged result is verified with
@@ -3179,10 +3276,21 @@ export default function App() {
     const mergedStudies = mergeStudies(studiesRef.current, inScopeStudies);
     const isolation = verifyNoMixing(mergedStudies, measurementsRef.current);
     if (!isolation.ok) {
+      const inScopeImgs = inScopeStudies.flatMap((s) => s.series.flatMap((ser) => ser.images));
+      releaseParsedRegistrations(inScopeImgs);
       const detail = isolation.problems.join(' ');
-      setImportErrors([...errors, `Import refused — patient/study isolation check failed: ${detail}`]);
+      const msg = `Import refused — patient/study isolation check failed: ${detail}`;
+      setImportErrors([...errors, msg]);
       recordAudit('error', '', `Import refused by isolation check: ${detail}`);
+      if (opts?.expectedStudy) throw new Error(msg);
       return;
+    }
+    for (const study of inScopeStudies) {
+      for (const series of study.series) {
+        for (const img of series.images) {
+          imageCacheRef.current.add(img.imageId, study.studyInstanceUID);
+        }
+      }
     }
     setStudies(mergedStudies);
     // The header count is the images actually loaded (in scope), not
@@ -3205,9 +3313,34 @@ export default function App() {
     const mergedKeyImages = [...keyImages];
     const mergedSegments = [...segmentsRef.current];
     const mergedRegistrations = [...registrationsRef.current];
+    const restorationRejections: string[] = [];
     for (const study of mayMergePersisted ? inScopeStudies : []) {
       const saved = persistedRef.current.get(study.studyInstanceUID);
-      if (!saved || !canRestoreStudyPersistence(study, saved)) continue;
+      if (!saved) continue;
+      const mergedStudy =
+        mergedStudies.find((s) => s.studyInstanceUID === study.studyInstanceUID) ?? study;
+      const decision = evaluateStudyPersistenceRestoration(
+        mergedStudy,
+        saved,
+        mergedStudies,
+      );
+      if (!decision.ok) {
+        rejectedPersistenceUidsRef.current.add(study.studyInstanceUID);
+        const hasAnySavedData =
+          saved.measurements.length > 0 ||
+          saved.keyImages.length > 0 ||
+          saved.segments.length > 0 ||
+          saved.registrations.length > 0;
+        if (hasAnySavedData) {
+          const msg =
+            decision.message ??
+            `Saved annotations for study ${study.studyInstanceUID} failed patient/reference verification and were not restored.`;
+          restorationRejections.push(msg);
+          recordAudit('error', study.studyInstanceUID, `Persistence restore refused: ${msg}`);
+        }
+        continue;
+      }
+      rejectedPersistenceUidsRef.current.delete(study.studyInstanceUID);
       for (const m of saved.measurements) {
         const idx = mergedMeasurements.findIndex((x) => x.id === m.id);
         const restored = fromPersistedMeasurement(m);
@@ -3229,6 +3362,9 @@ export default function App() {
         if (idx >= 0) mergedRegistrations[idx] = restored;
         else mergedRegistrations.push(restored);
       }
+    }
+    if (restorationRejections.length > 0) {
+      setPersistenceError(restorationRejections[0]!);
     }
     setMeasurements(mergedMeasurements);
     setMeasureHistory(createUndoStack(mergedMeasurements));
@@ -3391,12 +3527,15 @@ export default function App() {
         studyInstanceUID: study.studyInstanceUID,
         options: { signal: options.signal, onRetry: options.onRetry },
       });
+      if (options.signal?.aborted) {
+        throw new Error('DICOMweb request cancelled.');
+      }
       if (files.length === 0) {
         throw new Error(
           `Study ${study.studyInstanceUID} has no instances to open — the server returned an empty study.`,
         );
       }
-      await importFiles(files);
+      await importFiles(files, { expectedStudy: study, signal: options.signal });
       recordAudit(
         'study-opened',
         study.studyInstanceUID,

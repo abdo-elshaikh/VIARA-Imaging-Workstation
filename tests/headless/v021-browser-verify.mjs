@@ -314,6 +314,7 @@ function buildRoiUnitDcm(filePath, {
     elStr(0x0008, 0x0060, 'CS', 'CT'),
     elStr(0x0010, 0x0010, 'PN', 'ROI^Unit^Browser'),
     elStr(0x0010, 0x0020, 'LO', `VIARA-ROI-UNIT-${studySuffix}`),
+    elStr(0x0010, 0x0021, 'LO', 'VIARA-TEST-HOSP'),
     elStr(0x0020, 0x000d, 'UI', rootUid),
     elStr(0x0020, 0x000e, 'UI', `${rootUid}.2`),
     elStr(0x0020, 0x0013, 'IS', '1'),

@@ -1796,12 +1796,23 @@ export function checkImportBatch(
         studyUID: img.studyInstanceUID,
       });
     }
-    if (img.studyInstanceUID && img.patientID && !studyPatient.has(img.studyInstanceUID)) {
-      studyPatient.set(img.studyInstanceUID, {
-        patientID: img.patientID,
-        issuerOfPatientID: img.issuerOfPatientID ?? authority?.issuer,
-        patientAuthority: authority,
-      });
+    if (img.studyInstanceUID && img.patientID) {
+      const existing = studyPatient.get(img.studyInstanceUID);
+      if (!existing) {
+        studyPatient.set(img.studyInstanceUID, {
+          patientID: img.patientID,
+          issuerOfPatientID: img.issuerOfPatientID ?? authority?.issuer,
+          patientAuthority: authority,
+        });
+      } else if (
+        existing.patientID === img.patientID &&
+        !existing.patientAuthority &&
+        !existing.issuerOfPatientID &&
+        authority
+      ) {
+        existing.issuerOfPatientID = img.issuerOfPatientID ?? authority.issuer;
+        existing.patientAuthority = authority;
+      }
     }
     noteModality(img);
   };

@@ -124,6 +124,6 @@ describe('appPersistence', () => {
     expect(canRestoreStudyPersistence(studyB, records[0]!)).toBe(false);
 
     const legacy = emptyStudyData('1.2.3');
-    expect(canRestoreStudyPersistence(studyB, legacy)).toBe(true);
+    expect(canRestoreStudyPersistence(studyB, legacy)).toBe(false);
   });
 });

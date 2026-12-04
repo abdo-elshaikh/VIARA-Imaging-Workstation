@@ -53,6 +53,7 @@
  */
 
 import { discardLaunchToken, LAUNCH_TOKEN_EXPIRY_KEY, LAUNCH_TOKEN_KEY } from './launch';
+import type { PatientAuthority } from './patientIdentity';
 
 export const DICOMWEB_TOKEN_KEY = 'viara.dicomweb.token';
 /**
@@ -95,6 +96,8 @@ export interface DicomWebStudy {
    * field is what the server claims before any file is fetched.
    */
   issuerOfPatientID?: string;
+  /** Qualified assigning authority from IssuerOfPatientIDQualifiersSequence (0010,0024). */
+  patientAuthority?: PatientAuthority;
   studyDate?: string;
   /** First modality in ModalitiesInStudy, when the server reports it. */
   modality?: string;
@@ -636,10 +639,28 @@ export async function searchStudies(
     if (patientName) study.patientName = patientName;
     const patientID = jsonString(rec, '00100020', 'PatientID');
     if (patientID) study.patientID = patientID;
-    // P4 (v0.2.0, B-13) — IssuerOfPatientID (0010,0021). Parsed when
-    // present; absent stays absent (never defaulted to '').
-    const issuer = jsonString(rec, '00100021', 'IssuerOfPatientID');
+    // P4 (v0.2.0, B-13) — IssuerOfPatientID (0010,0021) + (0010,0024)
+    // IssuerOfPatientIDQualifiersSequence. Parsed when present; absent
+    // stays absent (never defaulted to '').
+    const issuer = jsonString(rec, '00100021', 'IssuerOfPatientID')?.trim() || undefined;
     if (issuer) study.issuerOfPatientID = issuer;
+    const qualSeq = jsonValue(rec, '00100024');
+    if (qualSeq) {
+      if (qualSeq.length !== 1 || !qualSeq[0] || typeof qualSeq[0] !== 'object') {
+        study.patientAuthority = { issuer, invalid: true };
+      } else {
+        const qItem = qualSeq[0] as Record<string, unknown>;
+        study.patientAuthority = {
+          issuer,
+          universalID: jsonString(qItem, '00400032', 'UniversalEntityID')?.trim() || undefined,
+          universalIDType: jsonString(qItem, '00400033', 'UniversalEntityIDType')?.trim() || undefined,
+          identifierType: jsonString(qItem, '00400035', 'IdentifierTypeCode')?.trim() || undefined,
+          invalid: Boolean(jsonValue(qItem, '00400039') || jsonValue(qItem, '0040003A')),
+        };
+      }
+    } else if (issuer) {
+      study.patientAuthority = { issuer };
+    }
     const studyDate = jsonString(rec, '00080020', 'StudyDate');
     if (studyDate) study.studyDate = studyDate;
     const modality = jsonString(rec, '00080060', 'Modality');

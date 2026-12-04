@@ -83,16 +83,8 @@ jobs:
           npm --prefix apps/desktop ci --no-audit --no-fund
       - name: OSV vulnerability scan
         run: node audit/remediation/osv-scan.mjs
-      - name: Fail on HIGH/CRITICAL OSV hits
-        run: |
-          node -e "
-            const r = require('./audit/remediation/osv-scan-results.json');
-            const hits = (r.results ?? []).flatMap(x => x.vulnerabilities ?? []);
-            const sev = h => (h.severity ?? []).find(s => s.type === 'CVSS_V3')?.score ?? 0;
-            const bad = hits.filter(h => sev(h) >= 7.0);
-            console.log('OSV hits:', hits.length, '| HIGH/CRITICAL (CVSS>=7):', bad.length);
-            if (bad.length) { console.log(bad.map(h => h.id).join('\n')); process.exit(1); }
-          "
+      - name: Fail on HIGH/CRITICAL/invalid OSV results
+        run: node scripts/validate-osv-report.mjs audit/remediation/osv-scan-results.json
       - name: Upload OSV scan result
         uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
         with:

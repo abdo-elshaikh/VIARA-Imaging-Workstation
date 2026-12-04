@@ -10,6 +10,7 @@
 
 import type { ParsedDicom, Study } from './dicom';
 import { MISSING_SERIES_UID, MISSING_STUDY_UID } from './dicom';
+import { authorityKey, type PatientAuthority } from './patientIdentity';
 
 /**
  * A measurement / annotation reference, as the App (and later the
@@ -93,30 +94,48 @@ export function verifyNoMixing(
         `Study ${study.studyInstanceUID} mixes PatientIDs ${[...studyPatientIDs].join(' and ')} — files for one study must carry a single PatientID.`,
       );
     }
-    // A2-06: one study, one (PatientID, IssuerOfPatientID) identity.
-    // The same PatientID under two different issuers in one study is
-    // mixing — the problem names both issuers. A missing issuer on
-    // either side is not a conflict.
-    const issuersByPatient = new Map<string, Set<string>>();
-    const noteIssuer = (pid: string | undefined, issuer: string | undefined): void => {
-      if (!pid || !issuer) return;
-      let set = issuersByPatient.get(pid);
+    // A2-06: one study, one (PatientID, AssigningAuthority) identity.
+    // The same PatientID under two different authorities in one study is
+    // mixing — the problem names both authorities. A missing authority on
+    // either side is not a conflict (viewing an SC slice without issuer).
+    const authoritiesByPatient = new Map<string, Set<string>>();
+    const noteAuthority = (
+      pid: string | undefined,
+      issuer: string | undefined,
+      patientAuthority: PatientAuthority | undefined,
+    ): void => {
+      if (!pid) return;
+      const auth = patientAuthority ?? (issuer ? { issuer } : undefined);
+      if (!auth) return;
+      const key = authorityKey(auth);
+      if (!key) {
+        let set = authoritiesByPatient.get(pid);
+        if (!set) {
+          set = new Set<string>();
+          authoritiesByPatient.set(pid, set);
+        }
+        set.add(`invalid:${issuer ?? ''}`);
+        return;
+      }
+      const label = issuer?.trim() || auth.universalID?.trim() || key;
+      let set = authoritiesByPatient.get(pid);
       if (!set) {
         set = new Set<string>();
-        issuersByPatient.set(pid, set);
+        authoritiesByPatient.set(pid, set);
       }
-      set.add(issuer);
+      set.add(`${label}|${key}`);
     };
-    noteIssuer(study.patientID, study.issuerOfPatientID);
+    noteAuthority(study.patientID, study.issuerOfPatientID, study.patientAuthority);
     for (const series of study.series) {
       for (const img of series.images) {
-        noteIssuer(img.patientID, img.issuerOfPatientID);
+        noteAuthority(img.patientID, img.issuerOfPatientID, img.patientAuthority);
       }
     }
-    for (const [pid, issuers] of issuersByPatient) {
-      if (issuers.size > 1) {
+    for (const [pid, authorities] of authoritiesByPatient) {
+      if (authorities.size > 1) {
+        const labels = [...authorities].map((entry) => entry.split('|')[0]);
         problems.push(
-          `Study ${study.studyInstanceUID} mixes IssuerOfPatientID values ${[...issuers].join(' and ')} for PatientID ${pid} — the same PatientID under different issuers is a different patient.`,
+          `Study ${study.studyInstanceUID} mixes IssuerOfPatientID / assigning authority values ${labels.join(' and ')} for PatientID ${pid} — the same PatientID under different authorities is a different patient.`,
         );
       }
     }

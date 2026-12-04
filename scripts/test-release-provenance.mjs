@@ -233,7 +233,7 @@ test('rejects traversal paths in a digest-valid artifact ZIP', async () => {
 // value. On success the caller owns `root` (it is NOT removed here —
 // the positive test asserts on files inside it first); on failure the
 // temp directory is removed before the rejection propagates.
-async function assembleBlockedCandidate({ windowsLicenses, linuxLicenses } = {}) {
+async function assembleBlockedCandidate({ windowsLicenses, linuxLicenses, osvReport } = {}) {
   const producerCommit = 'e'.repeat(40);
   const workflowFiles = {
     ci: 'ci.yml',
@@ -289,12 +289,29 @@ async function assembleBlockedCandidate({ windowsLicenses, linuxLicenses } = {})
   const installerFiles = { 'VIARA-0.2.1-setup.exe': 'synthetic-installer' };
   const appImageFiles = { 'VIARA-0.2.1.AppImage': 'synthetic-appimage' };
   addArtifact('ci', 'osv-scan-results', {
-    'osv-scan-results.json': JSON.stringify({
-      scopes: [
-        { name: 'viewer', packagesQueried: 269, totalVulnHits: 0 },
-        { name: 'desktop', packagesQueried: 266, totalVulnHits: 0 },
-      ],
-    }),
+    'osv-scan-results.json': JSON.stringify(
+      osvReport ?? {
+        generated: '2026-12-04T21:00:00.000Z',
+        scopes: [
+          {
+            name: 'viewer',
+            packagesQueried: 269,
+            packagesWithVulns: 0,
+            totalVulnHits: 0,
+            bySeverity: {},
+            findings: [],
+          },
+          {
+            name: 'desktop',
+            packagesQueried: 266,
+            packagesWithVulns: 0,
+            totalVulnHits: 0,
+            bySeverity: {},
+            findings: [],
+          },
+        ],
+      },
+    ),
   });
   addArtifact('build_verify', 'viewer-dist', viewerFiles);
   addArtifact('build_verify', 'viewer-dist-SHA256SUMS', {
@@ -484,5 +501,68 @@ test('rejects package evidence when electronRuntimeLicenses is missing or wrong'
   await assert.rejects(
     assembleBlockedCandidate({ windowsLicenses: 'present', linuxLicenses: 'not-verified' }),
     /Linux package evidence does not record/,
+  );
+});
+
+test('rejects CI dependency-scan evidence when OSV gate reports HIGH vulnerability or scanner error', async () => {
+  await assert.rejects(
+    assembleBlockedCandidate({
+      windowsLicenses: 'present',
+      linuxLicenses: 'present',
+      osvReport: {
+        generated: '2026-12-04T21:00:00.000Z',
+        scopes: [
+          {
+            name: 'viewer',
+            packagesQueried: 269,
+            packagesWithVulns: 1,
+            totalVulnHits: 1,
+            bySeverity: { HIGH: 1 },
+            findings: [
+              {
+                package: 'bad-pkg',
+                version: '1.0.0',
+                id: 'GHSA-high-9999',
+                severity: {
+                  band: 'HIGH',
+                  cvssVector: 'CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N',
+                },
+              },
+            ],
+          },
+          {
+            name: 'desktop',
+            packagesQueried: 266,
+            packagesWithVulns: 0,
+            totalVulnHits: 0,
+            bySeverity: {},
+            findings: [],
+          },
+        ],
+      },
+    }),
+    /OSV security gate/,
+  );
+
+  await assert.rejects(
+    assembleBlockedCandidate({
+      windowsLicenses: 'present',
+      linuxLicenses: 'present',
+      osvReport: {
+        generated: '2026-12-04T21:00:00.000Z',
+        scopes: [
+          { name: 'viewer', packagesQueried: 269, error: 'HTTP 503' },
+          {
+            name: 'desktop',
+            packagesQueried: 266,
+            packagesWithVulns: 0,
+            totalVulnHits: 0,
+            bySeverity: {},
+            findings: [],
+          },
+        ],
+      },
+    }),
+    /failed to scan/,
   );
 });

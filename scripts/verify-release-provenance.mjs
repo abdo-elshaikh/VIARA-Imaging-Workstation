@@ -15,6 +15,7 @@ import { pathToFileURL } from 'node:url';
 import { pipeline } from 'node:stream/promises';
 import { Readable, Transform } from 'node:stream';
 import { inflateRawSync } from 'node:zlib';
+import { validateOsvReport } from './validate-osv-report.mjs';
 
 const SHA256_RE = /^[0-9a-f]{64}$/i;
 const COMMIT_RE = /^[0-9a-f]{40}$/i;
@@ -662,18 +663,11 @@ export async function verifyReleaseProvenance(env = process.env) {
     'osv-scan-results.json',
   );
   const ciScan = JSON.parse(readFileSync(ciScanPath, 'utf8'));
-  const scanScopes = new Map((ciScan.scopes ?? []).map((scope) => [scope.name, scope]));
-  if (
-    !scanScopes.has('viewer') ||
-    !scanScopes.has('desktop') ||
-    ![...scanScopes.values()].every((scope) =>
-      Number.isSafeInteger(Number(scope.packagesQueried)) &&
-      Number(scope.packagesQueried) > 0 &&
-      Number.isSafeInteger(Number(scope.totalVulnHits))
-    )
-  ) {
-    fail('CI dependency-scan evidence is missing complete viewer and desktop OSV results.');
+  const osvValidation = validateOsvReport(ciScan, { requiredScopes: ['viewer', 'desktop'] });
+  if (!osvValidation.ok) {
+    fail(`CI dependency-scan evidence failed OSV security gate: ${osvValidation.errors.join(' | ')}`);
   }
+  const scanScopes = new Map((ciScan.scopes ?? []).map((scope) => [scope.name, scope]));
   const browserHashPath = findOneFile(
     sources.browser_regression.extracted['browser-regression-dist-hash'],
     'dist-hash.txt',
