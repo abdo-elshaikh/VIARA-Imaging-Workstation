@@ -2533,6 +2533,14 @@ export default function App() {
         studyUID,
         `Bookmarked frame ${frameNumber + 1} as a key image.`,
       );
+      if (parentBridgeRef.current && image.studyInstanceUID && image.seriesInstanceUID && image.sopInstanceUID) {
+        parentBridgeRef.current.sendBookmarkCurrentFrame({
+          studyInstanceUid: image.studyInstanceUID,
+          seriesInstanceUid: image.seriesInstanceUID,
+          sopInstanceUid: image.sopInstanceUID,
+          frameNumber: frameNumber + 1,
+        });
+      }
     },
     [recordAudit],
   );
@@ -2540,14 +2548,6 @@ export default function App() {
   const handleBookmarkCurrentFrame = useCallback(() => {
     if (!currentImage) return;
     bookmarkKeyImage(currentImage, activeFrameIndex);
-    if (parentBridgeRef.current && currentImage.studyInstanceUID && currentImage.seriesInstanceUID && currentImage.sopInstanceUID) {
-      parentBridgeRef.current.sendBookmarkCurrentFrame({
-        studyInstanceUid: currentImage.studyInstanceUID,
-        seriesInstanceUid: currentImage.seriesInstanceUID,
-        sopInstanceUid: currentImage.sopInstanceUID,
-        frameNumber: activeFrameIndex + 1,
-      });
-    }
   }, [currentImage, activeFrameIndex, bookmarkKeyImage]);
 
   const handleInsertMeasurementToReport = useCallback((m: StoredMeasurement) => {
