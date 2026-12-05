@@ -41,6 +41,7 @@ import {
   parseLaunch,
   partitionStudiesByScope,
   readCsrfTokenFromCookie,
+  readJwtExpirySeconds,
   settleLaunchAttempt,
   startLaunchRenewalLoop,
   storeLaunchToken,
@@ -186,6 +187,12 @@ import {
   desktopFilesToFiles,
   getDesktopBridge,
 } from './lib/desktopBridge';
+import {
+  createParentBridge,
+  parseParentOriginFromFragment,
+  type ParentBridge,
+  type RisStudyContext,
+} from './lib/parentBridge';
 import { type PatientTool } from './components/PatientView';
 
 /**
@@ -682,6 +689,10 @@ export default function App() {
   // rejected token never lingers in the URL; the failure is audited
   // (code only — never the token) at the time it happens, not only if
   // the user later tries a local import.
+  const [risParentOrigin, setRisParentOrigin] = useState<string | null>(null);
+  const [, setRisStudyContext] = useState<RisStudyContext | null>(null);
+  const parentBridgeRef = useRef<ParentBridge | null>(null);
+
   useEffect(() => {
     if (
       !hasLaunchParams({
@@ -691,6 +702,8 @@ export default function App() {
     ) {
       return;
     }
+    const parsedOrigin = parseParentOriginFromFragment(window.location.hash);
+    if (parsedOrigin) setRisParentOrigin(parsedOrigin);
     const result = parseLaunch({
       hash: window.location.hash,
       search: window.location.search,
@@ -730,6 +743,71 @@ export default function App() {
       });
     }
   }, []);
+
+  // Unified VIARA RIS/PACS parent iframe bridge (origin-locked postMessage).
+  useEffect(() => {
+    if (!risParentOrigin) return;
+    const bridge = createParentBridge(risParentOrigin, {
+      onTokenUpdate: (nextToken) => {
+        const current = launchRef.current;
+        if (!current) return;
+        const updated = {
+          ...current,
+          token: nextToken,
+          expiresAtSeconds: readJwtExpirySeconds(nextToken) ?? current.expiresAtSeconds,
+        };
+        launchRef.current = updated;
+        storeLaunchToken(updated);
+        setLaunch(updated);
+      },
+      onStudyContext: (ctx) => {
+        setRisStudyContext(ctx);
+      },
+      onStatusRequest: () => {
+        bridge?.sendViewerStatus({
+          state: studiesRef.current.length > 0 ? 'ready' : 'error',
+          renderCount: studiesRef.current.length,
+        });
+      },
+      onNavigateToImage: (req) => {
+        const activeLaunch = launchRef.current;
+        if (!activeLaunch || !isStudyInScope(activeLaunch, req.studyInstanceUid)) return false;
+        const study = studiesRef.current.find(
+          (s) => s.studyInstanceUID === req.studyInstanceUid,
+        );
+        if (!study) return false;
+        const series = study.series.find(
+          (sr) => sr.seriesInstanceUID === req.seriesInstanceUid,
+        );
+        if (!series) return false;
+        const idx = series.images.findIndex(
+          (img) =>
+            img.sopInstanceUID === req.sopInstanceUid &&
+            (img.frameNumber ?? 1) === req.frameNumber,
+        );
+        if (idx < 0) return false;
+        selectSeries(study.studyInstanceUID, series.seriesInstanceUID);
+        return true;
+      },
+    });
+    if (!bridge) return;
+    parentBridgeRef.current = bridge;
+    bridge.sendRequestStudyContext();
+    return () => {
+      bridge.dispose();
+      parentBridgeRef.current = null;
+    };
+  }, [risParentOrigin]);
+
+  useEffect(() => {
+    if (!parentBridgeRef.current) return;
+    if (studies.length > 0) {
+      parentBridgeRef.current.sendViewerStatus({
+        state: 'ready',
+        renderCount: studies.length,
+      });
+    }
+  }, [studies.length]);
 
   // B-01 — launch-token renewal (doc 18 §1.3 Path A: a detached
   // viewer owns its own 8-minute renewal). Starts when a launch is
