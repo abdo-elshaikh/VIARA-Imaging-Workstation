@@ -43,7 +43,7 @@
 # ---- Stage 1: build --------------------------------------------------------
 FROM node:24-alpine AS build
 
-WORKDIR /app
+WORKDIR /apps/viewer
 
 # Install dependencies first (layer cache): the real manifests of the
 # viewer app. `npm ci` fails loudly if package.json and package-lock.json
@@ -58,6 +58,8 @@ RUN npm ci --no-audit --no-fund
 COPY apps/viewer/index.html apps/viewer/tsconfig.json apps/viewer/vite.config.ts ./
 COPY apps/viewer/public ./public
 COPY apps/viewer/src ./src
+COPY apps/viewer/tests ./tests
+COPY scripts /scripts
 
 # Real production build: tsc -b && vite build -> dist/
 # (relative base './', so the app also works served from a subpath).
@@ -80,7 +82,7 @@ COPY deployment/nginx/40-viara-config.sh /docker-entrypoint.d/40-viara-config.sh
 
 # The built SPA. dist/config.json (empty default) is overwritten at
 # container start by 40-viara-config.sh when env vars are set.
-COPY --from=build /app/dist /usr/share/nginx/html
+COPY --from=build /apps/viewer/dist /usr/share/nginx/html
 
 # The entrypoint script runs as the nginx user (see USER below), so the
 # html dir must be writable by it; the template only needs to be readable.
