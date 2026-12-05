@@ -21,7 +21,7 @@ import * as path from 'node:path';
 
 export interface DesktopPreferences {
   /** Last window bounds, restored on launch. */
-  windowBounds: { width: number; height: number; x?: number; y?: number };
+  windowBounds: { width: number; height: number; x?: number; y?: number; isMaximized?: boolean };
   /** Last folder used in a native DICOM open dialog. */
   lastDirectory: string | null;
   /** Recently opened DICOM file/folder paths (paths only, max 10). */
@@ -30,13 +30,16 @@ export interface DesktopPreferences {
    * The viewer keeps its own session-scoped token handling; this is
    * only a remembered endpoint string, never a credential. */
   dicomwebBaseUrl: string;
+  /** Trusted VIARA RIS server origin (non-sensitive preference, never a credential). */
+  trustedServerOrigin: string;
 }
 
 export const DEFAULT_PREFERENCES: DesktopPreferences = {
-  windowBounds: { width: 1600, height: 1000 },
+  windowBounds: { width: 1600, height: 1000, isMaximized: false },
   lastDirectory: null,
   recentPaths: [],
   dicomwebBaseUrl: '',
+  trustedServerOrigin: 'https://viara.tailcdb840.ts.net:9443',
 };
 
 const MAX_RECENT_PATHS = 10;
@@ -64,6 +67,9 @@ export function coercePreferences(raw: unknown): DesktopPreferences {
     const y = Number(raw.windowBounds.y);
     if (Number.isFinite(x)) prefs.windowBounds.x = Math.floor(x);
     if (Number.isFinite(y)) prefs.windowBounds.y = Math.floor(y);
+    if (typeof raw.windowBounds.isMaximized === 'boolean') {
+      prefs.windowBounds.isMaximized = raw.windowBounds.isMaximized;
+    }
   }
   if (typeof raw.lastDirectory === 'string' || raw.lastDirectory === null) {
     prefs.lastDirectory = raw.lastDirectory;
@@ -75,6 +81,9 @@ export function coercePreferences(raw: unknown): DesktopPreferences {
   }
   if (typeof raw.dicomwebBaseUrl === 'string') {
     prefs.dicomwebBaseUrl = raw.dicomwebBaseUrl;
+  }
+  if (typeof raw.trustedServerOrigin === 'string') {
+    prefs.trustedServerOrigin = raw.trustedServerOrigin;
   }
   return prefs;
 }

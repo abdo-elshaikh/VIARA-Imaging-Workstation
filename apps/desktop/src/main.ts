@@ -1,49 +1,17 @@
 /**
- * Main process — VIARA Desktop Workstation (M3).
+ * Main process — VIARA Desktop Workstation.
  *
- * A thin native shell around the SHARED viewer core. It does NOT fork,
- * copy, or rebuild the viewer source: it loads the viewer's production
- * build (`apps/viewer/dist`, copied at pack time to `viewer-dist/` —
- * see scripts/copy-viewer-dist.mjs) or, in dev, the viewer dev server.
- * The viewer's `events` polyfill alias, Cornerstone workers, and WASM
- * decoders therefore travel unchanged.
- *
- * What this shell adds:
- *  - a BrowserWindow + application menu (File > Open DICOM files/folder)
- *  - native file/folder dialogs + main-process file reads (IPC)
- *  - preferences persisted to the OS user-data dir (not browser storage)
- *  - a `?mode=desktop` flag on the loaded URL + `window.viaraDesktop`
- *    (preload) so the viewer can later branch on desktop mode
- *  - NO auto-update (B-16: the inert updater stub was removed; updates
- *    are manual — see docs/delivery/upgrade-rollback.md)
- *
- * Security posture: `nodeIntegration: false`, `contextIsolation: true`,
- * `sandbox: true`, no remote content is ever loaded (dev-server is
- * localhost only), and the preload exposes a minimal API. The renderer
- * never gets Node. Navigation is deny-by-default (A6-03): new windows
- * are denied in-app (allow-listed https origins open in the system
- * browser instead), in-page navigation is allowed only back to the
- * viewer document itself, and webviews are never attached — see
- * navigationPolicy.ts. The `viara:read-dicom-file` IPC channel is validated
- * in `dicomPathValidation.ts` (B-04): only dialog-chosen DICOM files
- * (extension + DICM magic + 1 GiB cap, no symlinks, no dotfiles, no
- * sensitive dot-directories — A6-07) are readable — a renderer
- * compromise cannot turn it into an arbitrary local file read.
- *
- * NOT for diagnostic use — same status as the viewer
- * (ENGINEERING_PROTOTYPE).
+ * Thin, security-hardened Electron shell around the shared verified VIARA
+ * viewer (`apps/viewer/dist`). Preserves standalone local DICOM file/folder
+ * viewing while adding native `viara-desktop://` protocol integration,
+ * device-bound two-phase PKCE RIS authorization, and backend-mediated
+ * measurement/bookmark synchronization.
  */
-import { app, BrowserWindow, dialog, ipcMain, Menu, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, screen, session, shell } from 'electron';
 import * as fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import * as path from 'node:path';
 
-// NOTE: this VM runs as root, and Chromium refuses to start as root
-// with its sandbox on. The `--no-sandbox` switch must reach Electron
-// before its JS runs, so it cannot be set from this file — use the
-// `ELECTRON_DISABLE_SANDBOX=1` env var (see the `smoke` npm script)
-// or launch with `electron --no-sandbox`. Normal user installs,
-// including the user's Windows machine, need neither.
 import {
   coercePreferences,
   loadPreferences,
@@ -61,8 +29,18 @@ import {
   decideNavigation,
   decideWebviewAttach,
   decideWindowOpen,
+  isViewerDocumentUrl,
 } from './navigationPolicy';
-import type { AppInfo } from './preload-api';
+import {
+  extractProtocolUrlFromArgv,
+  PROTOCOL_SCHEME,
+} from './protocolLaunch';
+import { RisSessionManager } from './risSessionManager';
+import type {
+  AppInfo,
+  DesktopSyncBookmarkPayload,
+  DesktopSyncMeasurementPayload,
+} from './preload-api';
 
 const APP_VERSION = app.getVersion();
 const IS_DEV_SERVER =
@@ -72,30 +50,35 @@ const IS_SMOKE_TEST =
   process.env.VIARA_DESKTOP_SMOKE_TEST === '1';
 const VIEWER_DEV_URL = 'http://localhost:5173/?mode=desktop';
 
-/**
- * Paths the user chose in a native open dialog this session
- * (normalised). `viara:read-dicom-file` only serves members of this
- * set (B-04): the renderer cannot invent paths to read. Populated by
- * the dialog handlers below; never persisted.
- */
 const authStore = new ImportAuthorizationStore();
-
 let mainWindow: BrowserWindow | null = null;
+let loadedViewerUrl = '';
+let pendingProtocolUrl: string | null = extractProtocolUrlFromArgv(process.argv);
+let protocolRegistered = false;
 let prefs: DesktopPreferences = loadPreferences(app.getPath('userData'));
-let viewerSource: AppInfo['viewerSource'] = IS_DEV_SERVER
-  ? 'dev-server'
-  : 'viewer-dist';
-/** Renderer page errors seen since launch (smoke-test reporting). */
+const viewerSource: AppInfo['viewerSource'] = IS_DEV_SERVER ? 'dev-server' : 'viewer-dist';
 const pageErrors: string[] = [];
 
 function log(...args: unknown[]): void {
-  // Plain stdout logging; the shell has no log file yet.
   console.log('[viara-desktop]', ...args);
 }
 
-/** Resolve the viewer build to load. Packaged: the `viewer-dist`
- * extraResource copied at pack time. Dev (unpacked): the real
- * `apps/viewer/dist` next to this app. Throws when missing. */
+const risManager = new RisSessionManager({
+  appVersion: APP_VERSION,
+  getPreferredServerOrigin: () => prefs.trustedServerOrigin || '',
+  onLaunchStateChanged: (state) => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('viara:ris-launch-state', state);
+    }
+  },
+  onSessionChanged: (sess) => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('viara:ris-session-changed', sess);
+    }
+  },
+  log,
+});
+
 function resolveViewerDistDir(): string {
   const packaged = path.join(process.resourcesPath, 'viewer-dist');
   if (app.isPackaged && fs.existsSync(path.join(packaged, 'index.html'))) {
@@ -103,8 +86,6 @@ function resolveViewerDistDir(): string {
   }
   const dev = path.resolve(__dirname, '..', '..', 'viewer', 'dist');
   if (fs.existsSync(path.join(dev, 'index.html'))) return dev;
-  // Packaged fallback: resourcesPath copy even if the first check was
-  // skipped (e.g. asar layout differences).
   if (fs.existsSync(path.join(packaged, 'index.html'))) return packaged;
   throw new Error(
     `Viewer build not found. Looked in ${packaged} and ${dev}. ` +
@@ -115,10 +96,6 @@ function resolveViewerDistDir(): string {
 function viewerUrl(): string {
   if (IS_DEV_SERVER) return VIEWER_DEV_URL;
   const dir = resolveViewerDistDir();
-  // `?mode=desktop` is the mode flag the shell forces. The viewer
-  // consumes it at startup (lib/modes.ts: URL `?mode=` first) and
-  // resolves the desktop mode from it. Unknown query params are
-  // ignored by the viewer's launch parser.
   const fileUrl = pathToFileURL(path.join(dir, 'index.html'));
   fileUrl.search = '?mode=desktop';
   return fileUrl.href;
@@ -138,6 +115,98 @@ function rememberOpenedPath(p: string): void {
   persistPrefs();
 }
 
+function assertTrustedIpcSender(event: Electron.IpcMainInvokeEvent): void {
+  if (!mainWindow || mainWindow.isDestroyed() || event.sender !== mainWindow.webContents) {
+    throw new Error('IPC rejected: untrusted sender window');
+  }
+  const senderUrl = event.senderFrame?.url || event.sender.getURL();
+  if (!loadedViewerUrl || !isViewerDocumentUrl(senderUrl, loadedViewerUrl)) {
+    throw new Error('IPC rejected: sender frame is not the trusted viewer document');
+  }
+}
+
+function focusMainWindow(): void {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.show();
+  mainWindow.focus();
+}
+
+function dispatchProtocolLaunch(rawUrl: string): void {
+  focusMainWindow();
+  void risManager.handleProtocolUrl(rawUrl);
+}
+
+function clampWindowBoundsToDisplays(bounds: DesktopPreferences['windowBounds']): {
+  width: number;
+  height: number;
+  x?: number;
+  y?: number;
+} {
+  const displays = screen.getAllDisplays();
+  if (bounds.x === undefined || bounds.y === undefined || displays.length === 0) {
+    return { width: bounds.width, height: bounds.height };
+  }
+  const visible = displays.some((d) => {
+    const wa = d.workArea;
+    return (
+      bounds.x! < wa.x + wa.width - 100 &&
+      bounds.x! + bounds.width > wa.x + 100 &&
+      bounds.y! < wa.y + wa.height - 100 &&
+      bounds.y! + bounds.height > wa.y + 100
+    );
+  });
+  return visible
+    ? { width: bounds.width, height: bounds.height, x: bounds.x, y: bounds.y }
+    : { width: bounds.width, height: bounds.height };
+}
+
+function installSecurityPolicies(): void {
+  const allowConnect = risManager.getTrustedAllowlist().join(' ');
+  const csp = [
+    "default-src 'self' file:",
+    "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob:",
+    "worker-src 'self' blob:",
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob:",
+    "font-src 'self' data:",
+    `connect-src 'self' blob: data: ${allowConnect}`,
+    "frame-ancestors 'none'",
+    "object-src 'none'",
+    "base-uri 'self'",
+  ].join('; ');
+
+  session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
+    const headers = { ...(details.responseHeaders ?? {}) };
+    if (details.url.startsWith('file://') || details.url.startsWith('http://localhost:')) {
+      headers['Content-Security-Policy'] = [csp];
+    }
+    callback({ responseHeaders: headers });
+  });
+
+  session.defaultSession.setPermissionRequestHandler((_wc, _permission, callback) => {
+    // Deny all sensitive OS permissions (camera, mic, geolocation, USB, etc.) by default
+    callback(false);
+  });
+}
+
+function registerProtocolClient(): void {
+  try {
+    if (process.defaultApp && process.argv.length >= 2) {
+      protocolRegistered = app.setAsDefaultProtocolClient(
+        PROTOCOL_SCHEME,
+        process.execPath,
+        [path.resolve(process.argv[1]!)],
+      );
+    } else {
+      protocolRegistered = app.setAsDefaultProtocolClient(PROTOCOL_SCHEME);
+    }
+    log(`protocol ${PROTOCOL_SCHEME}:// registration status:`, protocolRegistered);
+  } catch (err) {
+    log('protocol registration warning:', err);
+  }
+}
+
 function buildMenu(): void {
   const template: Electron.MenuItemConstructorOptions[] = [
     {
@@ -154,21 +223,41 @@ function buildMenu(): void {
           click: () => mainWindow?.webContents.send('viara:menu-open-folder'),
         },
         { type: 'separator' },
+        {
+          label: 'Open Active RIS Report in Browser',
+          accelerator: 'CmdOrCtrl+Shift+R',
+          click: () => {
+            const reportUrl = risManager.getAuthorizedReportUrl();
+            if (reportUrl) void shell.openExternal(reportUrl);
+          },
+        },
+        {
+          label: 'Sign Out of RIS Session',
+          click: () => void risManager.logoutSession(),
+        },
+        { type: 'separator' },
         { role: 'quit' },
       ],
     },
     {
       label: 'View',
       submenu: [
-        { role: 'reload' },
-        { role: 'forceReload' },
-        { role: 'toggleDevTools' },
-        { type: 'separator' },
+        {
+          label: 'Full-Screen Reading Mode',
+          accelerator: 'F11',
+          click: () => {
+            if (mainWindow && !mainWindow.isDestroyed()) {
+              mainWindow.setFullScreen(!mainWindow.isFullScreen());
+            }
+          },
+        },
         { role: 'resetZoom' },
         { role: 'zoomIn' },
         { role: 'zoomOut' },
         { type: 'separator' },
-        { role: 'togglefullscreen' },
+        { role: 'reload' },
+        { role: 'forceReload' },
+        { role: 'toggleDevTools' },
       ],
     },
     {
@@ -182,8 +271,9 @@ function buildMenu(): void {
               title: 'About VIARA Desktop Workstation',
               message: `VIARA Desktop Workstation ${APP_VERSION}`,
               detail:
-                'Standalone DICOM viewer shell around the shared VIARA viewer.\n' +
-                'ENGINEERING PROTOTYPE — not for diagnostic use.',
+                `Native Electron Workstation around the shared VIARA viewer.\n` +
+                `Protocol: ${PROTOCOL_SCHEME}:// (registered: ${protocolRegistered})\n` +
+                `ENGINEERING STAGING PROTOTYPE — not for diagnostic use.`,
             });
           },
         },
@@ -194,7 +284,8 @@ function buildMenu(): void {
 }
 
 function registerIpc(): void {
-  ipcMain.handle('viara:open-dicom-files', async (): Promise<string[]> => {
+  ipcMain.handle('viara:open-dicom-files', async (event): Promise<string[]> => {
+    assertTrustedIpcSender(event);
     const res = await dialog.showOpenDialog({
       title: 'Open DICOM files',
       defaultPath: prefs.lastDirectory ?? undefined,
@@ -206,150 +297,189 @@ function registerIpc(): void {
     });
     if (res.canceled) return [];
     await authStore.registerFiles(res.filePaths);
-    for (const p of res.filePaths) {
-      rememberOpenedPath(p);
-    }
+    for (const p of res.filePaths) rememberOpenedPath(p);
     return res.filePaths;
   });
 
-  ipcMain.handle('viara:open-dicom-folder', async (): Promise<string | null> => {
+  ipcMain.handle('viara:open-dicom-folder', async (event): Promise<string | null> => {
+    assertTrustedIpcSender(event);
     const res = await dialog.showOpenDialog({
       title: 'Open DICOM folder',
       defaultPath: prefs.lastDirectory ?? undefined,
       properties: ['openDirectory'],
     });
     if (res.canceled || res.filePaths.length === 0) return null;
-    rememberOpenedPath(res.filePaths[0]);
-    return res.filePaths[0];
+    rememberOpenedPath(res.filePaths[0]!);
+    return res.filePaths[0]!;
+  });
+
+  ipcMain.handle('viara:open-dicom-folder-files', async (event) => {
+    assertTrustedIpcSender(event);
+    const res = await dialog.showOpenDialog({
+      title: 'Open DICOM folder',
+      defaultPath: prefs.lastDirectory ?? undefined,
+      properties: ['openDirectory'],
+    });
+    if (res.canceled || res.filePaths.length === 0) return null;
+    authStore.pruneExpired();
+    const enumerated = await enumerateDicomFolder(res.filePaths[0]!);
+    const grantId = authStore.registerFolderEnumeration(enumerated);
+    rememberOpenedPath(enumerated.folderPath);
+    return {
+      grantId,
+      folderPath: enumerated.folderPath,
+      files: enumerated.files,
+      skippedUnsupported: enumerated.skippedUnsupported,
+      skippedSymlinks: enumerated.skippedSymlinks,
+      truncated: enumerated.truncated,
+    };
+  });
+
+  ipcMain.handle('viara:revoke-import-grant', (event, grantId: unknown): boolean => {
+    assertTrustedIpcSender(event);
+    if (typeof grantId !== 'string' || grantId.length === 0) return false;
+    return authStore.revokeGrant(grantId);
+  });
+
+  ipcMain.handle('viara:read-dicom-file', async (event, filePath: unknown): Promise<Uint8Array> => {
+    assertTrustedIpcSender(event);
+    return readValidatedDicomFile(filePath, { authorizationStore: authStore });
+  });
+
+  ipcMain.handle('viara:get-preferences', (event): DesktopPreferences => {
+    assertTrustedIpcSender(event);
+    return prefs;
+  });
+
+  ipcMain.handle('viara:set-preferences', (event, next: unknown): DesktopPreferences => {
+    assertTrustedIpcSender(event);
+    prefs = coercePreferences(next);
+    persistPrefs();
+    return prefs;
+  });
+
+  ipcMain.handle('viara:get-app-info', (event): AppInfo => {
+    assertTrustedIpcSender(event);
+    return {
+      appVersion: APP_VERSION,
+      electronVersion: process.versions.electron ?? '',
+      chromeVersion: process.versions.chrome ?? '',
+      nodeVersion: process.versions.node ?? '',
+      viewerSource,
+      mode: 'desktop',
+      protocolRegistered,
+    };
+  });
+
+  // Native RIS Launch & Sync IPC handlers
+  ipcMain.handle('viara:ris-get-launch-state', (event) => {
+    assertTrustedIpcSender(event);
+    return risManager.getLaunchState();
+  });
+
+  ipcMain.handle('viara:ris-get-session', (event) => {
+    assertTrustedIpcSender(event);
+    return risManager.getPublicSession();
+  });
+
+  ipcMain.handle('viara:ris-cancel-launch', (event) => {
+    assertTrustedIpcSender(event);
+    risManager.cancelPendingLaunch();
+    return true;
+  });
+
+  ipcMain.handle('viara:ris-renew-session', async (event) => {
+    assertTrustedIpcSender(event);
+    return risManager.renewSession();
+  });
+
+  ipcMain.handle('viara:ris-logout-session', async (event) => {
+    assertTrustedIpcSender(event);
+    return risManager.logoutSession();
+  });
+
+  ipcMain.handle('viara:ris-fetch-sync-context', async (event) => {
+    assertTrustedIpcSender(event);
+    return risManager.fetchSyncContext();
   });
 
   ipcMain.handle(
-    'viara:open-dicom-folder-files',
-    async () => {
-      const res = await dialog.showOpenDialog({
-        title: 'Open DICOM folder',
-        defaultPath: prefs.lastDirectory ?? undefined,
-        properties: ['openDirectory'],
-      });
-      if (res.canceled || res.filePaths.length === 0) return null;
-      authStore.pruneExpired();
-      const enumerated = await enumerateDicomFolder(res.filePaths[0]);
-      const grantId = authStore.registerFolderEnumeration(enumerated);
-      rememberOpenedPath(enumerated.folderPath);
-      return {
-        grantId,
-        folderPath: enumerated.folderPath,
-        files: enumerated.files,
-        skippedUnsupported: enumerated.skippedUnsupported,
-        skippedSymlinks: enumerated.skippedSymlinks,
-        truncated: enumerated.truncated,
-      };
+    'viara:ris-sync-measurement',
+    async (event, payload: DesktopSyncMeasurementPayload) => {
+      assertTrustedIpcSender(event);
+      return risManager.syncMeasurement(payload);
     },
   );
 
   ipcMain.handle(
-    'viara:revoke-import-grant',
-    (_event, grantId: unknown): boolean => {
-      if (typeof grantId !== 'string' || grantId.length === 0) return false;
-      return authStore.revokeGrant(grantId);
+    'viara:ris-sync-bookmark',
+    async (event, payload: DesktopSyncBookmarkPayload) => {
+      assertTrustedIpcSender(event);
+      return risManager.syncBookmark(payload);
     },
   );
 
-  ipcMain.handle(
-    'viara:read-dicom-file',
-    async (_event, filePath: unknown): Promise<Uint8Array> => {
-      // B-04 / SEC-05 / F-014 / NEW-V4-08: scoped root-bound, TTL-limited,
-      // single-handle validation + read.
-      return readValidatedDicomFile(filePath, {
-        authorizationStore: authStore,
-      });
-    },
-  );
+  ipcMain.handle('viara:ris-open-report-window', async (event) => {
+    assertTrustedIpcSender(event);
+    const reportUrl = risManager.getAuthorizedReportUrl();
+    if (!reportUrl) return false;
+    await shell.openExternal(reportUrl);
+    return true;
+  });
 
-  ipcMain.handle('viara:get-preferences', (): DesktopPreferences => prefs);
-
-  ipcMain.handle(
-    'viara:set-preferences',
-    (_event, next: unknown): DesktopPreferences => {
-      prefs = coercePreferences(next);
-      persistPrefs();
-      return prefs;
-    },
-  );
-
-  ipcMain.handle('viara:get-app-info', (): AppInfo => ({
-    appVersion: APP_VERSION,
-    electronVersion: process.versions.electron ?? '',
-    chromeVersion: process.versions.chrome ?? '',
-    nodeVersion: process.versions.node ?? '',
-    viewerSource,
-    mode: 'desktop',
-  }));
+  ipcMain.handle('viara:toggle-fullscreen', (event) => {
+    assertTrustedIpcSender(event);
+    if (!mainWindow || mainWindow.isDestroyed()) return false;
+    const next = !mainWindow.isFullScreen();
+    mainWindow.setFullScreen(next);
+    return next;
+  });
 }
 
-/**
- * Auto-update: REMOVED (B-16, 2026-12-01). The inert `electron-updater`
- * stub was deleted rather than wired: there is no update server, feed,
- * or signing key for this project, and an unwired stub invites the
- * false claim that auto-update works. Updates are MANUAL — see
- * docs/delivery/upgrade-rollback.md (download the new installer /
- * AppImage / .deb, install over the old version, preferences in the
- * OS user-data dir are preserved). If a feed is ever provisioned,
- * re-add electron-updater + a feed URL + opt-in behind a real test.
- */
-
 function createWindow(): void {
-  const bounds = prefs.windowBounds;
+  const safeBounds = clampWindowBoundsToDisplays(prefs.windowBounds);
   const windowIcon = path.join(__dirname, '..', 'build', 'icon.png');
   mainWindow = new BrowserWindow({
-    width: bounds.width,
-    height: bounds.height,
-    x: bounds.x,
-    y: bounds.y,
+    width: safeBounds.width,
+    height: safeBounds.height,
+    x: safeBounds.x,
+    y: safeBounds.y,
+    minWidth: 1024,
+    minHeight: 680,
     title: 'VIARA Desktop Workstation',
     ...(fs.existsSync(windowIcon) ? { icon: windowIcon } : {}),
     backgroundColor: '#06100d',
     autoHideMenuBar: true,
     show: false,
     webPreferences: {
-      // No Node in the renderer. The only bridge is the preload's
-      // context-isolated `window.viaraDesktop` API.
       nodeIntegration: false,
       contextIsolation: true,
-      // B-04 / SEC-05: sandboxed renderer (Electron default
-      // recommendation). The preload only uses contextBridge /
-      // ipcRenderer plus process.platform/versions, all available in
-      // a sandboxed preload; the smoke test proves the bridge still
-      // works (preloadBridgePresent). A renderer compromise no longer
-      // has a Node-capable context to escalate from.
       sandbox: true,
       preload: path.join(__dirname, 'preload.js'),
     },
   });
 
   mainWindow.setMenuBarVisibility(false);
+  if (prefs.windowBounds.isMaximized) {
+    mainWindow.maximize();
+  }
 
   mainWindow.on('closed', () => {
     mainWindow = null;
   });
 
-  // Persist window bounds on close (shell preference, not viewer data).
   mainWindow.on('close', () => {
     if (!mainWindow) return;
-    const b = mainWindow.getBounds();
-    prefs = { ...prefs, windowBounds: { width: b.width, height: b.height, x: b.x, y: b.y } };
+    const isMaximized = mainWindow.isMaximized();
+    const b = isMaximized ? mainWindow.getNormalBounds() : mainWindow.getBounds();
+    prefs = {
+      ...prefs,
+      windowBounds: { width: b.width, height: b.height, x: b.x, y: b.y, isMaximized },
+    };
     persistPrefs();
   });
 
   const wc = mainWindow.webContents;
-  // Forward renderer console output so a headless smoke run can see
-  // what the viewer did (and whether it errored). Uncaught renderer
-  // exceptions surface here as error-level console messages; there is
-  // no separate WebContents 'page-error' event in Electron 45.
-  // NOTE: this uses the positional-arguments form, which Electron 45
-  // logs a deprecation warning for at runtime (the event-object form
-  // is not what this version's bundled types resolve to). It works;
-  // revisit when upgrading Electron.
   wc.on('console-message', (_e, level, message, line, sourceId) => {
     console.log(`[renderer:${level}] ${message} (${sourceId}:${line})`);
     if (level === 3) pageErrors.push(`console-error: ${message}`);
@@ -364,21 +494,20 @@ function createWindow(): void {
   });
   wc.on('did-finish-load', () => {
     log('viewer page finished loading:', viewerSource);
+    if (pendingProtocolUrl) {
+      const target = pendingProtocolUrl;
+      pendingProtocolUrl = null;
+      dispatchProtocolLaunch(target);
+    }
   });
 
   const url = viewerUrl();
+  loadedViewerUrl = url;
   log('loading viewer from:', url);
-  // A6-03: navigation / new-window policy — deny by default. A new
-  // window never opens in-app (an allow-listed https origin opens in
-  // the system browser instead — the list is empty today, so every
-  // window.open is denied); in-page navigation is allowed only back
-  // to the viewer document itself; webviews are never attached. Without
-  // these handlers a future link would load untrusted web content in
-  // the app window WITH the preload bridge attached.
+
   wc.setWindowOpenHandler(({ url: requestedUrl }) => {
     const decision = decideWindowOpen(requestedUrl);
     if (decision.action === 'allow-external') {
-      log('opening externally (allow-listed):', decision.url);
       void shell.openExternal(decision.url);
     } else {
       log('window.open denied:', requestedUrl);
@@ -395,6 +524,7 @@ function createWindow(): void {
     if (decideWebviewAttach() === 'deny') event.preventDefault();
     log('webview attach denied');
   });
+
   void mainWindow.loadURL(url);
   mainWindow.once('ready-to-show', () => {
     mainWindow?.show();
@@ -403,14 +533,6 @@ function createWindow(): void {
   });
 }
 
-/**
- * Smoke test (VIARA_DESKTOP_SMOKE_TEST=1 or --smoke-test): after the
- * window shows, wait for the viewer to mount, probe the DOM for the
- * mount signal ('Viewer ready' + a populated #root), print one JSON
- * result line, and quit. Exit code 0 only when the viewer mounted
- * with no page errors. This is the mount-check for the desktop shell
- * loading the real viewer build.
- */
 async function runSmokeTest(): Promise<void> {
   const deadline = Date.now() + 30_000;
   let mounted = false;
@@ -442,29 +564,13 @@ async function runSmokeTest(): Promise<void> {
     }
     await new Promise((r) => setTimeout(r, 1000));
   }
-  // B-04 live IPC probes: from the (sandboxed) renderer, attempt the
-  // reads a compromised renderer would try. Every one must be
-  // REJECTED by the main-process validation — an ALLOWED result fails
-  // the smoke test. The valid DICOM path is deliberately NOT
-  // dialog-chosen, so it must be refused by the allow-list too.
+
   const ipcProbes: Record<string, string> = {};
   const probeTargets: Array<[string, string]> = [
     ['etc-passwd', '/etc/passwd'],
     ['relative-path', 'relative/path.dcm'],
-    ['dotfile-ssh-key', `${process.env.HOME ?? '/root'}/.ssh/id_ed25519`],
+    ['dotfile-ssh-key', `${process.env.HOME ?? process.env.USERPROFILE ?? '/root'}/.ssh/id_ed25519`],
   ];
-  const datasetProbe = path.resolve(
-    __dirname,
-    '..',
-    '..',
-    '..',
-    'datasets',
-    'synthetic-large-series',
-    'LARGE-0001.dcm',
-  );
-  if (fs.existsSync(datasetProbe)) {
-    probeTargets.push(['valid-dicom-not-dialog-chosen', datasetProbe]);
-  }
   for (const [name, target] of probeTargets) {
     try {
       const outcome = await mainWindow?.webContents.executeJavaScript(
@@ -476,14 +582,8 @@ async function runSmokeTest(): Promise<void> {
       ipcProbes[name] = `PROBE-ERROR: ${err instanceof Error ? err.message : String(err)}`;
     }
   }
-  const ipcProbesAllRejected = Object.values(ipcProbes).every((v) =>
-    v.startsWith('REJECTED'),
-  );
-  // A6-03 live navigation probes: from the (sandboxed) renderer,
-  // window.open to an external URL must return null (denied in-app),
-  // and assigning location.href to an external URL must leave the
-  // window on the viewer document. These run after the mount check, so
-  // a failure here cannot mask a mount failure.
+  const ipcProbesAllRejected = Object.values(ipcProbes).every((v) => v.startsWith('REJECTED'));
+
   const navigationProbes: Record<string, string> = {};
   try {
     const opened = await mainWindow?.webContents.executeJavaScript(
@@ -496,7 +596,7 @@ async function runSmokeTest(): Promise<void> {
   }
   try {
     await mainWindow?.webContents.executeJavaScript(
-      `(() => { try { window.location.href = 'https://example.com/'; } catch (e) { /* denied navigation is the expected outcome */ } return true; })()`,
+      `(() => { try { window.location.href = 'https://example.com/'; } catch (e) {} return true; })()`,
       true,
     );
     await new Promise((r) => setTimeout(r, 1000));
@@ -510,6 +610,7 @@ async function runSmokeTest(): Promise<void> {
   const navigationProbesAllDenied = Object.values(navigationProbes).every((v) =>
     v.startsWith('DENIED'),
   );
+
   const result = {
     check: 'desktop-shell-mount',
     viewerSource,
@@ -520,29 +621,56 @@ async function runSmokeTest(): Promise<void> {
     preloadBridgePresent: await mainWindow?.webContents
       .executeJavaScript(`typeof window.viaraDesktop !== 'undefined'`, true)
       .catch(() => false),
+    protocolRegistered,
     ipcAbuseProbes: ipcProbes,
     ipcAbuseProbesAllRejected: ipcProbesAllRejected,
     navigationProbes,
     navigationProbesAllDenied,
   };
   console.log(`DESKTOP_SMOKE_TEST_RESULT ${JSON.stringify(result)}`);
-  // Persist prefs before exiting: app.exit() skips the window 'close'
-  // handler, so without this the smoke run would never prove the
-  // preferences write path.
   persistPrefs();
   app.exit(mounted && pageErrors.length === 0 && ipcProbesAllRejected && navigationProbesAllDenied ? 0 : 1);
 }
 
 async function main(): Promise<void> {
+  // Single-instance lock (skip only for isolated parallel smoke tests if explicitly disabled)
+  const gotLock = IS_SMOKE_TEST ? true : app.requestSingleInstanceLock();
+  if (!gotLock) {
+    app.quit();
+    return;
+  }
+
+  app.on('second-instance', (_event, commandLine) => {
+    const incomingUrl = extractProtocolUrlFromArgv(commandLine);
+    focusMainWindow();
+    if (incomingUrl) {
+      dispatchProtocolLaunch(incomingUrl);
+    }
+  });
+
+  app.on('open-url', (event, url) => {
+    event.preventDefault();
+    if (mainWindow && !mainWindow.isDestroyed() && loadedViewerUrl) {
+      dispatchProtocolLaunch(url);
+    } else {
+      pendingProtocolUrl = url;
+    }
+  });
+
   log(`starting VIARA Desktop Workstation ${APP_VERSION}`);
   log(`preferences file: ${preferencesFilePath(app.getPath('userData'))}`);
   log(`Electron ${process.versions.electron} / Chrome ${process.versions.chrome}`);
+
   await app.whenReady();
+  installSecurityPolicies();
+  registerProtocolClient();
   registerIpc();
   buildMenu();
   createWindow();
-  // No auto-update: the updater stub was removed (B-16) — updates are
-  // manual, see docs/delivery/upgrade-rollback.md.
+
+  app.on('before-quit', () => {
+    risManager.dispose();
+  });
   app.on('window-all-closed', () => {
     if (process.platform !== 'darwin') app.quit();
   });

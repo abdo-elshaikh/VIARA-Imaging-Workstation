@@ -186,6 +186,8 @@ import {
 import {
   desktopFilesToFiles,
   getDesktopBridge,
+  type DesktopRisLaunchState,
+  type DesktopRisSessionInfo,
 } from './lib/desktopBridge';
 import {
   createParentBridge,
@@ -706,6 +708,11 @@ export default function App() {
   const [risParentOrigin, setRisParentOrigin] = useState<string | null>(null);
   const [, setRisStudyContext] = useState<RisStudyContext | null>(null);
   const parentBridgeRef = useRef<ParentBridge | null>(null);
+  const [desktopRisLaunchState, setDesktopRisLaunchState] = useState<DesktopRisLaunchState>({ phase: 'idle' });
+  const [desktopRisSession, setDesktopRisSession] = useState<DesktopRisSessionInfo | null>(null);
+  const desktopRisSessionRef = useRef<DesktopRisSessionInfo | null>(null);
+  const [desktopSyncNotice, setDesktopSyncNotice] = useState<string | null>(null);
+  const desktopLoadedExamRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (
@@ -2541,6 +2548,23 @@ export default function App() {
           frameNumber: frameNumber + 1,
         });
       }
+      const deskSession = desktopRisSessionRef.current;
+      const deskBridge = getDesktopBridge();
+      if (deskSession && deskBridge?.syncBookmarkToRis && image.studyInstanceUID && image.seriesInstanceUID && image.sopInstanceUID) {
+        void deskBridge.syncBookmarkToRis({
+          studyInstanceUid: image.studyInstanceUID,
+          seriesInstanceUid: image.seriesInstanceUID,
+          sopInstanceUid: image.sopInstanceUID,
+          frameNumber: frameNumber + 1,
+          idempotencyKey: `bm-${image.sopInstanceUID}-${frameNumber + 1}`,
+        }).then((res) => {
+          setDesktopSyncNotice(
+            res.ok
+              ? `Key image synced to VIARA RIS (Frame ${frameNumber + 1}).`
+              : `Key image sync failed: ${res.error || 'HTTP ' + res.statusCode}`,
+          );
+        });
+      }
     },
     [recordAudit],
   );
@@ -2552,7 +2576,9 @@ export default function App() {
 
   const handleInsertMeasurementToReport = useCallback((m: StoredMeasurement) => {
     const bridge = parentBridgeRef.current;
-    if (!bridge) return;
+    const deskSession = desktopRisSessionRef.current;
+    const deskBridge = getDesktopBridge();
+    if (!bridge && !(deskSession && deskBridge?.syncMeasurementToRis)) return;
     let label = 'Measurement';
     let summary = '';
     let unit: string | undefined;
@@ -2600,16 +2626,37 @@ export default function App() {
         break;
     }
     if (!summary) return;
-    bridge.sendInsertMeasurement({
-      studyInstanceUid: m.studyInstanceUID,
-      seriesInstanceUid: m.seriesInstanceUID,
-      sopInstanceUid: m.sopInstanceUID,
-      frameNumber: m.frameNumber + 1,
-      measurementId: m.id,
-      label,
-      summary,
-      unit,
-    });
+    if (bridge) {
+      bridge.sendInsertMeasurement({
+        studyInstanceUid: m.studyInstanceUID,
+        seriesInstanceUid: m.seriesInstanceUID,
+        sopInstanceUid: m.sopInstanceUID,
+        frameNumber: m.frameNumber + 1,
+        measurementId: m.id,
+        label,
+        summary,
+        unit,
+      });
+    }
+    if (deskSession && deskBridge?.syncMeasurementToRis) {
+      void deskBridge.syncMeasurementToRis({
+        studyInstanceUid: m.studyInstanceUID,
+        seriesInstanceUid: m.seriesInstanceUID,
+        sopInstanceUid: m.sopInstanceUID,
+        frameNumber: m.frameNumber + 1,
+        measurementId: m.id,
+        label,
+        summary,
+        unit,
+        idempotencyKey: `meas-${m.id}`,
+      }).then((res) => {
+        setDesktopSyncNotice(
+          res.ok
+            ? `Synced to RIS report: ${label} (${summary})`
+            : `RIS sync refused: ${res.error || 'HTTP ' + res.statusCode}`,
+        );
+      });
+    }
   }, []);
 
   /** C3 — deleting a key image removes only that bookmark. */
@@ -3843,11 +3890,103 @@ export default function App() {
     if (!bridge) return;
     const offFiles = bridge.onMenuOpenFiles(() => void handleDesktopOpenFiles());
     const offFolder = bridge.onMenuOpenFolder?.(() => void handleDesktopOpenFolder());
+    const offLaunchState = bridge.onRisLaunchStateChanged?.((st) => {
+      setDesktopRisLaunchState(st);
+    });
+    const offSession = bridge.onRisSessionChanged?.((sess) => {
+      desktopRisSessionRef.current = sess;
+      setDesktopRisSession(sess);
+      if (!sess) {
+        // Strict patient/session cleanup on sign-out or session expiration
+        launchFetchAbortRef.current?.abort();
+        desktopLoadedExamRef.current = null;
+        launchRef.current = null;
+        setLaunch(null);
+        discardLaunchToken();
+        setStudies([]);
+        setMeasurements([]);
+        setKeyImages([]);
+        setCurrentStudyUID(null);
+        setPriorStudyUID(null);
+        setSlotAssignments((prev) => prev.map(() => null));
+      }
+    });
+    void bridge.getRisLaunchState?.().then((st) => {
+      if (st) setDesktopRisLaunchState(st);
+    });
+    void bridge.getRisSession?.().then((sess) => {
+      if (sess) {
+        desktopRisSessionRef.current = sess;
+        setDesktopRisSession(sess);
+      }
+    });
     return () => {
       offFiles();
       offFolder?.();
+      offLaunchState?.();
+      offSession?.();
     };
   }, [mode, handleDesktopOpenFiles, handleDesktopOpenFolder]);
+
+  // Native Desktop RIS session auto-fetch & strict study-switch isolation:
+  useEffect(() => {
+    if (mode !== 'desktop' || !desktopRisSession) return;
+    if (desktopRisSession.studyInstanceUids.length === 0) return;
+
+    const sessionKey = `${desktopRisSession.examId}:${desktopRisSession.studyInstanceUids.join(',')}`;
+    const updatedLaunch = {
+      studyInstanceUID: desktopRisSession.studyInstanceUids[0]!,
+      studyInstanceUIDs: desktopRisSession.studyInstanceUids,
+      token: desktopRisSession.viewerToken,
+      expiresAtSeconds: readJwtExpirySeconds(desktopRisSession.viewerToken),
+    };
+    launchRef.current = updatedLaunch;
+    storeLaunchToken(updatedLaunch);
+    setLaunch(updatedLaunch);
+
+    // Token renewal for the same already-loaded study does not re-fetch DICOM files
+    if (desktopLoadedExamRef.current === sessionKey) return;
+
+    // Switching to a different authorized study/patient: wipe all prior study state first
+    launchFetchAbortRef.current?.abort();
+    desktopLoadedExamRef.current = sessionKey;
+    setStudies([]);
+    setMeasurements([]);
+    setKeyImages([]);
+    setCurrentStudyUID(null);
+    setPriorStudyUID(null);
+    setSlotAssignments((prev) => prev.map(() => null));
+    setDesktopSyncNotice(`Loading authorized study ${desktopRisSession.orderNumber || desktopRisSession.studyInstanceUids[0]}…`);
+
+    const controller = new AbortController();
+    launchFetchAbortRef.current = controller;
+    void (async () => {
+      const allFiles: File[] = [];
+      for (const uid of desktopRisSession.studyInstanceUids) {
+        const files = await fetchStudyFiles({
+          baseUrl: desktopRisSession.dicomwebBaseUrl,
+          studyInstanceUID: uid,
+          options: { signal: controller.signal },
+        });
+        allFiles.push(...files);
+      }
+      await importFiles(allFiles, { signal: controller.signal });
+      setDesktopSyncNotice(
+        `Connected to VIARA RIS · ${desktopRisSession.orderNumber || desktopRisSession.examId} (${allFiles.length} instances loaded)`,
+      );
+    })()
+      .catch((err: unknown) => {
+        if (controller.signal.aborted) return;
+        const msg = err instanceof Error ? err.message : String(err);
+        setDesktopSyncNotice(`Failed to load RIS study: ${msg}`);
+      })
+      .finally(() => {
+        if (launchFetchAbortRef.current === controller) {
+          launchFetchAbortRef.current = null;
+        }
+      });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode, desktopRisSession]);
 
   // Three-mode phase (M4) + Unified RIS/PACS embedding:
   //  - A patient launch always auto-fetches its single study over DICOMweb.
@@ -4092,7 +4231,7 @@ export default function App() {
     ],
   );
 
-  return (
+  const shellEl = (
     <AppShell
       activeFrameIndex={activeFrameIndex}
       activeImages={activeImages}
@@ -4209,7 +4348,11 @@ export default function App() {
       measurements={measurements}
       mode={mode}
       embeddedRis={mode === 'web' && Boolean(risParentOrigin)}
-      onInsertMeasurementToReport={mode === 'web' && risParentOrigin ? handleInsertMeasurementToReport : undefined}
+      onInsertMeasurementToReport={
+        (mode === 'web' && risParentOrigin) || (mode === 'desktop' && desktopRisSession)
+          ? handleInsertMeasurementToReport
+          : undefined
+      }
       mprRefusal={mprRefusal}
       overlaysForSlot={overlaysForSlot}
       patientLoadError={patientLoadError}
@@ -4289,5 +4432,107 @@ export default function App() {
       viewMode={viewMode}
       visibleStudies={visibleStudies}
     />
+  );
+  if (mode !== 'desktop' || (desktopRisLaunchState.phase === 'idle' && !desktopRisSession)) {
+    return shellEl;
+  }
+  const deskBridge = getDesktopBridge();
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', width: '100vw', height: '100vh', overflow: 'hidden' }}>
+      <div
+        data-testid="desktop-ris-banner"
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: '12px',
+          padding: '6px 14px',
+          background: desktopRisLaunchState.phase === 'error' || desktopRisLaunchState.phase === 'expired'
+            ? '#3b1219'
+            : desktopRisLaunchState.phase === 'awaiting-approval'
+              ? '#112a3c'
+              : '#0b2922',
+          borderBottom: '1px solid rgba(45, 212, 191, 0.25)',
+          color: '#e2e8f0',
+          fontSize: '12px',
+          flexShrink: 0,
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0, overflow: 'hidden' }}>
+          <strong style={{ color: '#2dd4bf', whiteSpace: 'nowrap' }}>VIARA RIS Desktop</strong>
+          {desktopRisLaunchState.phase === 'awaiting-approval' && (
+            <span data-testid="desktop-pairing-code">
+              Pairing code: <strong style={{ color: '#fde047', letterSpacing: '1px' }}>{desktopRisLaunchState.shortCode}</strong> — confirm in browser ({desktopRisLaunchState.serverOrigin})
+            </span>
+          )}
+          {desktopRisLaunchState.phase === 'claiming' && (
+            <span>{desktopRisLaunchState.message}</span>
+          )}
+          {(desktopRisLaunchState.phase === 'error' || desktopRisLaunchState.phase === 'expired' || desktopRisLaunchState.phase === 'cancelled') && (
+            <span style={{ color: '#fca5a5' }}>{desktopRisLaunchState.message}</span>
+          )}
+          {desktopRisSession && desktopRisLaunchState.phase !== 'awaiting-approval' && (
+            <span data-testid="desktop-ris-session-context" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              {desktopRisSession.studyContext.accession || desktopRisSession.examId}
+              {desktopRisSession.patientIdentity.mrn ? ` · MRN ${desktopRisSession.patientIdentity.mrn}` : ''}
+              {desktopRisSession.studyContext.modality ? ` · ${desktopRisSession.studyContext.modality}` : ''}
+              {desktopRisSession.studyContext.reportLocked ? ' · Finalized (Locked)' : ' · Draft Sync Ready'}
+              {desktopSyncNotice ? ` — ${desktopSyncNotice}` : ''}
+            </span>
+          )}
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+          {desktopRisLaunchState.phase === 'awaiting-approval' && (
+            <button
+              type="button"
+              onClick={() => void deskBridge?.cancelRisLaunch?.()}
+              style={{ background: '#334155', color: '#fff', border: 'none', borderRadius: '6px', padding: '4px 10px', cursor: 'pointer', fontSize: '11px' }}
+            >
+              Cancel
+            </button>
+          )}
+          {desktopRisSession && (
+            <>
+              <button
+                type="button"
+                data-testid="desktop-open-report-btn"
+                onClick={() => void deskBridge?.openRisReportWindow?.()}
+                style={{ background: '#0f766e', color: '#fff', border: 'none', borderRadius: '6px', padding: '4px 10px', cursor: 'pointer', fontSize: '11px', fontWeight: 600 }}
+              >
+                Open Report
+              </button>
+              <button
+                type="button"
+                data-testid="desktop-fullscreen-btn"
+                onClick={() => void deskBridge?.toggleFullscreen?.()}
+                style={{ background: '#1e293b', color: '#e2e8f0', border: '1px solid #334155', borderRadius: '6px', padding: '4px 10px', cursor: 'pointer', fontSize: '11px' }}
+              >
+                Fullscreen
+              </button>
+              <button
+                type="button"
+                data-testid="desktop-logout-ris-btn"
+                onClick={() => void deskBridge?.logoutRisSession?.()}
+                style={{ background: '#7f1d1d', color: '#fecaca', border: 'none', borderRadius: '6px', padding: '4px 10px', cursor: 'pointer', fontSize: '11px', fontWeight: 600 }}
+              >
+                Sign Out RIS
+              </button>
+            </>
+          )}
+          {!desktopRisSession && desktopRisLaunchState.phase !== 'claiming' && desktopRisLaunchState.phase !== 'awaiting-approval' && (
+            <button
+              type="button"
+              onClick={() => setDesktopRisLaunchState({ phase: 'idle' })}
+              style={{ background: '#334155', color: '#fff', border: 'none', borderRadius: '6px', padding: '4px 10px', cursor: 'pointer', fontSize: '11px' }}
+            >
+              Dismiss
+            </button>
+          )}
+        </div>
+      </div>
+      <div style={{ flex: 1, minHeight: 0, position: 'relative' }}>
+        {shellEl}
+      </div>
+    </div>
   );
 }

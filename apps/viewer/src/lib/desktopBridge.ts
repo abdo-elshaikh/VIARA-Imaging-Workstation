@@ -32,6 +32,69 @@ export interface DesktopFolderImportResult {
   truncated: boolean;
 }
 
+export interface DesktopRisLaunchState {
+  phase: 'idle' | 'claiming' | 'awaiting-approval' | 'authorized' | 'cancelled' | 'expired' | 'error';
+  txnPrefix?: string;
+  serverOrigin?: string;
+  shortCode?: string;
+  expiresAt?: string;
+  code?: string;
+  message?: string;
+}
+
+export interface DesktopRisSessionInfo {
+  serverOrigin: string;
+  viewerToken: string;
+  expiresAt: string;
+  examId: string;
+  orderNumber: string | null;
+  studyInstanceUids: string[];
+  dicomwebBaseUrl: string;
+  permittedOperations: string[];
+  patientIdentity: {
+    patientId: string;
+    mrn: string | null;
+    assigningAuthority: string | null;
+    organizationId: string | null;
+    branchId: string | null;
+  };
+  studyContext: {
+    accession: string;
+    modality: string;
+    studyDescription: string;
+    examStatus: string;
+    reportLocked: boolean;
+  };
+}
+
+export interface DesktopSyncMeasurementPayload {
+  studyInstanceUid: string;
+  seriesInstanceUid?: string;
+  sopInstanceUid?: string;
+  frameNumber?: number;
+  measurementId: string;
+  label: string;
+  summary: string;
+  unit?: string;
+  idempotencyKey?: string;
+  expectedUpdatedAt?: string | null;
+}
+
+export interface DesktopSyncBookmarkPayload {
+  studyInstanceUid: string;
+  seriesInstanceUid: string;
+  sopInstanceUid: string;
+  frameNumber: number;
+  idempotencyKey?: string;
+}
+
+export interface DesktopSyncResult {
+  ok: boolean;
+  statusCode: number;
+  error?: string;
+  data?: Record<string, unknown>;
+}
+
 /** Minimal subset of the shell's ViaraDesktopApi that the viewer calls. */
 export interface DesktopBridge {
   mode: 'desktop';
@@ -48,6 +111,20 @@ export interface DesktopBridge {
   /** Menu → renderer notifications (File > Open…). Returns unsubscribe. */
   onMenuOpenFiles: (cb: () => void) => () => void;
   onMenuOpenFolder: (cb: () => void) => () => void;
+
+  // Native RIS Launch & Sync APIs (optional for backwards compatibility with unit mocks)
+  getRisLaunchState?: () => Promise<DesktopRisLaunchState>;
+  getRisSession?: () => Promise<DesktopRisSessionInfo | null>;
+  cancelRisLaunch?: () => Promise<boolean>;
+  renewRisSession?: () => Promise<DesktopSyncResult>;
+  logoutRisSession?: () => Promise<DesktopSyncResult>;
+  fetchRisSyncContext?: () => Promise<DesktopSyncResult>;
+  syncMeasurementToRis?: (payload: DesktopSyncMeasurementPayload) => Promise<DesktopSyncResult>;
+  syncBookmarkToRis?: (payload: DesktopSyncBookmarkPayload) => Promise<DesktopSyncResult>;
+  openRisReportWindow?: () => Promise<boolean>;
+  toggleFullscreen?: () => Promise<boolean>;
+  onRisLaunchStateChanged?: (cb: (state: DesktopRisLaunchState) => void) => () => void;
+  onRisSessionChanged?: (cb: (session: DesktopRisSessionInfo | null) => void) => () => void;
 }
 
 declare global {
