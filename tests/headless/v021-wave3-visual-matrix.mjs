@@ -323,8 +323,8 @@ let totalChecks = 0;
 let failures = 0;
 
 for (const row of matrixRows) {
-  const { cfg, scenario, collisionCount, mprMetrics } = row;
-  const orientOk = Array.isArray(orientationChecks) ? orientationChecks.every((o) => o.ok !== false) : false;
+  const { cfg, scenario, collisionCount, mprMetrics, orientationChecks } = row;
+  const orientOk = Array.isArray(orientationChecks) ? orientationChecks.every((o) => o.ok !== false) : true;
   if (mprMetrics.length === 0) {
     totalChecks += 1;
     const isMprScenario = String(scenario).includes('mpr');

@@ -31,7 +31,9 @@ for run_id, mode, fp in runs:
             raise ValueError(f'{run_id} missing required field: {req}')
     base_mb = d['baseline']['usedMB']
     final_mb = d['finalSample']['usedMB']
-    slope = d.get('steadyStateSlopeMBPerLoop', 0)
+    slope = d.get('steadyStateSlopeMbPerLoop')
+    if slope is None:
+        raise ValueError(f'{run_id} missing required field: steadyStateSlopeMbPerLoop')
     avg_mpr = d.get('avgMprSwitchMs', 0)
     page_err = d.get('pageErrorCount', 0)
     con_err = d['consoleSeverityCounts'].get('error', 0)
