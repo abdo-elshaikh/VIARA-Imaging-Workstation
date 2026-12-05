@@ -23,6 +23,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
+import { evaluateVisualRow } from './visual-matrix-acceptance.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '../..');
@@ -323,25 +324,16 @@ let totalChecks = 0;
 let failures = 0;
 
 for (const row of matrixRows) {
-  const { cfg, scenario, collisionCount, mprMetrics, orientationChecks } = row;
-  const orientOk = Array.isArray(orientationChecks) ? orientationChecks.every((o) => o.ok !== false) : true;
+  const { cfg, scenario, collisionCount, mprMetrics } = row;
+  const { ok, orientOk, expectedMode } = evaluateVisualRow(row);
   if (mprMetrics.length === 0) {
     totalChecks += 1;
-    const isMprScenario = String(scenario).includes('mpr');
-    const ok = !isMprScenario && collisionCount === 0 && orientOk;
     if (!ok) failures += 1;
-    csvLines.push(`${scenario},${cfg.w}x${cfg.h},${cfg.dpr},${cfg.lang},${isMprScenario ? 'mpr_missing' : 'stack'},0,NOT_MEASURED,${orientOk},${collisionCount},${ok ? 'PASS' : 'FAIL'}`);
+    csvLines.push(`${scenario},${cfg.w}x${cfg.h},${cfg.dpr},${cfg.lang},${expectedMode === 'mpr' ? 'mpr_missing' : 'stack'},0,NOT_MEASURED,${orientOk},${collisionCount},${ok ? 'PASS' : 'FAIL'}`);
     continue;
   }
   for (const pm of mprMetrics) {
     totalChecks += 1;
-    const ratioOk =
-      pm.backingMatch === true &&
-      pm.backingRatioDiff <= 0.02 &&
-      typeof pm.worldCircleAspect === 'number' &&
-      Number.isFinite(pm.worldCircleAspect) &&
-      Math.abs(pm.worldCircleAspect - 1.0) <= 0.02;
-    const ok = ratioOk && collisionCount === 0 && orientOk;
     if (!ok) failures += 1;
     csvLines.push(`${scenario},${cfg.w}x${cfg.h},${cfg.dpr},${cfg.lang},${pm.plane},${pm.backingRatioDiff},${pm.worldCircleAspect ?? 'NOT_MEASURED'},${orientOk},${collisionCount},${ok ? 'PASS' : 'FAIL'}`);
   }
