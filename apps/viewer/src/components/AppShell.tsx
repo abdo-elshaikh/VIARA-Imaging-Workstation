@@ -788,7 +788,7 @@ export default function AppShell(props: AppShellProps) {
           className="embedded-panel-controls"
           style={{
             position: 'fixed',
-            bottom: 30,
+            top: 7,
             insetInlineEnd: 10,
             zIndex: 35,
             display: 'flex',
