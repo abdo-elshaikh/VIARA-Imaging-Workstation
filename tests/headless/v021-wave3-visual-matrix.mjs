@@ -136,7 +136,20 @@ async function measureMprGeometryAndCollisions(page, scenarioName, dpr) {
       }
       const omTop = overlays.find((o) => o.cls.includes('om-top'))?.text ?? null;
       const omLeft = overlays.find((o) => o.cls.includes('om-left'))?.text ?? null;
-      if (omTop || omLeft) orientationChecks.push({ top: omTop, left: omLeft });
+      if (omTop || omLeft) {
+        const label = (wrap.getAttribute('aria-label') || '').toLowerCase();
+        const expectedByPlane = {
+          axial: { top: 'A', left: 'R' },
+          coronal: { top: 'S', left: 'R' },
+          sagittal: { top: 'S', left: 'A' },
+        };
+        const planeKey = ['axial', 'coronal', 'sagittal'].find((p) => label.includes(p)) || 'stack';
+        const exp = expectedByPlane[planeKey];
+        const ok = exp
+          ? omTop === exp.top && omLeft === exp.left
+          : Boolean(omTop && omLeft && /^[ARSLPFH]+$/i.test(omTop) && /^[ARSLPFH]+$/i.test(omLeft));
+        orientationChecks.push({ plane: planeKey, top: omTop, left: omLeft, ok });
+      }
     }
 
     const mprMetrics = [];
