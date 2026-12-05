@@ -151,14 +151,15 @@ async function measureMprGeometryAndCollisions(page, scenarioName, dpr) {
       const expectedBackW = Math.round(el.clientWidth * expectedDpr);
       const expectedBackH = Math.round(el.clientHeight * expectedDpr);
 
-      // Measure 20mm horizontal vs 20mm vertical physical circle calibration using worldToCanvas if active
-      let worldCircleAspect = 1.0;
+      // Measure 20mm horizontal vs 20mm vertical physical circle calibration using worldToCanvas (fail-closed: null if unmeasured)
+      let worldCircleAspect = null;
+      let worldDxPx = null;
+      let worldDyPx = null;
       try {
         const vp = engine?.getViewport?.(vpId);
         if (vp && typeof vp.worldToCanvas === 'function') {
           const cam = vp.getCamera();
           const c = cam.focalPoint ?? [0, 0, 0];
-          // Determine two orthogonal in-plane world axes from viewUp & viewPlaneNormal
           const n = cam.viewPlaneNormal ?? [0, 0, 1];
           const up = cam.viewUp ?? [0, 1, 0];
           const right = [
@@ -169,11 +170,19 @@ async function measureMprGeometryAndCollisions(page, scenarioName, dpr) {
           const p0 = vp.worldToCanvas(c);
           const px = vp.worldToCanvas([c[0] + right[0] * 10, c[1] + right[1] * 10, c[2] + right[2] * 10]);
           const py = vp.worldToCanvas([c[0] + up[0] * 10, c[1] + up[1] * 10, c[2] + up[2] * 10]);
-          const dx = Math.hypot(px[0] - p0[0], px[1] - p0[1]);
-          const dy = Math.hypot(py[0] - p0[0], py[1] - p0[1]);
-          if (dx > 1 && dy > 1) worldCircleAspect = dx / dy;
+          if ([p0?.[0], p0?.[1], px?.[0], px?.[1], py?.[0], py?.[1]].every(Number.isFinite)) {
+            const dx = Math.hypot(px[0] - p0[0], px[1] - p0[1]);
+            const dy = Math.hypot(py[0] - p0[0], py[1] - p0[1]);
+            if (dx > 1 && dy > 1) {
+              worldDxPx = +dx.toFixed(3);
+              worldDyPx = +dy.toFixed(3);
+              worldCircleAspect = +(dx / dy).toFixed(5);
+            }
+          }
         }
-      } catch { /* fallback 1.0 */ }
+      } catch {
+        worldCircleAspect = null;
+      }
 
       mprMetrics.push({
         plane,
@@ -183,8 +192,11 @@ async function measureMprGeometryAndCollisions(page, scenarioName, dpr) {
         backingH: canvas.height,
         expectedBackW,
         expectedBackH,
+        backingMatch: Math.abs(canvas.width - expectedBackW) <= 2 && Math.abs(canvas.height - expectedBackH) <= 2,
         backingRatioDiff: +backingRatioDiff.toFixed(5),
-        worldCircleAspect: +worldCircleAspect.toFixed(5),
+        worldDxPx,
+        worldDyPx,
+        worldCircleAspect,
       });
     }
 
@@ -312,19 +324,26 @@ let failures = 0;
 
 for (const row of matrixRows) {
   const { cfg, scenario, collisionCount, mprMetrics } = row;
+  const orientOk = Array.isArray(orientationChecks) ? orientationChecks.every((o) => o.ok !== false) : false;
   if (mprMetrics.length === 0) {
     totalChecks += 1;
-    const ok = collisionCount === 0;
+    const isMprScenario = String(scenario).includes('mpr');
+    const ok = !isMprScenario && collisionCount === 0 && orientOk;
     if (!ok) failures += 1;
-    csvLines.push(`${scenario},${cfg.w}x${cfg.h},${cfg.dpr},${cfg.lang},stack,0,1.0,true,${collisionCount},${ok ? 'PASS' : 'FAIL'}`);
+    csvLines.push(`${scenario},${cfg.w}x${cfg.h},${cfg.dpr},${cfg.lang},${isMprScenario ? 'mpr_missing' : 'stack'},0,NOT_MEASURED,${orientOk},${collisionCount},${ok ? 'PASS' : 'FAIL'}`);
     continue;
   }
   for (const pm of mprMetrics) {
     totalChecks += 1;
-    const ratioOk = pm.backingRatioDiff <= 0.02 && Math.abs(pm.worldCircleAspect - 1.0) <= 0.02;
-    const ok = ratioOk && collisionCount === 0;
+    const ratioOk =
+      pm.backingMatch === true &&
+      pm.backingRatioDiff <= 0.02 &&
+      typeof pm.worldCircleAspect === 'number' &&
+      Number.isFinite(pm.worldCircleAspect) &&
+      Math.abs(pm.worldCircleAspect - 1.0) <= 0.02;
+    const ok = ratioOk && collisionCount === 0 && orientOk;
     if (!ok) failures += 1;
-    csvLines.push(`${scenario},${cfg.w}x${cfg.h},${cfg.dpr},${cfg.lang},${pm.plane},${pm.backingRatioDiff},${pm.worldCircleAspect},true,${collisionCount},${ok ? 'PASS' : 'FAIL'}`);
+    csvLines.push(`${scenario},${cfg.w}x${cfg.h},${cfg.dpr},${cfg.lang},${pm.plane},${pm.backingRatioDiff},${pm.worldCircleAspect ?? 'NOT_MEASURED'},${orientOk},${collisionCount},${ok ? 'PASS' : 'FAIL'}`);
   }
 }
 

@@ -291,7 +291,7 @@ export default function MprView({
    */
   useEffect(() => {
     const tg = ToolGroupManager.getToolGroup(MPR_TOOL_GROUP_ID);
-    if (!tg) return;
+    if (!tg || tg.getViewportIds().length < 2) return;
     try {
       if (measureMode) {
         tg.setToolDisabled(CrosshairsTool.toolName);
@@ -770,15 +770,6 @@ export default function MprView({
           tg.addTool(CrosshairsTool.toolName);
           tg.addTool(PanTool.toolName);
           tg.addTool(ZoomTool.toolName);
-          tg.setToolActive(CrosshairsTool.toolName, {
-            bindings: [{ mouseButton: ToolsEnums.MouseBindings.Primary }],
-          });
-          tg.setToolActive(PanTool.toolName, {
-            bindings: [{ mouseButton: ToolsEnums.MouseBindings.Secondary }],
-          });
-          tg.setToolActive(ZoomTool.toolName, {
-            bindings: [{ mouseButton: ToolsEnums.MouseBindings.Auxiliary }],
-          });
         }
         for (const plane of MPR_PLANES) {
           if (isStale()) return;
@@ -797,6 +788,21 @@ export default function MprView({
           vp.render();
         }
         if (isStale()) return;
+        // Activate CrosshairsTool only AFTER all three MPR viewports are
+        // registered and have their volumes loaded (prevents NEW-W3-02).
+        if (!measureMode) {
+          tg.setToolActive(CrosshairsTool.toolName, {
+            bindings: [{ mouseButton: ToolsEnums.MouseBindings.Primary }],
+          });
+        } else {
+          tg.setToolDisabled(CrosshairsTool.toolName);
+        }
+        tg.setToolActive(PanTool.toolName, {
+          bindings: [{ mouseButton: ToolsEnums.MouseBindings.Secondary }],
+        });
+        tg.setToolActive(ZoomTool.toolName, {
+          bindings: [{ mouseButton: ToolsEnums.MouseBindings.Auxiliary }],
+        });
 
         const centre = defaultCrosshairPoint(vol);
         try {
@@ -854,6 +860,11 @@ export default function MprView({
       } catch {
         /* annotation state cleanup best-effort */
       }
+      try {
+        ToolGroupManager.getToolGroup(MPR_TOOL_GROUP_ID)?.setToolDisabled(CrosshairsTool.toolName);
+      } catch {
+        /* ignore */
+      }
       for (const tgId of [MPR_TOOL_GROUP_ID, MPR_3D_TOOL_GROUP_ID]) {
         try {
           ToolGroupManager.getToolGroup(tgId)?.removeViewports(MPR_RENDERING_ENGINE_ID);
@@ -881,7 +892,9 @@ export default function MprView({
           /* ignore */
         }
         try {
-          engine.disableElement(MPR_3D_VIEWPORT_ID);
+          if (engine.getViewport(MPR_3D_VIEWPORT_ID)) {
+            engine.disableElement(MPR_3D_VIEWPORT_ID);
+          }
         } catch {
           /* not enabled */
         }
