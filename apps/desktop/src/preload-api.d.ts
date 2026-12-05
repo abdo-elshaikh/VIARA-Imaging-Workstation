@@ -26,6 +26,14 @@ export interface AppInfo {
   mode: 'desktop';
 }
 
+export interface DicomFolderImportResult {
+  folderPath: string;
+  files: string[];
+  skippedUnsupported: number;
+  skippedSymlinks: number;
+  truncated: boolean;
+}
+
 export interface ViaraDesktopApi {
   /** Mode flag: the shell always forces 'desktop'. The viewer does not
    * read this yet (viewer adoption is a later step); the flag is
@@ -37,10 +45,11 @@ export interface ViaraDesktopApi {
   /** Native file dialog: pick one or more DICOM files. Returns the
    * chosen absolute paths, or [] when the dialog is cancelled. */
   openDicomFiles: () => Promise<string[]>;
-  /** Native folder dialog: pick one folder (recursive import is the
-   * viewer's job once it consumes the paths). Returns the chosen
-   * folder path, or null when cancelled. */
+  /** Native folder dialog: pick one folder. Returns the chosen folder path, or null when cancelled. */
   openDicomFolder: () => Promise<string | null>;
+  /** Native folder dialog + bounded main-process DICOM enumeration (F-019).
+   * Returns authorized DICOM file paths and skip counts, or null when cancelled. */
+  openDicomFolderFiles: () => Promise<DicomFolderImportResult | null>;
   /** Read one file's bytes in the main process. Returns the raw bytes
    * (IPC-serialised). Refused by the main process for missing files
    * and for files over the size cap — see main.ts. */

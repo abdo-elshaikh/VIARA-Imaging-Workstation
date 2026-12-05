@@ -26,6 +26,7 @@ const api: ViaraDesktopApi = {
 
   openDicomFiles: () => ipcRenderer.invoke('viara:open-dicom-files'),
   openDicomFolder: () => ipcRenderer.invoke('viara:open-dicom-folder'),
+  openDicomFolderFiles: () => ipcRenderer.invoke('viara:open-dicom-folder-files'),
   readDicomFile: (filePath: string) =>
     ipcRenderer.invoke('viara:read-dicom-file', filePath),
 

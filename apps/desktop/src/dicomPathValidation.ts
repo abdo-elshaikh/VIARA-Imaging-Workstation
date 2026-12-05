@@ -174,3 +174,240 @@ export async function assertDicomFileReadable(
   }
   await assertDicomMagic(resolved);
 }
+
+/**
+ * TOCTOU-safe single-handle DICOM file validation and read (F-014).
+ *
+ * Opens one FileHandle on the realpath-verified path, validates `fstat`
+ * (regular file, size cap, and inode/dev consistency against `lstat`),
+ * verifies the 132-byte `DICM` magic on that same open descriptor, and
+ * reads the file body from that exact descriptor without re-opening by path.
+ */
+export async function readValidatedDicomFile(
+  filePath: unknown,
+  options: DicomFileReadOptions = {},
+): Promise<Uint8Array> {
+  const normalized = validateDicomPathString(filePath);
+  if (options.allowedPaths !== undefined && !options.allowedPaths.has(normalized)) {
+    fail(`path was not chosen in a native file dialog this session: ${filePath}`);
+  }
+  const maxBytes = options.maxBytes ?? MAX_READ_BYTES;
+  const lstatInfo = await fs.promises.lstat(normalized);
+  if (lstatInfo.isSymbolicLink()) {
+    fail(`symlinks are not readable: ${filePath}`);
+  }
+  if (!lstatInfo.isFile()) {
+    fail(`not a file: ${filePath}`);
+  }
+  if (lstatInfo.size > maxBytes) {
+    fail(`file too large (${lstatInfo.size} bytes, cap ${maxBytes})`);
+  }
+  const resolved = await fs.promises.realpath(normalized);
+  if (resolved !== normalized) {
+    validateDicomPathString(resolved);
+  }
+
+  let handle: fs.promises.FileHandle | undefined;
+  try {
+    handle = await fs.promises.open(resolved, 'r');
+    const fstat = await handle.stat();
+    if (!fstat.isFile()) {
+      fail(`opened descriptor is not a regular file: ${filePath}`);
+    }
+    if (fstat.size > maxBytes) {
+      fail(`file too large (${fstat.size} bytes, cap ${maxBytes})`);
+    }
+    if (lstatInfo.ino !== 0 && fstat.ino !== 0 && (fstat.ino !== lstatInfo.ino || fstat.dev !== lstatInfo.dev)) {
+      fail(`file changed between validation and open (TOCTOU detected): ${filePath}`);
+    }
+    const headerLen = DICOM_PREAMBLE_BYTES + DICOM_MAGIC.length;
+    const header = Buffer.alloc(headerLen);
+    const { bytesRead: headerRead } = await handle.read(header, 0, headerLen, 0);
+    if (
+      headerRead < headerLen ||
+      header.subarray(DICOM_PREAMBLE_BYTES, headerLen).toString('ascii') !== DICOM_MAGIC
+    ) {
+      fail(`not a DICOM file (missing DICM magic at offset 128): ${filePath}`);
+    }
+    const totalLen = fstat.size;
+    const body = Buffer.allocUnsafe(totalLen);
+    header.copy(body, 0, 0, Math.min(headerRead, totalLen));
+    let offset = Math.min(headerRead, totalLen);
+    while (offset < totalLen) {
+      const { bytesRead } = await handle.read(body, offset, totalLen - offset, offset);
+      if (bytesRead === 0) break;
+      offset += bytesRead;
+    }
+    return new Uint8Array(body.buffer, body.byteOffset, offset);
+  } finally {
+    await handle?.close();
+  }
+}
+
+export const MAX_FOLDER_DEPTH = 4;
+export const MAX_FOLDER_FILES = 2000;
+export const MAX_FOLDER_TOTAL_BYTES = 2 * 1024 * 1024 * 1024; // 2 GiB
+
+export interface DicomFolderEnumOptions {
+  maxDepth?: number;
+  maxFiles?: number;
+  maxFileBytes?: number;
+  maxTotalBytes?: number;
+}
+
+export interface DicomFolderEnumerationResult {
+  folderPath: string;
+  files: string[];
+  skippedUnsupported: number;
+  skippedSymlinks: number;
+  truncated: boolean;
+}
+
+function isWithinRoot(rootReal: string, candidateReal: string): boolean {
+  if (candidateReal === rootReal) return true;
+  const prefix = rootReal.endsWith(path.sep) ? rootReal : rootReal + path.sep;
+  if (process.platform === 'win32') {
+    return candidateReal.toLowerCase().startsWith(prefix.toLowerCase());
+  }
+  return candidateReal.startsWith(prefix);
+}
+
+/**
+ * Safe, bounded main-process DICOM folder enumeration (F-019).
+ *
+ * Enforces:
+ *  - Explicit recursion depth limit (`MAX_FOLDER_DEPTH = 4`)
+ *  - File count (`MAX_FOLDER_FILES = 2000`) & cumulative size (`2 GiB`) caps
+ *  - Rejects symlinks / reparse points and enforces realpath directory boundary
+ *  - Skips dotfiles, sensitive dot-directories, and non-DICOM files (132-byte DICM probe)
+ */
+export async function enumerateDicomFolder(
+  folderPath: unknown,
+  options: DicomFolderEnumOptions = {},
+): Promise<DicomFolderEnumerationResult> {
+  if (typeof folderPath !== 'string' || folderPath.length === 0) {
+    fail('folderPath must be a non-empty string');
+  }
+  if (folderPath.includes('\0')) {
+    fail('folderPath contains a NUL byte');
+  }
+  if (!path.isAbsolute(folderPath)) {
+    fail(`folderPath must be absolute: ${folderPath}`);
+  }
+  const normalized = path.normalize(folderPath);
+  for (const part of normalized.split(path.sep)) {
+    if (SENSITIVE_DOT_DIRECTORIES.has(part)) {
+      fail(`sensitive dot-directory component is not readable: ${folderPath}`);
+    }
+  }
+  const rootLstat = await fs.promises.lstat(normalized);
+  if (rootLstat.isSymbolicLink()) {
+    fail(`symlink folders are not allowed: ${folderPath}`);
+  }
+  if (!rootLstat.isDirectory()) {
+    fail(`not a directory: ${folderPath}`);
+  }
+  const rootReal = await fs.promises.realpath(normalized);
+  for (const part of rootReal.split(path.sep)) {
+    if (SENSITIVE_DOT_DIRECTORIES.has(part)) {
+      fail(`sensitive dot-directory component is not readable: ${rootReal}`);
+    }
+  }
+
+  const maxDepth = options.maxDepth ?? MAX_FOLDER_DEPTH;
+  const maxFiles = options.maxFiles ?? MAX_FOLDER_FILES;
+  const maxFileBytes = options.maxFileBytes ?? MAX_READ_BYTES;
+  const maxTotalBytes = options.maxTotalBytes ?? MAX_FOLDER_TOTAL_BYTES;
+
+  const files: string[] = [];
+  let skippedUnsupported = 0;
+  let skippedSymlinks = 0;
+  let truncated = false;
+  let capReached = false;
+  let totalBytes = 0;
+
+  async function walk(dir: string, depth: number): Promise<void> {
+    if (capReached) return;
+    const entries = await fs.promises.readdir(dir, { withFileTypes: true });
+    entries.sort((a, b) => a.name.localeCompare(b.name));
+
+    for (const entry of entries) {
+      if (capReached) return;
+      if (entry.name.startsWith('.')) {
+        skippedUnsupported += 1;
+        continue;
+      }
+      const childPath = path.join(dir, entry.name);
+      if (entry.isSymbolicLink()) {
+        skippedSymlinks += 1;
+        continue;
+      }
+      let lstatInfo: fs.Stats;
+      try {
+        lstatInfo = await fs.promises.lstat(childPath);
+      } catch {
+        skippedUnsupported += 1;
+        continue;
+      }
+      if (lstatInfo.isSymbolicLink()) {
+        skippedSymlinks += 1;
+        continue;
+      }
+      let realChild: string;
+      try {
+        realChild = await fs.promises.realpath(childPath);
+      } catch {
+        skippedUnsupported += 1;
+        continue;
+      }
+      if (!isWithinRoot(rootReal, realChild)) {
+        skippedSymlinks += 1;
+        continue;
+      }
+
+      if (lstatInfo.isDirectory()) {
+        if (depth < maxDepth) {
+          await walk(realChild, depth + 1);
+        } else {
+          truncated = true;
+        }
+        continue;
+      }
+      if (!lstatInfo.isFile()) {
+        skippedUnsupported += 1;
+        continue;
+      }
+      const ext = path.extname(realChild).toLowerCase();
+      if (ext !== '' && !ALLOWED_EXTENSIONS.has(ext)) {
+        skippedUnsupported += 1;
+        continue;
+      }
+      if (lstatInfo.size > maxFileBytes) {
+        skippedUnsupported += 1;
+        continue;
+      }
+      if (files.length >= maxFiles || totalBytes + lstatInfo.size > maxTotalBytes) {
+        truncated = true;
+        capReached = true;
+        return;
+      }
+      try {
+        validateDicomPathString(realChild);
+        await assertDicomMagic(realChild);
+        files.push(realChild);
+        totalBytes += lstatInfo.size;
+      } catch {
+        skippedUnsupported += 1;
+      }
+    }
+  }
+
+  await walk(rootReal, 0);
+  return {
+    folderPath: rootReal,
+    files,
+    skippedUnsupported,
+    skippedSymlinks,
+    truncated,
+  };
+}

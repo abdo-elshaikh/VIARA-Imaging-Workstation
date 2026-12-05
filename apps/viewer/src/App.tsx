@@ -3623,19 +3623,51 @@ export default function App() {
     }
   }, [importFiles, recordAudit, selectedStudyUID]);
 
-  // Three-mode phase (M3): the desktop shell's File menu notifies the
-  // renderer; subscribe only inside the shell.
+  const handleDesktopOpenFolder = useCallback(async () => {
+    const bridge = getDesktopBridge();
+    if (!bridge || !bridge.openDicomFolderFiles) return;
+    try {
+      const res = await bridge.openDicomFolderFiles();
+      if (!res) return; // user cancelled native folder dialog
+      if (res.files.length === 0) {
+        const msg = `No valid DICOM files found in selected folder (${res.skippedUnsupported} unsupported, ${res.skippedSymlinks} symlinks skipped).`;
+        setImportErrors((prev) => [...prev, msg]);
+        recordAudit('error', selectedStudyUID ?? '', msg);
+        return;
+      }
+      const files = await desktopFilesToFiles(bridge, res.files);
+      await importFiles(files);
+      if (res.skippedUnsupported > 0 || res.skippedSymlinks > 0 || res.truncated) {
+        recordAudit(
+          'study-opened',
+          selectedStudyUID ?? '',
+          `Desktop folder import: ${res.files.length} DICOM file(s) enumerated` +
+            (res.skippedUnsupported > 0 ? `, ${res.skippedUnsupported} unsupported skipped` : '') +
+            (res.skippedSymlinks > 0 ? `, ${res.skippedSymlinks} symlink(s) skipped` : '') +
+            (res.truncated ? ' (enumeration limit reached)' : '') +
+            '.',
+        );
+      }
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err);
+      setImportErrors((prev) => [...prev, `Desktop folder open failed: ${message}`]);
+      recordAudit('error', selectedStudyUID ?? '', `Desktop folder open failed: ${message}`);
+    }
+  }, [importFiles, recordAudit, selectedStudyUID]);
+
+  // Three-mode phase (M3) & F-019: the desktop shell's File menu notifies the
+  // renderer; subscribe only inside the shell and unsubscribe on unmount.
   useEffect(() => {
     if (mode !== 'desktop') return;
     const bridge = getDesktopBridge();
     if (!bridge) return;
     const offFiles = bridge.onMenuOpenFiles(() => void handleDesktopOpenFiles());
-    const offFolder = bridge.onMenuOpenFolder?.(() => void bridge.openDicomFolder());
+    const offFolder = bridge.onMenuOpenFolder?.(() => void handleDesktopOpenFolder());
     return () => {
       offFiles();
       offFolder?.();
     };
-  }, [mode, handleDesktopOpenFiles]);
+  }, [mode, handleDesktopOpenFiles, handleDesktopOpenFolder]);
 
   // Three-mode phase (M4): a patient launch loads its single study
   // over DICOMweb — the patient has no file import and no DICOMweb

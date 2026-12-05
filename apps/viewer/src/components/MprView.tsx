@@ -1352,12 +1352,18 @@ export default function MprView({
                   Plane {idx >= 0 ? idx + 1 : '—'} / {count || '—'}
                 </span>
               </div>
-              <div className="viewport-wrap">
+              <div
+                className="viewport-wrap"
+                data-viewport-id={mprViewportId(plane)}
+                data-mpr-plane={plane}
+              >
                 <div
                   ref={(el) => {
                     elementRefs.current[plane] = el;
                   }}
                   className="viewport-element"
+                  data-viewport-id={mprViewportId(plane)}
+                  data-mpr-plane={plane}
                   aria-label={`${PLANE_TITLE[plane]} MPR viewport`}
                   onClick={(e) => handlePaneMeasureClick(plane, e)}
                 />
@@ -1454,10 +1460,16 @@ export default function MprView({
               <span>{t(lang, 'mprPreset')} {preset3d}</span>
               <span className="mpr-plane-index">{t(lang, 'mprDragRotate')}</span>
             </div>
-            <div className="viewport-wrap">
+            <div
+              className="viewport-wrap"
+              data-viewport-id={MPR_3D_VIEWPORT_ID}
+              data-mpr-plane="3d"
+            >
               <div
                 ref={threeDElementRef}
                 className="viewport-element"
+                data-viewport-id={MPR_3D_VIEWPORT_ID}
+                data-mpr-plane="3d"
                 aria-label={t(lang, 'mpr3dAria')}
               />
               {threeDError && (

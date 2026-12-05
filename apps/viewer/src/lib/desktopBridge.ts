@@ -23,6 +23,14 @@
  * DICOM bytes the main process reads back for those paths.
  */
 
+export interface DesktopFolderImportResult {
+  folderPath: string;
+  files: string[];
+  skippedUnsupported: number;
+  skippedSymlinks: number;
+  truncated: boolean;
+}
+
 /** Minimal subset of the shell's ViaraDesktopApi that the viewer calls. */
 export interface DesktopBridge {
   mode: 'desktop';
@@ -30,6 +38,8 @@ export interface DesktopBridge {
   openDicomFiles: () => Promise<string[]>;
   /** Native folder dialog: pick one folder, or null when cancelled. */
   openDicomFolder: () => Promise<string | null>;
+  /** Native folder dialog + bounded main-process DICOM enumeration (F-019). */
+  openDicomFolderFiles?: () => Promise<DesktopFolderImportResult | null>;
   /** Read one file's bytes in the main process (1 GiB cap, main side). */
   readDicomFile: (filePath: string) => Promise<Uint8Array>;
   /** Menu → renderer notifications (File > Open…). Returns unsubscribe. */

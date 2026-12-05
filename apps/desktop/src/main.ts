@@ -53,7 +53,8 @@ import {
   type DesktopPreferences,
 } from './preferences';
 import {
-  assertDicomFileReadable,
+  enumerateDicomFolder,
+  readValidatedDicomFile,
 } from './dicomPathValidation';
 import {
   decideNavigation,
@@ -223,21 +224,30 @@ function registerIpc(): void {
   });
 
   ipcMain.handle(
+    'viara:open-dicom-folder-files',
+    async () => {
+      const res = await dialog.showOpenDialog({
+        title: 'Open DICOM folder',
+        defaultPath: prefs.lastDirectory ?? undefined,
+        properties: ['openDirectory'],
+      });
+      if (res.canceled || res.filePaths.length === 0) return null;
+      const enumerated = await enumerateDicomFolder(res.filePaths[0]);
+      for (const filePath of enumerated.files) {
+        dialogSelectedPaths.add(path.normalize(filePath));
+      }
+      rememberOpenedPath(enumerated.folderPath);
+      return enumerated;
+    },
+  );
+
+  ipcMain.handle(
     'viara:read-dicom-file',
     async (_event, filePath: unknown): Promise<Uint8Array> => {
-      // B-04 / SEC-05: validated in dicomPathValidation.ts — the path
-      // must have been chosen in a native dialog this session, be an
-      // absolute path whose file name is not a dotfile and whose
-      // directories are not sensitive dot-directories (.ssh/.gnupg/
-      // .config — A6-07), with a DICOM extension (or none), not a
-      // symlink, ≤1 GiB, and carry the DICM magic. Anything else is
-      // refused before a single file byte is read.
-      await assertDicomFileReadable(filePath, {
+      // B-04 / SEC-05 / F-014: single-handle TOCTOU-safe validation + read.
+      return readValidatedDicomFile(filePath, {
         allowedPaths: dialogSelectedPaths,
       });
-      return new Uint8Array(
-        await fs.promises.readFile(filePath as string),
-      );
     },
   );
 

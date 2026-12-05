@@ -3095,10 +3095,15 @@ export default function Viewport({
           </button>
         )}
       </div>
-      <div className="viewport-wrap">
+      <div
+        className="viewport-wrap"
+        data-viewport-id={viewportId}
+        data-viewport-occupied={currentImage ? 'true' : 'false'}
+      >
         <div
           ref={elementRef}
           className="viewport-element"
+          data-viewport-id={viewportId}
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
