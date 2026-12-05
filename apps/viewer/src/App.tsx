@@ -3626,14 +3626,22 @@ export default function App() {
   const handleDesktopOpenFolder = useCallback(async () => {
     const bridge = getDesktopBridge();
     if (!bridge || !bridge.openDicomFolderFiles) return;
+    let grantId: string | undefined;
     try {
       const res = await bridge.openDicomFolderFiles();
       if (!res) return; // user cancelled native folder dialog
+      grantId = res.grantId;
       if (res.files.length === 0) {
         const msg = `No valid DICOM files found in selected folder (${res.skippedUnsupported} unsupported, ${res.skippedSymlinks} symlinks skipped).`;
         setImportErrors((prev) => [...prev, msg]);
         recordAudit('error', selectedStudyUID ?? '', msg);
         return;
+      }
+      if (res.truncated) {
+        const truncMsg =
+          `Folder import truncated: enumeration safety limit reached after ${res.files.length} DICOM file(s). ` +
+          `Some deeper or additional files in the folder were not imported.`;
+        setImportErrors((prev) => [...prev, truncMsg]);
       }
       const files = await desktopFilesToFiles(bridge, res.files);
       await importFiles(files);
@@ -3644,7 +3652,7 @@ export default function App() {
           `Desktop folder import: ${res.files.length} DICOM file(s) enumerated` +
             (res.skippedUnsupported > 0 ? `, ${res.skippedUnsupported} unsupported skipped` : '') +
             (res.skippedSymlinks > 0 ? `, ${res.skippedSymlinks} symlink(s) skipped` : '') +
-            (res.truncated ? ' (enumeration limit reached)' : '') +
+            (res.truncated ? ' (enumeration limit reached — truncated)' : '') +
             '.',
         );
       }
@@ -3652,6 +3660,14 @@ export default function App() {
       const message = err instanceof Error ? err.message : String(err);
       setImportErrors((prev) => [...prev, `Desktop folder open failed: ${message}`]);
       recordAudit('error', selectedStudyUID ?? '', `Desktop folder open failed: ${message}`);
+    } finally {
+      if (grantId) {
+        try {
+          await bridge.revokeImportGrant?.(grantId);
+        } catch {
+          /* best-effort grant revocation */
+        }
+      }
     }
   }, [importFiles, recordAudit, selectedStudyUID]);
 

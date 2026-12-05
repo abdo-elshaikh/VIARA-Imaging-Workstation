@@ -80,20 +80,24 @@ describe('F-019 — Desktop native folder-open menu integration', () => {
         skippedSymlinks: 0,
         truncated: false,
       })
-      // Call 3: real 5-slice DICOM folder
+      // Call 3: real 5-slice DICOM folder with grantId & truncated flag
       .mockResolvedValueOnce({
+        grantId: 'grant-test-001',
         folderPath: PHANTOM_DIR,
         files: dicomPaths,
         skippedUnsupported: 1,
         skippedSymlinks: 0,
-        truncated: false,
+        truncated: true,
       });
+
+    const revokeImportGrant = vi.fn().mockResolvedValue(true);
 
     const bridge: DesktopBridge = {
       mode: 'desktop',
       openDicomFiles: vi.fn().mockResolvedValue([]),
       openDicomFolder: vi.fn().mockResolvedValue(null),
       openDicomFolderFiles,
+      revokeImportGrant,
       readDicomFile: vi.fn(async (p: string) => new Uint8Array(fs.readFileSync(p))),
       onMenuOpenFiles: vi.fn(() => unsubFiles),
       onMenuOpenFolder: vi.fn((cb) => {
@@ -140,6 +144,8 @@ describe('F-019 — Desktop native folder-open menu integration', () => {
       expect(openDicomFolderFiles).toHaveBeenCalledTimes(3);
       expect(bridge.readDicomFile).toHaveBeenCalledTimes(5);
       expect(container.textContent).toContain('Slice 1 / 5');
+      expect(container.textContent).toContain('Folder import truncated');
+      expect(revokeImportGrant).toHaveBeenCalledWith('grant-test-001');
     } finally {
       act(() => {
         root.unmount();

@@ -279,4 +279,32 @@ runControl('neg_missing_console_error_count', {
   consoleErrorCount: undefined,
 }, false);
 
+runControl('neg_forged_matching_invalid_actual_and_expected', {
+  scenario: 'mpr_baseline',
+  mprMetrics: [validPm('axial'), validPm('coronal'), validPm('sagittal')],
+  collisionCount: 0,
+  orientationChecks: [
+    {
+      plane: 'axial',
+      viewportId: 'viara-mpr-axial',
+      actual: { top: 'X', bottom: 'Y', left: 'Z', right: 'W' },
+      expected: { top: 'X', bottom: 'Y', left: 'Z', right: 'W' },
+      ok: true,
+    },
+    validMprOrient()[1],
+    validMprOrient()[2],
+  ],
+}, false);
+
+runControl('neg_mismatched_orientation_viewport_id', {
+  scenario: 'mpr_baseline',
+  mprMetrics: [validPm('axial'), validPm('coronal'), validPm('sagittal')],
+  collisionCount: 0,
+  orientationChecks: [
+    { ...validMprOrient()[0], viewportId: 'viara-mpr-coronal' },
+    validMprOrient()[1],
+    validMprOrient()[2],
+  ],
+}, false);
+
 console.log(JSON.stringify({ total: results.length, passed: results.length, results }, null, 2));

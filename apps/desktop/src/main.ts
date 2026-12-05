@@ -54,6 +54,7 @@ import {
 } from './preferences';
 import {
   enumerateDicomFolder,
+  ImportAuthorizationStore,
   readValidatedDicomFile,
 } from './dicomPathValidation';
 import {
@@ -77,7 +78,7 @@ const VIEWER_DEV_URL = 'http://localhost:5173/?mode=desktop';
  * set (B-04): the renderer cannot invent paths to read. Populated by
  * the dialog handlers below; never persisted.
  */
-const dialogSelectedPaths = new Set<string>();
+const authStore = new ImportAuthorizationStore();
 
 let mainWindow: BrowserWindow | null = null;
 let prefs: DesktopPreferences = loadPreferences(app.getPath('userData'));
@@ -204,8 +205,8 @@ function registerIpc(): void {
       ],
     });
     if (res.canceled) return [];
+    await authStore.registerFiles(res.filePaths);
     for (const p of res.filePaths) {
-      dialogSelectedPaths.add(path.normalize(p));
       rememberOpenedPath(p);
     }
     return res.filePaths;
@@ -218,7 +219,6 @@ function registerIpc(): void {
       properties: ['openDirectory'],
     });
     if (res.canceled || res.filePaths.length === 0) return null;
-    dialogSelectedPaths.add(path.normalize(res.filePaths[0]));
     rememberOpenedPath(res.filePaths[0]);
     return res.filePaths[0];
   });
@@ -232,21 +232,36 @@ function registerIpc(): void {
         properties: ['openDirectory'],
       });
       if (res.canceled || res.filePaths.length === 0) return null;
+      authStore.pruneExpired();
       const enumerated = await enumerateDicomFolder(res.filePaths[0]);
-      for (const filePath of enumerated.files) {
-        dialogSelectedPaths.add(path.normalize(filePath));
-      }
+      const grantId = authStore.registerFolderEnumeration(enumerated);
       rememberOpenedPath(enumerated.folderPath);
-      return enumerated;
+      return {
+        grantId,
+        folderPath: enumerated.folderPath,
+        files: enumerated.files,
+        skippedUnsupported: enumerated.skippedUnsupported,
+        skippedSymlinks: enumerated.skippedSymlinks,
+        truncated: enumerated.truncated,
+      };
+    },
+  );
+
+  ipcMain.handle(
+    'viara:revoke-import-grant',
+    (_event, grantId: unknown): boolean => {
+      if (typeof grantId !== 'string' || grantId.length === 0) return false;
+      return authStore.revokeGrant(grantId);
     },
   );
 
   ipcMain.handle(
     'viara:read-dicom-file',
     async (_event, filePath: unknown): Promise<Uint8Array> => {
-      // B-04 / SEC-05 / F-014: single-handle TOCTOU-safe validation + read.
+      // B-04 / SEC-05 / F-014 / NEW-V4-08: scoped root-bound, TTL-limited,
+      // single-handle validation + read.
       return readValidatedDicomFile(filePath, {
-        allowedPaths: dialogSelectedPaths,
+        authorizationStore: authStore,
       });
     },
   );

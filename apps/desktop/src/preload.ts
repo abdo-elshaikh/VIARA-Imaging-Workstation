@@ -27,6 +27,8 @@ const api: ViaraDesktopApi = {
   openDicomFiles: () => ipcRenderer.invoke('viara:open-dicom-files'),
   openDicomFolder: () => ipcRenderer.invoke('viara:open-dicom-folder'),
   openDicomFolderFiles: () => ipcRenderer.invoke('viara:open-dicom-folder-files'),
+  revokeImportGrant: (grantId: string) =>
+    ipcRenderer.invoke('viara:revoke-import-grant', grantId),
   readDicomFile: (filePath: string) =>
     ipcRenderer.invoke('viara:read-dicom-file', filePath),
 

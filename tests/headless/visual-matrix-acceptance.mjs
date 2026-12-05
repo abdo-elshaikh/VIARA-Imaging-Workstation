@@ -51,13 +51,22 @@ export function getExpectedMode(rowOrScenario) {
   return getScenarioMetadata(rowOrScenario)?.expectedMode ?? 'unknown';
 }
 
-function fourEdgeMatches(o) {
+function fourEdgeMatches(o, expectedMode) {
   if (!o || o.ok !== true) return false;
   if (!o.actual || !o.expected) return false;
+  // Derive expected orientation strictly from trusted fixture metadata — never
+  // trust collector-supplied matching invalid actual/expected labels.
+  const trustedExpected = EXPECTED_BIPED_ORIENTATION[o.plane];
+  if (!trustedExpected) return false;
+  if (expectedMode === 'mpr') {
+    if (o.viewportId !== `viara-mpr-${o.plane}`) return false;
+  } else if (typeof o.viewportId !== 'string' || o.viewportId.length === 0) {
+    return false;
+  }
   for (const edge of ['top', 'bottom', 'left', 'right']) {
-    if (typeof o.actual[edge] !== 'string' || o.actual[edge].length === 0) return false;
-    if (typeof o.expected[edge] !== 'string' || o.expected[edge].length === 0) return false;
-    if (o.actual[edge] !== o.expected[edge]) return false;
+    const expVal = trustedExpected[edge];
+    if (o.expected[edge] !== expVal) return false;
+    if (o.actual[edge] !== expVal) return false;
   }
   return true;
 }
@@ -66,7 +75,7 @@ export function evaluateOrientationChecks(orientationChecks, meta, stackMetrics)
   if (!Array.isArray(orientationChecks) || orientationChecks.length === 0) {
     return false;
   }
-  if (!orientationChecks.every(fourEdgeMatches)) {
+  if (!orientationChecks.every((o) => fourEdgeMatches(o, meta.expectedMode))) {
     return false;
   }
   if (meta.expectedMode === 'mpr') {

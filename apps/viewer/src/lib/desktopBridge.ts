@@ -24,6 +24,7 @@
  */
 
 export interface DesktopFolderImportResult {
+  grantId?: string;
   folderPath: string;
   files: string[];
   skippedUnsupported: number;
@@ -40,6 +41,8 @@ export interface DesktopBridge {
   openDicomFolder: () => Promise<string | null>;
   /** Native folder dialog + bounded main-process DICOM enumeration (F-019). */
   openDicomFolderFiles?: () => Promise<DesktopFolderImportResult | null>;
+  /** Revoke a scoped import authorization grant on completion or cancellation (NEW-V4-08). */
+  revokeImportGrant?: (grantId: string) => Promise<boolean>;
   /** Read one file's bytes in the main process (1 GiB cap, main side). */
   readDicomFile: (filePath: string) => Promise<Uint8Array>;
   /** Menu → renderer notifications (File > Open…). Returns unsubscribe. */

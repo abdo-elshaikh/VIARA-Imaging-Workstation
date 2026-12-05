@@ -27,6 +27,7 @@ export interface AppInfo {
 }
 
 export interface DicomFolderImportResult {
+  grantId?: string;
   folderPath: string;
   files: string[];
   skippedUnsupported: number;
@@ -50,6 +51,8 @@ export interface ViaraDesktopApi {
   /** Native folder dialog + bounded main-process DICOM enumeration (F-019).
    * Returns authorized DICOM file paths and skip counts, or null when cancelled. */
   openDicomFolderFiles: () => Promise<DicomFolderImportResult | null>;
+  /** Revoke a scoped folder/file import authorization grant after completion or cancellation (NEW-V4-08). */
+  revokeImportGrant: (grantId: string) => Promise<boolean>;
   /** Read one file's bytes in the main process. Returns the raw bytes
    * (IPC-serialised). Refused by the main process for missing files
    * and for files over the size cap — see main.ts. */
