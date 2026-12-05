@@ -425,12 +425,17 @@ try {
       await pushMeasured('window_resized');
     }
 
-    // State 5: Stack 2x2 narrow pane
+    // State 5: Stack 2x2 narrow pane at exact 1280x720
     if (cfg.w === 1280) {
+      await page.setViewportSize({ width: cfg.w, height: cfg.h });
+      await sleep(300);
       await page.locator('.mpr-header button').filter({ hasText: /Back to stack|العودة/ }).first().click();
       await page.locator('.viewport-grid').first().waitFor({ timeout: 20000 });
       await sleep(500);
-      const layout2x2 = page.getByRole('button', { name: /2[x×]2/i }).first();
+      const layoutBtn = page.locator('.toolbar .toolbar-dropdown-anchor > button').first();
+      await layoutBtn.waitFor({ state: 'visible', timeout: 10000 });
+      await layoutBtn.click();
+      const layout2x2 = page.locator('.toolbar-popover.is-open button[aria-label="2×2"]').first();
       await layout2x2.waitFor({ state: 'visible', timeout: 10000 });
       await layout2x2.click();
       await sleep(700);
