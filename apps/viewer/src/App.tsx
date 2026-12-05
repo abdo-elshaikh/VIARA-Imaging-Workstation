@@ -764,10 +764,12 @@ export default function App() {
         setRisStudyContext(ctx);
       },
       onStatusRequest: () => {
-        bridge?.sendViewerStatus({
-          state: studiesRef.current.length > 0 ? 'ready' : 'error',
-          renderCount: studiesRef.current.length,
-        });
+        if (studiesRef.current.length > 0) {
+          bridge?.sendViewerStatus({
+            state: 'ready',
+            renderCount: studiesRef.current.length,
+          });
+        }
       },
       onNavigateToImage: (req) => {
         const activeLaunch = launchRef.current;
@@ -3763,66 +3765,81 @@ export default function App() {
     };
   }, [mode, handleDesktopOpenFiles, handleDesktopOpenFolder]);
 
-  // Three-mode phase (M4): a patient launch loads its single study
-  // over DICOMweb — the patient has no file import and no DICOMweb
-  // settings, so without this the Patient Viewer could never show
-  // images. Web launches keep the existing manual-import behaviour.
-  // One attempt per launched study UID; a failure is a visible
-  // patient-load error, never a silent empty viewer. The base URL
-  // comes from the launch's gateway origin (runtime config) only —
-  // A6-01: never from a stored setting, never from patient input.
-  // The launch token is resolved by the DICOMweb client from
-  // sessionStorage (launch token first when a launch is active, then
-  // the settings token — B-14).
+  // Three-mode phase (M4) + Unified RIS/PACS embedding:
+  //  - A patient launch always auto-fetches its single study over DICOMweb.
+  //  - An embedded RIS web launch (where `risParentOrigin` is established by
+  //    VIARA PacsViewer.jsx) auto-fetches its scoped study list over the
+  //    deployment's configured DICOMweb gateway and reports ready via parentBridge.
+  //  - Standalone web launches (no `risParentOrigin`) keep manual-import behaviour.
   const launchFetchRef = useRef<string | null>(null);
   useEffect(() => {
-    if (mode !== 'patient' || !launch || !runtimeConfigReady) return;
-    if (launch.studyInstanceUIDs.length !== 1) return;
-    const studyUID = launch.studyInstanceUIDs[0]!;
-    if (launchFetchRef.current === studyUID) return;
-    launchFetchRef.current = studyUID;
-    // A6-01: the patient auto-fetch in a launched session talks ONLY
-    // to the gateway origin established by the launch (runtime
-    // config) — a stored base URL from another context must never
-    // receive the launch token.
+    const isPatientAutoFetch = mode === 'patient';
+    const isEmbeddedRisAutoFetch = mode === 'web' && Boolean(risParentOrigin);
+    if ((!isPatientAutoFetch && !isEmbeddedRisAutoFetch) || !launch || !runtimeConfigReady) return;
+    if (isPatientAutoFetch && launch.studyInstanceUIDs.length !== 1) return;
+    if (launch.studyInstanceUIDs.length === 0) return;
+    const fetchKey = launch.studyInstanceUIDs.join(',');
+    if (launchFetchRef.current === fetchKey) return;
+    launchFetchRef.current = fetchKey;
+    // A6-01: auto-fetch in a launched session talks ONLY to the gateway
+    // origin established by the launch (runtime config) — never a stored
+    // base URL from another context.
     const baseUrl = resolveLaunchBaseUrl(runtimeConfig);
     if (!baseUrl) {
-      setPatientLoadError(
-        'No DICOMweb endpoint is configured for this launch. Ask the centre to check the viewer configuration — no study was loaded.',
-      );
+      const msg =
+        'No DICOMweb endpoint is configured for this launch. Ask the centre to check the viewer configuration — no study was loaded.';
+      if (isPatientAutoFetch) {
+        setPatientLoadError(msg);
+      } else {
+        parentBridgeRef.current?.sendViewerStatus({ state: 'error', message: msg });
+      }
       return;
     }
-    setPatientLoading(true);
-    setPatientLoadError(null);
-    // A3-14: the fetch is cancellable — PatientView's Cancel button
-    // aborts this controller, and the catch below reports the cancel
-    // as a clean stop (no partial study, workspace usable) instead
-    // of a failure. A cancelled load can be retried from PatientView
-    // (retryPatientLoad resets the once-per-study guard above).
+    if (isPatientAutoFetch) {
+      setPatientLoading(true);
+      setPatientLoadError(null);
+    }
     const controller = new AbortController();
     launchFetchAbortRef.current = controller;
-    void fetchStudyFiles({ baseUrl, studyInstanceUID: studyUID, options: { signal: controller.signal } })
-      // B-17: the patient fetch is the one trusted internal caller of
-      // importFiles — the launched study arriving over DICOMweb, not
-      // a local file import (local import stays refused in patient mode).
-      .then((files) => importFiles(files, { internalPatientFetch: true, signal: controller.signal }))
+    void (async () => {
+      const allFiles: File[] = [];
+      for (const uid of launch.studyInstanceUIDs) {
+        const files = await fetchStudyFiles({
+          baseUrl,
+          studyInstanceUID: uid,
+          options: { signal: controller.signal },
+        });
+        allFiles.push(...files);
+      }
+      await importFiles(allFiles, {
+        internalPatientFetch: isPatientAutoFetch,
+        signal: controller.signal,
+      });
+    })()
       .catch((err: unknown) => {
         if (controller.signal.aborted) {
-          setPatientLoadError(
-            'Loading cancelled — no study was loaded. Use “Try again” to load the study.',
-          );
+          if (isPatientAutoFetch) {
+            setPatientLoadError(
+              'Loading cancelled — no study was loaded. Use “Try again” to load the study.',
+            );
+          }
           return;
         }
-        setPatientLoadError(err instanceof Error ? err.message : String(err));
+        const message = err instanceof Error ? err.message : String(err);
+        if (isPatientAutoFetch) {
+          setPatientLoadError(message);
+        } else {
+          parentBridgeRef.current?.sendViewerStatus({ state: 'error', message });
+        }
       })
       .finally(() => {
         launchFetchAbortRef.current = null;
-        setPatientLoading(false);
+        if (isPatientAutoFetch) {
+          setPatientLoading(false);
+        }
       });
-    // patientLoadAttempt re-runs the effect after a retry; the
-    // once-per-study guard (launchFetchRef) is reset by retryPatientLoad.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode, launch, runtimeConfigReady, runtimeConfig, importFiles, patientLoadAttempt]);
+  }, [mode, launch, risParentOrigin, runtimeConfigReady, runtimeConfig, importFiles, patientLoadAttempt]);
 
   // ---- drag & drop (files + folders via webkitGetAsEntry) ---------------
   const collectFromDataTransfer = async (dt: DataTransfer): Promise<File[]> => {

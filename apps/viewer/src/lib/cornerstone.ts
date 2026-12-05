@@ -135,13 +135,31 @@ export function getSharedRenderingEngine(): RenderingEngine {
 
 export const MPR_RENDERING_ENGINE_ID = 'viaraMprRenderingEngine';
 
+let sharedMprEngine: RenderingEngine | null = null;
+
 /**
- * Isolated RenderingEngine for MPR / 3D mounts so destroying MPR disposes
- * its own WebGL2 context pool & VTK OpenGL shader/texture caches cleanly
- * instead of retaining per-mount objects on the long-lived Stack engine.
+ * Persistent isolated RenderingEngine for MPR / 3D mounts (NEW-W3B-01 fix).
+ * Reusing a single dedicated MPR RenderingEngine across mount/unmount cycles
+ * allows Cornerstone3D's ContextPoolRenderingEngine to reuse its WebGL2
+ * contexts instead of allocating a fresh context pool on every mount and
+ * exhausting Chromium's 16-context limit (which previously evicted the Stack
+ * engine's WebGL contexts). Individual viewports, actors, tool groups, and
+ * cached volumes are still fully torn down on every unmount to preserve
+ * strict patient/study isolation.
  */
 export function createMprRenderingEngine(): RenderingEngine {
+  if (
+    sharedMprEngine &&
+    !(sharedMprEngine as unknown as { hasBeenDestroyed?: boolean }).hasBeenDestroyed
+  ) {
+    if (debugHandlesEnabled()) {
+      (window as unknown as Record<string, unknown>).__viaraRenderingEngine =
+        sharedMprEngine;
+    }
+    return sharedMprEngine;
+  }
   const mprEngine = new RenderingEngine(MPR_RENDERING_ENGINE_ID);
+  sharedMprEngine = mprEngine;
   if (debugHandlesEnabled()) {
     (window as unknown as Record<string, unknown>).__viaraRenderingEngine =
       mprEngine;
@@ -149,12 +167,20 @@ export function createMprRenderingEngine(): RenderingEngine {
   return mprEngine;
 }
 
-export function destroyMprRenderingEngine(engine: RenderingEngine | null): void {
+export function destroyMprRenderingEngine(
+  engine: RenderingEngine | null,
+  options: { forceDestroy?: boolean } = {},
+): void {
   if (!engine) return;
-  try {
-    engine.destroy();
-  } catch {
-    /* already destroyed */
+  if (options.forceDestroy) {
+    try {
+      engine.destroy();
+    } catch {
+      /* already destroyed */
+    }
+    if (sharedMprEngine === engine) {
+      sharedMprEngine = null;
+    }
   }
   if (debugHandlesEnabled() && sharedEngine) {
     (window as unknown as Record<string, unknown>).__viaraRenderingEngine =
