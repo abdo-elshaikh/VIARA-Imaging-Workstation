@@ -1036,3 +1036,17 @@ input:focus, select:focus { outline: 1px solid var(--accent); }
   .workstation-statusbar { flex-wrap: nowrap; overflow-x: auto; }
   .workstation-statusbar .sb-cal-center { position: static; transform: none; }
 }
+
+/* Wave 4A (F-017 / F-018): RTL input legibility, 1280x720 overflow guard & LTR medical canvas */
+.app-shell {
+  overflow-x: hidden;
+}
+.modal input[type="number"],
+.modal input[type="text"],
+.modal select {
+  min-width: 72px;
+}
+[dir="rtl"] .viewport-grid,
+[dir="rtl"] .mpr-grid {
+  direction: ltr;
+}
