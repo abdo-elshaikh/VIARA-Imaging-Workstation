@@ -49,6 +49,7 @@ export interface InspectorSidebarProps {
   onEditMeasurement: (id: string, patch: { text?: string; label?: string }) => void;
   onDeleteMeasurement: (id: string) => void;
   onDeleteAllMeasurements: () => void;
+  onInsertMeasurementToReport?: (m: StoredMeasurement) => void;
   onBookmarkCurrentFrame: () => void;
   onDeleteKeyImage: (id: string) => void;
   onExportPersistence: () => void;
@@ -142,6 +143,7 @@ export default function InspectorSidebar(props: InspectorSidebarProps) {
     onEditMeasurement,
     onDeleteMeasurement,
     onDeleteAllMeasurements,
+    onInsertMeasurementToReport,
     onBookmarkCurrentFrame,
     onDeleteKeyImage,
     onExportPersistence,
@@ -329,6 +331,7 @@ export default function InspectorSidebar(props: InspectorSidebarProps) {
           onEditMeasurement={onEditMeasurement}
           onDeleteMeasurement={onDeleteMeasurement}
           onDeleteAllMeasurements={onDeleteAllMeasurements}
+          onInsertMeasurementToReport={onInsertMeasurementToReport}
           onBookmarkCurrentFrame={onBookmarkCurrentFrame}
           onDeleteKeyImage={onDeleteKeyImage}
           onExport={onExportPersistence}

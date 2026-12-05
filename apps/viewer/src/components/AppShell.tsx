@@ -141,6 +141,8 @@ export interface AppShellProps {
   measureHistory: UndoStack<StoredMeasurement[]>;
   measurements: StoredMeasurement[];
   mode: ViewerMode;
+  embeddedRis?: boolean;
+  onInsertMeasurementToReport?: (m: StoredMeasurement) => void;
   mprRefusal: MprRefusal | null;
   patientLoadError: string | null;
   patientLoading: boolean;
@@ -405,6 +407,8 @@ export default function AppShell(props: AppShellProps) {
     measureHistory,
     measurements,
     mode,
+    embeddedRis = false,
+    onInsertMeasurementToReport,
     mprRefusal,
     overlaysForSlot,
     patientLoadError,
@@ -733,11 +737,13 @@ export default function AppShell(props: AppShellProps) {
 
   return (
     <div
-      className="app"
+      className={`app${embeddedRis ? ' app-embedded-ris' : ''}`}
       data-mode={mode}
+      data-embedded-ris={embeddedRis ? 'true' : 'false'}
       data-theme={preferences.theme}
       dir={directionForLanguage(preferences.language)}
     >
+      {mode !== 'patient' && !embeddedRis && (
       <WorkstationHeader
         mode={mode}
         ready={ready}
@@ -776,6 +782,65 @@ export default function AppShell(props: AppShellProps) {
         onFilesSelected={(files) => void importFiles(files)}
         language={preferences.language}
       />
+      )}
+      {embeddedRis && mode !== 'patient' && (
+        <div
+          className="embedded-panel-controls"
+          style={{
+            position: 'fixed',
+            bottom: 30,
+            insetInlineEnd: 10,
+            zIndex: 35,
+            display: 'flex',
+            gap: 6,
+            pointerEvents: 'auto',
+          }}
+        >
+          <button
+            type="button"
+            className="chrome-toggle"
+            data-testid="embedded-toggle-studies"
+            onClick={() => {
+              const next = !studiesCollapsed;
+              setStudiesCollapsed(next);
+              updateWorkspace({ studiesCollapsed: next });
+            }}
+            aria-expanded={!studiesCollapsed}
+            title={studiesCollapsed ? 'Show series panel' : 'Hide series panel'}
+          >
+            {studiesCollapsed ? 'Series +' : 'Series −'}
+          </button>
+          <button
+            type="button"
+            className="chrome-toggle"
+            data-testid="embedded-toggle-inspector"
+            onClick={() => {
+              const next = !inspectorCollapsed;
+              setInspectorCollapsed(next);
+              updateWorkspace({ inspectorCollapsed: next });
+            }}
+            aria-expanded={!inspectorCollapsed}
+            title={inspectorCollapsed ? 'Show Measure & Metadata inspector' : 'Hide Measure & Metadata inspector'}
+          >
+            {inspectorCollapsed ? 'Inspector +' : 'Inspector −'}
+          </button>
+          <button
+            type="button"
+            className="chrome-toggle"
+            data-testid="embedded-toggle-focus"
+            onClick={() => {
+              const bothCollapsed = studiesCollapsed && inspectorCollapsed;
+              const next = !bothCollapsed;
+              setStudiesCollapsed(next);
+              setInspectorCollapsed(next);
+              updateWorkspace({ studiesCollapsed: next, inspectorCollapsed: next });
+            }}
+            title="Toggle focused reading mode"
+          >
+            {studiesCollapsed && inspectorCollapsed ? 'Exit Focus' : 'Focus'}
+          </button>
+        </div>
+      )}
 
       {mode === 'patient' ? (
         patientViewElement
@@ -994,6 +1059,7 @@ export default function AppShell(props: AppShellProps) {
           onEditMeasurement={handleEditMeasurement}
           onDeleteMeasurement={handleDeleteMeasurement}
           onDeleteAllMeasurements={handleDeleteAllMeasurements}
+          onInsertMeasurementToReport={onInsertMeasurementToReport}
           onBookmarkCurrentFrame={handleBookmarkCurrentFrame}
           onDeleteKeyImage={handleDeleteKeyImage}
           onExportPersistence={handleExport}

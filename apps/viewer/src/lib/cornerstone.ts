@@ -47,7 +47,21 @@ let initPromise: Promise<void> | null = null;
 export function ensureCornerstoneInitialized(): Promise<void> {
   if (!initPromise) {
     initPromise = (async () => {
-      csInit();
+      // NEW-W3B-01 root fix: Cornerstone3D's ContextPoolRenderingEngine defaults
+      // to webGlContextCount=7 per RenderingEngine instance. With 2 persistent
+      // engines (Stack + MPR) plus 3 capability-probe contexts, 7+7+3=17 exceeds
+      // Chromium's 16-context pool and evicts 3 contexts. Setting the official
+      // Cornerstone3D config webGlContextCount=4 bounds total contexts to
+      // 4+4+3=11 (supporting up to 2x2 Stack + full MPR/3D with zero evictions).
+      csInit({
+        debug: {
+          statsOverlay: false,
+          fidelityIndicatorDebug: false,
+        },
+        rendering: {
+          webGlContextCount: 4,
+        },
+      });
       csToolsInit();
       dicomImageLoaderInit({
         maxWebWorkers: Math.max(

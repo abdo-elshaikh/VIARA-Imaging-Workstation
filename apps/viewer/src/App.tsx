@@ -283,9 +283,14 @@ export default function App() {
   const [studiesCollapsed, setStudiesCollapsed] = useState(
     () => loadPreferences().workspace.studiesCollapsed,
   );
-  const [inspectorCollapsed, setInspectorCollapsed] = useState(
-    () => loadPreferences().workspace.inspectorCollapsed,
-  );
+  const [inspectorCollapsed, setInspectorCollapsed] = useState(() => {
+    const stored = loadPreferences().workspace.inspectorCollapsed;
+    if (typeof window !== 'undefined') {
+      const hasParent = window.location.hash.includes('parentOrigin=');
+      if (hasParent && window.innerWidth <= 1400) return true;
+    }
+    return stored;
+  });
   /**
    * Phase 4 (§10) — resizable side panels. Defaults match the old
    * fixed CSS grid (244 / 280 px, 204 / 244 px on ≤1366 px windows);
@@ -492,7 +497,16 @@ export default function App() {
    * Wave 4 A4-15 — minimal preferences (custom presets + toolbar
    * labels), loaded once from localStorage (lib/preferences.ts).
    */
-  const [preferences, setPreferences] = useState<ViewerPreferences>(() => loadPreferences());
+  const [preferences, setPreferences] = useState<ViewerPreferences>(() => {
+    const loaded = loadPreferences();
+    if (typeof window !== 'undefined') {
+      const urlLang = new URLSearchParams(window.location.search).get('lang')?.toLowerCase();
+      if (urlLang === 'ar' || urlLang === 'en') {
+        return { ...loaded, language: urlLang };
+      }
+    }
+    return loaded;
+  });
 
   /**
    * Phase 4 (§12) — persisted workspace preferences. A ref holds the
@@ -2526,7 +2540,77 @@ export default function App() {
   const handleBookmarkCurrentFrame = useCallback(() => {
     if (!currentImage) return;
     bookmarkKeyImage(currentImage, activeFrameIndex);
+    if (parentBridgeRef.current && currentImage.studyInstanceUID && currentImage.seriesInstanceUID && currentImage.sopInstanceUID) {
+      parentBridgeRef.current.sendBookmarkCurrentFrame({
+        studyInstanceUid: currentImage.studyInstanceUID,
+        seriesInstanceUid: currentImage.seriesInstanceUID,
+        sopInstanceUid: currentImage.sopInstanceUID,
+        frameNumber: activeFrameIndex + 1,
+      });
+    }
   }, [currentImage, activeFrameIndex, bookmarkKeyImage]);
+
+  const handleInsertMeasurementToReport = useCallback((m: StoredMeasurement) => {
+    const bridge = parentBridgeRef.current;
+    if (!bridge) return;
+    let label = 'Measurement';
+    let summary = '';
+    let unit: string | undefined;
+    switch (m.kind) {
+      case 'distance':
+        label = 'Distance';
+        summary = m.valueMm !== null ? `${m.valueMm.toFixed(1)} mm` : `${m.valuePx.toFixed(1)} px`;
+        unit = m.valueMm !== null ? 'mm' : 'px';
+        break;
+      case 'angle':
+        label = 'Angle';
+        summary = m.valueDeg !== null ? `${m.valueDeg.toFixed(1)}°` : 'N/A';
+        unit = 'deg';
+        break;
+      case 'cobb-angle':
+        label = 'Cobb angle';
+        summary = m.valueDeg !== null ? `${m.valueDeg.toFixed(1)}°` : `${m.valuePxDeg.toFixed(1)}° (px)`;
+        unit = 'deg';
+        break;
+      case 'bidirectional':
+        label = 'Bidirectional';
+        summary = m.longMm !== null && m.shortMm !== null
+          ? `${m.longMm.toFixed(1)} × ${m.shortMm.toFixed(1)} mm`
+          : `${m.longPx.toFixed(1)} × ${m.shortPx.toFixed(1)} px`;
+        unit = m.longMm !== null ? 'mm' : 'px';
+        break;
+      case 'ellipse-roi':
+      case 'rect-roi':
+      case 'polygon-roi':
+      case 'freehand-roi': {
+        label = m.kind.replace('-roi', '').toUpperCase() + ' ROI';
+        const area = m.areaMm2 !== null ? `${m.areaMm2.toFixed(1)} mm²` : `${m.areaPx.toFixed(0)} px²`;
+        const valUnit = m.valueUnit ?? 'HU';
+        summary = `mean ${m.mean.toFixed(1)} ${valUnit}, SD ${m.stddev.toFixed(1)}, area ${area}`;
+        unit = valUnit;
+        break;
+      }
+      case 'point':
+        label = 'Point';
+        summary = m.label || 'Marker';
+        break;
+      case 'text':
+        label = 'Annotation';
+        summary = m.text || 'Note';
+        break;
+    }
+    if (!summary) return;
+    bridge.sendInsertMeasurement({
+      studyInstanceUid: m.studyInstanceUID,
+      seriesInstanceUid: m.seriesInstanceUID,
+      sopInstanceUid: m.sopInstanceUID,
+      frameNumber: m.frameNumber + 1,
+      measurementId: m.id,
+      label,
+      summary,
+      unit,
+    });
+  }, []);
 
   /** C3 — deleting a key image removes only that bookmark. */
   const handleDeleteKeyImage = useCallback((id: string) => {
@@ -4124,6 +4208,8 @@ export default function App() {
       measureHistory={measureHistory}
       measurements={measurements}
       mode={mode}
+      embeddedRis={mode === 'web' && Boolean(risParentOrigin)}
+      onInsertMeasurementToReport={mode === 'web' && risParentOrigin ? handleInsertMeasurementToReport : undefined}
       mprRefusal={mprRefusal}
       overlaysForSlot={overlaysForSlot}
       patientLoadError={patientLoadError}

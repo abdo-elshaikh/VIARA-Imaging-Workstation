@@ -318,13 +318,43 @@ export default function PatientView({
   };
 
   const hasImages = frameCount > 0;
+  const patientState = !scope.ok
+    ? (scope.code === 'token-expired' ? 'session-expired' : 'study-failed')
+    : loadError
+      ? 'study-failed'
+      : loading
+        ? 'study-loading'
+        : hasImages
+          ? 'study-ready'
+          : 'app-ready';
+
+  const stateBadgeLabel: Record<string, string> = {
+    'app-ready': 'التطبيق جاهز / Application ready',
+    'study-loading': 'جارٍ تحميل الدراسة / Loading study',
+    'study-ready': 'الدراسة جاهزة / Study ready',
+    'study-failed': 'تعذّر تحميل الدراسة / Study failed',
+    'session-expired': 'انتهت الجلسة / Session expired',
+  };
 
   return (
-    <div className="patient-view" data-testid="patient-view" data-mode="patient" dir="rtl" lang="ar">
+    <div
+      className="patient-view"
+      data-testid="patient-view"
+      data-mode="patient"
+      data-patient-state={patientState}
+      dir="rtl"
+      lang="ar"
+    >
       <header className="patient-header">
         <img src="./logo.png" alt="VIARA" className="brand-logo" width={24} height={24} />
         <h1>{PATIENT_LABELS.title}</h1>
         <span className="mode-label">{PATIENT_LABELS.modeLabel}</span>
+        <span
+          className={`patient-state-pill patient-state-${patientState}`}
+          data-testid="patient-state-badge"
+        >
+          {stateBadgeLabel[patientState]}
+        </span>
         {studyLabel ? <span className="patient-study-label ltr">{studyLabel}</span> : null}
       </header>
 

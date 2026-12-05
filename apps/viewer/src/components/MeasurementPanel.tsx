@@ -52,6 +52,8 @@ interface Props {
   onEditMeasurement: (id: string, patch: { text?: string; label?: string }) => void;
   onDeleteMeasurement: (id: string) => void;
   onDeleteAllMeasurements: () => void;
+  /** Optional RIS integration callback: insert verified measurement into active draft report. */
+  onInsertMeasurementToReport?: (m: StoredMeasurement) => void;
   onBookmarkCurrentFrame: () => void;
   onDeleteKeyImage: (id: string) => void;
   onExport: () => void;
@@ -175,6 +177,7 @@ export default function MeasurementPanel(props: Props) {
     onEditMeasurement,
     onDeleteMeasurement,
     onDeleteAllMeasurements,
+    onInsertMeasurementToReport,
     onBookmarkCurrentFrame,
     onDeleteKeyImage,
     onExport,
@@ -321,6 +324,23 @@ export default function MeasurementPanel(props: Props) {
                                 <span>{t(lang, 'mpEdit')}</span>
                               </button>
                             ))}
+                          {onInsertMeasurementToReport && (
+                            <button
+                              type="button"
+                              className="mp-mini"
+                              data-testid="insert-measurement-to-report"
+                              style={{
+                                background: 'rgba(3, 188, 148, 0.18)',
+                                borderColor: '#03BC94',
+                                color: '#76e5cb',
+                                fontWeight: 600,
+                              }}
+                              onClick={() => onInsertMeasurementToReport(m)}
+                              title={lang === 'ar' ? 'إدراج القياس في مسودة التقرير' : 'Insert measurement into draft report'}
+                            >
+                              <span>{lang === 'ar' ? 'إدراج بالتقرير' : 'Insert into Report'}</span>
+                            </button>
+                          )}
                           <button
                             className="mp-mini mp-danger"
                             onClick={() => onDeleteMeasurement(m.id)}
