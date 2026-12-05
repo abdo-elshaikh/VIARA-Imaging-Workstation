@@ -54,6 +54,12 @@ page.on('console', (msg) => {
 });
 page.on('pageerror', () => { pageErrors++; });
 
+await page.addInitScript(() => {
+  window.__viaraWebglLost = 0;
+  window.__viaraWebglRestored = 0;
+  window.addEventListener('webglcontextlost', () => { window.__viaraWebglLost++; }, true);
+  window.addEventListener('webglcontextrestored', () => { window.__viaraWebglRestored++; }, true);
+});
 await page.goto(url, { waitUntil: 'networkidle' });
 const dicomDir = path.resolve('../VIARA_INDEPENDENT_AUDIT/15-remediation/wave3/datasets/sphere_iso_48');
 const dicomFiles = fs.readdirSync(dicomDir).filter((f) => f.endsWith('.dcm')).map((f) => path.join(dicomDir, f));
@@ -79,6 +85,11 @@ const early = latencies.slice(0, Math.floor(LOOPS / 2));
 const late = latencies.slice(Math.floor(LOOPS / 2));
 const mean = (arr) => Math.round((arr.reduce((a, b) => a + b, 0) / arr.length) * 10) / 10;
 
+const webglStats = await page.evaluate(() => ({
+  webglcontextlost: window.__viaraWebglLost || 0,
+  webglcontextrestored: window.__viaraWebglRestored || 0,
+  remainingCanvases: document.querySelectorAll('canvas').length,
+}));
 console.log(JSON.stringify({
   loops: LOOPS,
   earlyMeanMs: mean(early),
@@ -87,6 +98,7 @@ console.log(JSON.stringify({
   maxMs: Math.max(...latencies),
   totalWarnings,
   pageErrors,
+  webglStats,
   topWarnings: Object.entries(warnings).sort((a, b) => b[1] - a[1]).slice(0, 10),
 }, null, 2));
 

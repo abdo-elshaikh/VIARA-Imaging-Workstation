@@ -3630,7 +3630,11 @@ export default function App() {
     const bridge = getDesktopBridge();
     if (!bridge) return;
     const offFiles = bridge.onMenuOpenFiles(() => void handleDesktopOpenFiles());
-    return () => offFiles();
+    const offFolder = bridge.onMenuOpenFolder?.(() => void handleDesktopOpenFiles());
+    return () => {
+      offFiles();
+      offFolder?.();
+    };
   }, [mode, handleDesktopOpenFiles]);
 
   // Three-mode phase (M4): a patient launch loads its single study

@@ -1,26 +1,5 @@
 import assert from 'node:assert/strict';
-
-function evaluateMprCheck({ scenario, mprMetrics, collisionCount, orientationChecks }) {
-  const orientOk = Array.isArray(orientationChecks) && orientationChecks.length > 0
-    ? orientationChecks.every((o) => o.ok === true)
-    : false;
-  if (!mprMetrics || mprMetrics.length === 0) {
-    const isMprScenario = String(scenario).includes('mpr');
-    return !isMprScenario && collisionCount === 0 && orientOk;
-  }
-  if (String(scenario).includes('mpr') && mprMetrics.length < 3) {
-    return false;
-  }
-  return mprMetrics.every((pm) => {
-    const ratioOk =
-      pm.backingMatch === true &&
-      pm.backingRatioDiff <= 0.02 &&
-      typeof pm.worldCircleAspect === 'number' &&
-      Number.isFinite(pm.worldCircleAspect) &&
-      Math.abs(pm.worldCircleAspect - 1.0) <= 0.02;
-    return ratioOk && collisionCount === 0 && orientOk;
-  });
-}
+import { evaluateVisualRow } from './visual-matrix-acceptance.mjs';
 
 const validPm = (plane) => ({
   plane,
@@ -28,29 +7,66 @@ const validPm = (plane) => ({
   backingRatioDiff: 0.001,
   worldCircleAspect: 1.0,
 });
-const validOrient = [{ plane: 'axial', ok: true }, { plane: 'coronal', ok: true }, { plane: 'sagittal', ok: true }];
+const validOrient = [
+  { plane: 'axial', ok: true },
+  { plane: 'coronal', ok: true },
+  { plane: 'sagittal', ok: true },
+];
 
 const results = [];
 const runControl = (name, input, expectedPass) => {
-  const actual = evaluateMprCheck(input);
-  assert.equal(actual, expectedPass, `Control ${name} expected ${expectedPass}, got ${actual}`);
-  results.push({ control: name, expected: expectedPass ? 'PASS' : 'FAIL', actual: actual ? 'PASS' : 'FAIL', verified: true });
+  const { ok } = evaluateVisualRow(input);
+  assert.equal(ok, expectedPass, `Control ${name} expected ${expectedPass}, got ${ok}`);
+  results.push({ control: name, expected: expectedPass ? 'PASS' : 'FAIL', actual: ok ? 'PASS' : 'FAIL', verified: true });
 };
 
-// Positive baseline
-runControl('positive_baseline', {
+runControl('positive_mpr_baseline', {
   scenario: 'mpr_baseline',
   mprMetrics: [validPm('axial'), validPm('coronal'), validPm('sagittal')],
   collisionCount: 0,
   orientationChecks: validOrient,
 }, true);
 
-// 7 Negative controls
-runControl('neg_missing_viewport', {
+runControl('neg_missing_all_mpr_in_oblique_open', {
+  scenario: 'oblique_open',
+  mprMetrics: [],
+  collisionCount: 0,
+  orientationChecks: validOrient,
+}, false);
+
+runControl('neg_missing_one_mpr_viewport', {
   scenario: 'mpr_baseline',
   mprMetrics: [validPm('axial'), validPm('coronal')],
   collisionCount: 0,
   orientationChecks: validOrient,
+}, false);
+
+runControl('neg_duplicate_viewport_identity', {
+  scenario: 'mpr_baseline',
+  mprMetrics: [validPm('axial'), validPm('axial'), validPm('sagittal')],
+  collisionCount: 0,
+  orientationChecks: validOrient,
+}, false);
+
+runControl('neg_incorrect_anatomical_marker', {
+  scenario: 'mpr_baseline',
+  mprMetrics: [validPm('axial'), validPm('coronal'), validPm('sagittal')],
+  collisionCount: 0,
+  orientationChecks: [{ plane: 'axial', ok: true }, { plane: 'coronal', ok: false }, { plane: 'sagittal', ok: true }],
+}, false);
+
+runControl('neg_missing_orientation_checks', {
+  scenario: 'mpr_baseline',
+  mprMetrics: [validPm('axial'), validPm('coronal'), validPm('sagittal')],
+  collisionCount: 0,
+  orientationChecks: [],
+}, false);
+
+runControl('neg_undefined_orientation_ok', {
+  scenario: 'mpr_baseline',
+  mprMetrics: [validPm('axial'), validPm('coronal'), validPm('sagittal')],
+  collisionCount: 0,
+  orientationChecks: [{ top: 'A', left: 'R' }],
 }, false);
 
 runControl('neg_failed_worldToCanvas', {
@@ -60,32 +76,25 @@ runControl('neg_failed_worldToCanvas', {
   orientationChecks: validOrient,
 }, false);
 
-runControl('neg_invalid_physical_calibration', {
+runControl('neg_invalid_calibration', {
   scenario: 'mpr_baseline',
   mprMetrics: [validPm('axial'), { ...validPm('coronal'), worldCircleAspect: 1.45 }, validPm('sagittal')],
   collisionCount: 0,
   orientationChecks: validOrient,
 }, false);
 
-runControl('neg_stretched_canvas', {
-  scenario: 'mpr_baseline',
-  mprMetrics: [validPm('axial'), { ...validPm('coronal'), backingRatioDiff: 0.35 }, validPm('sagittal')],
-  collisionCount: 0,
-  orientationChecks: validOrient,
-}, false);
-
-runControl('neg_incorrect_backing_store', {
+runControl('neg_wrong_canvas_dimensions', {
   scenario: 'mpr_baseline',
   mprMetrics: [validPm('axial'), { ...validPm('coronal'), backingMatch: false }, validPm('sagittal')],
   collisionCount: 0,
   orientationChecks: validOrient,
 }, false);
 
-runControl('neg_incorrect_orientation_marker', {
+runControl('neg_stretched_phantom', {
   scenario: 'mpr_baseline',
-  mprMetrics: [validPm('axial'), validPm('coronal'), validPm('sagittal')],
+  mprMetrics: [validPm('axial'), { ...validPm('coronal'), backingRatioDiff: 0.35 }, validPm('sagittal')],
   collisionCount: 0,
-  orientationChecks: [{ plane: 'axial', ok: true }, { plane: 'coronal', ok: false }, { plane: 'sagittal', ok: true }],
+  orientationChecks: validOrient,
 }, false);
 
 runControl('neg_overlay_collision', {
@@ -93,6 +102,14 @@ runControl('neg_overlay_collision', {
   mprMetrics: [validPm('axial'), validPm('coronal'), validPm('sagittal')],
   collisionCount: 2,
   orientationChecks: validOrient,
+}, false);
+
+runControl('neg_console_errors', {
+  scenario: 'mpr_baseline',
+  mprMetrics: [validPm('axial'), validPm('coronal'), validPm('sagittal')],
+  collisionCount: 0,
+  orientationChecks: validOrient,
+  consoleErrorCount: 1,
 }, false);
 
 console.log(JSON.stringify({ total: results.length, passed: results.length, results }, null, 2));

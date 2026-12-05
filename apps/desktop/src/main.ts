@@ -35,6 +35,7 @@
  */
 import { app, BrowserWindow, dialog, ipcMain, Menu, shell } from 'electron';
 import * as fs from 'node:fs';
+import { pathToFileURL } from 'node:url';
 import * as path from 'node:path';
 
 // NOTE: this VM runs as root, and Chromium refuses to start as root
@@ -116,7 +117,9 @@ function viewerUrl(): string {
   // consumes it at startup (lib/modes.ts: URL `?mode=` first) and
   // resolves the desktop mode from it. Unknown query params are
   // ignored by the viewer's launch parser.
-  return `file://${path.join(dir, 'index.html')}?mode=desktop`;
+  const fileUrl = pathToFileURL(path.join(dir, 'index.html'));
+  fileUrl.search = '?mode=desktop';
+  return fileUrl.href;
 }
 
 function persistPrefs(): void {

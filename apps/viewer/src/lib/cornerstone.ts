@@ -152,18 +152,6 @@ export function createMprRenderingEngine(): RenderingEngine {
 export function destroyMprRenderingEngine(engine: RenderingEngine | null): void {
   if (!engine) return;
   try {
-    for (const vp of engine.getViewports()) {
-      const canvas = (vp as unknown as { canvas?: HTMLCanvasElement }).canvas;
-      if (canvas) {
-        const gl =
-          canvas.getContext('webgl2') ?? canvas.getContext('webgl');
-        gl?.getExtension('WEBGL_lose_context')?.loseContext();
-      }
-    }
-  } catch {
-    /* best-effort WebGL context release */
-  }
-  try {
     engine.destroy();
   } catch {
     /* already destroyed */
