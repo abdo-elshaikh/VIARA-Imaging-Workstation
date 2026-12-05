@@ -3630,7 +3630,7 @@ export default function App() {
     const bridge = getDesktopBridge();
     if (!bridge) return;
     const offFiles = bridge.onMenuOpenFiles(() => void handleDesktopOpenFiles());
-    const offFolder = bridge.onMenuOpenFolder?.(() => void handleDesktopOpenFiles());
+    const offFolder = bridge.onMenuOpenFolder?.(() => void bridge.openDicomFolder());
     return () => {
       offFiles();
       offFolder?.();

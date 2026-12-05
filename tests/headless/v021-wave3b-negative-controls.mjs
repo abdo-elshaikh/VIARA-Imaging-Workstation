@@ -15,7 +15,7 @@ const validOrient = [
 
 const results = [];
 const runControl = (name, input, expectedPass) => {
-  const { ok } = evaluateVisualRow(input);
+  const { ok } = evaluateVisualRow({ consoleErrorCount: 0, ...input });
   assert.equal(ok, expectedPass, `Control ${name} expected ${expectedPass}, got ${ok}`);
   results.push({ control: name, expected: expectedPass ? 'PASS' : 'FAIL', actual: ok ? 'PASS' : 'FAIL', verified: true });
 };
@@ -110,6 +110,42 @@ runControl('neg_console_errors', {
   collisionCount: 0,
   orientationChecks: validOrient,
   consoleErrorCount: 1,
+}, false);
+
+runControl('neg_prefixed_oblique_missing_mpr', {
+  scenario: '1280x720_dpr1_en_iso:oblique_open',
+  mprMetrics: [],
+  collisionCount: 0,
+  orientationChecks: [{ plane: 'stack', ok: true }],
+}, false);
+
+runControl('neg_prefixed_oblique_invalid_backing_null_aspect', {
+  scenario: '1280x720_dpr1_en_iso:oblique_open',
+  mprMetrics: [validPm('axial'), { plane: 'coronal', backingMatch: false, backingRatioDiff: 0.5, worldCircleAspect: null }, validPm('sagittal')],
+  collisionCount: 0,
+  orientationChecks: [{ plane: 'stack', ok: true }],
+}, false);
+
+runControl('neg_mpr_with_only_one_unrelated_orient', {
+  scenario: 'mpr_baseline',
+  mprMetrics: [validPm('axial'), validPm('coronal'), validPm('sagittal')],
+  collisionCount: 0,
+  orientationChecks: [{ plane: 'stack', ok: true }],
+}, false);
+
+runControl('neg_unknown_scenario', {
+  scenario: '1280x720_dpr1_en_iso:unrecognized_mode',
+  mprMetrics: [validPm('axial'), validPm('coronal'), validPm('sagittal')],
+  collisionCount: 0,
+  orientationChecks: validOrient,
+}, false);
+
+runControl('neg_missing_console_error_count', {
+  scenario: 'mpr_baseline',
+  mprMetrics: [validPm('axial'), validPm('coronal'), validPm('sagittal')],
+  collisionCount: 0,
+  orientationChecks: validOrient,
+  consoleErrorCount: undefined,
 }, false);
 
 console.log(JSON.stringify({ total: results.length, passed: results.length, results }, null, 2));

@@ -137,18 +137,25 @@ async function measureMprGeometryAndCollisions(page, scenarioName, dpr) {
       const omTop = overlays.find((o) => o.cls.includes('om-top'))?.text ?? null;
       const omLeft = overlays.find((o) => o.cls.includes('om-left'))?.text ?? null;
       if (omTop || omLeft) {
-        const label = (wrap.getAttribute('aria-label') || '').toLowerCase();
+        const el = wrap.querySelector('.viewport-element');
+        const label = (el?.getAttribute('aria-label') || wrap.getAttribute('aria-label') || '').toLowerCase();
         const expectedByPlane = {
           axial: { top: 'A', left: 'R' },
           coronal: { top: 'S', left: 'R' },
           sagittal: { top: 'S', left: 'A' },
         };
-        const planeKey = ['axial', 'coronal', 'sagittal'].find((p) => label.includes(p)) || 'stack';
+        const planeKey =
+          /axial|محوري/i.test(label) ? 'axial' :
+          /coronal|إكليلي/i.test(label) ? 'coronal' :
+          /sagittal|سهمي/i.test(label) ? 'sagittal' :
+          'stack';
         const exp = expectedByPlane[planeKey];
         const ok = exp
           ? omTop === exp.top && omLeft === exp.left
           : Boolean(omTop && omLeft && /^[ARSLPFH]+$/i.test(omTop) && /^[ARSLPFH]+$/i.test(omLeft));
-        orientationChecks.push({ plane: planeKey, top: omTop, left: omLeft, ok });
+        if (planeKey !== 'stack' || document.querySelectorAll('.mpr-panel').length === 0) {
+          orientationChecks.push({ plane: planeKey, top: omTop, left: omLeft, ok });
+        }
       }
     }
 
@@ -338,7 +345,10 @@ let failures = 0;
 
 for (const row of matrixRows) {
   const { cfg, scenario, collisionCount, mprMetrics } = row;
-  const { ok, orientOk, expectedMode } = evaluateVisualRow(row);
+  const { ok, orientOk, expectedMode } = evaluateVisualRow({
+    ...row,
+    consoleErrorCount: consoleErrors.length,
+  });
   if (mprMetrics.length === 0) {
     totalChecks += 1;
     if (!ok) failures += 1;
