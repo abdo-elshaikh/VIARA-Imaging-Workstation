@@ -789,7 +789,7 @@ export default function AppShell(props: AppShellProps) {
           style={{
             position: 'fixed',
             top: 7,
-            insetInlineEnd: 10,
+            insetInlineEnd: inspectorCollapsed ? 10 : 292,
             zIndex: 35,
             display: 'flex',
             gap: 6,
