@@ -3637,14 +3637,14 @@ export default function App() {
         recordAudit('error', selectedStudyUID ?? '', msg);
         return;
       }
+      const files = await desktopFilesToFiles(bridge, res.files);
+      await importFiles(files);
       if (res.truncated) {
         const truncMsg =
           `Folder import truncated: enumeration safety limit reached after ${res.files.length} DICOM file(s). ` +
           `Some deeper or additional files in the folder were not imported.`;
         setImportErrors((prev) => [...prev, truncMsg]);
       }
-      const files = await desktopFilesToFiles(bridge, res.files);
-      await importFiles(files);
       if (res.skippedUnsupported > 0 || res.skippedSymlinks > 0 || res.truncated) {
         recordAudit(
           'study-opened',
