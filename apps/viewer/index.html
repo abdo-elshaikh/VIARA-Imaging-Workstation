@@ -8,6 +8,37 @@
   </head>
   <body>
     <div id="root"></div>
+    <script>
+      (function () {
+        if (window.location.protocol !== 'file:' || window.viaraDesktop) return;
+        window.setTimeout(function () {
+          var root = document.getElementById('root');
+          if (root && root.childElementCount > 0) return;
+          var box = document.createElement('div');
+          box.setAttribute('data-testid', 'portable-file-protocol-guidance');
+          box.style.cssText = 'font-family:system-ui,-apple-system,Segoe UI,sans-serif;background:#080c11;color:#e2e8f0;min-height:100vh;padding:32px;box-sizing:border-box;display:flex;align-items:center;justify-content:center;';
+          box.innerHTML =
+            '<div style="max-width:740px;width:100%;background:#0f172a;border:1px solid #1e293b;border-radius:14px;padding:24px;">' +
+            '<h1 style="color:#34d399;margin:0 0 10px;font-size:20px;">VIARA Portable Viewer — Offline Launch Required</h1>' +
+            '<p style="color:#cbd5e1;font-size:14px;line-height:1.6;">Modern browsers block offline WebAssembly &amp; ES modules when opened directly via <code>file://</code>. To view this DICOM disc offline (zero installation, zero internet, zero login):</p>' +
+            '<ul style="color:#e2e8f0;font-size:14px;line-height:1.8;">' +
+            '<li><strong>Windows:</strong> Double-click <code>VIARA_Portable_Viewer.exe</code> in this <code>VIEWER</code> folder.</li>' +
+            '<li><strong>Linux:</strong> Run <code>bash VIEWER/launch_viara_portable.sh</code> from the disc root.</li>' +
+            '<li><strong>Finalized PDF Report:</strong> <a href="../REPORT/FINAL_REPORT.pdf" style="color:#60a5fa;">Open REPORT/FINAL_REPORT.pdf</a></li>' +
+            '</ul>' +
+            '<hr style="border:none;border-top:1px solid #1e293b;margin:18px 0;" />' +
+            '<div dir="rtl" style="text-align:right;font-size:14px;line-height:1.7;">' +
+            '<h2 style="color:#34d399;margin:0 0 8px;font-size:18px;">عارض VIARA المحمول — التشغيل بدون إنترنت</h2>' +
+            '<p style="color:#cbd5e1;">تمنع المتصفحات الحديثة تشغيل وحدات WebAssembly مباشرة عبر <code>file://</code>. لفتح صور DICOM بدون تثبيت أو إنترنت:</p>' +
+            '<ul>' +
+            '<li><strong>ويندوز:</strong> شغّل الملف <code>VIARA_Portable_Viewer.exe</code> داخل مجلد <code>VIEWER</code>.</li>' +
+            '<li><strong>لينكس:</strong> نفّذ الأمر <code>bash VIEWER/launch_viara_portable.sh</code> من جذر القرص.</li>' +
+            '<li><strong>التقرير الطبي المعتمد:</strong> <a href="../REPORT/FINAL_REPORT.pdf" style="color:#60a5fa;">فتح التقرير PDF</a></li>' +
+            '</ul></div></div>';
+          document.body.appendChild(box);
+        }, 700);
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
