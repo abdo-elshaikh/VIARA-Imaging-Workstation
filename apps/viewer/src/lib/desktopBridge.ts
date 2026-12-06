@@ -125,6 +125,16 @@ export interface DesktopBridge {
   toggleFullscreen?: () => Promise<boolean>;
   onRisLaunchStateChanged?: (cb: (state: DesktopRisLaunchState) => void) => () => void;
   onRisSessionChanged?: (cb: (session: DesktopRisSessionInfo | null) => void) => () => void;
+
+  // Medical Media Export, Optical Burning & ISO/USB Packaging
+  mediaListDrives?: () => Promise<{ supported: boolean; drives: Array<Record<string, unknown>>; warning?: string }>;
+  mediaGetExamContext?: (examId?: string) => Promise<DesktopSyncResult>;
+  mediaChooseOutputPath?: (mode: 'iso' | 'usb' | 'folder', defaultName?: string) => Promise<string | null>;
+  mediaStartExport?: (payload: Record<string, unknown>) => Promise<Record<string, unknown>>;
+  mediaCancelExport?: (localJobId: string) => Promise<boolean>;
+  mediaListJobs?: () => Promise<Array<Record<string, unknown>>>;
+  mediaEjectDrive?: (driveId: string) => Promise<boolean>;
+  onMediaJobUpdated?: (cb: (job: Record<string, unknown>) => void) => () => void;
 }
 
 declare global {

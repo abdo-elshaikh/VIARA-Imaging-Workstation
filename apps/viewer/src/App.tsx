@@ -196,6 +196,13 @@ import {
   type RisStudyContext,
 } from './lib/parentBridge';
 import { type PatientTool } from './components/PatientView';
+import DesktopBurnModal from './components/DesktopBurnModal';
+import {
+  fetchPortableDiscFiles,
+  isLocalFileOfflineFallback,
+  isPortableViewerMode,
+  type PortableMediaManifestResponse,
+} from './lib/portableMediaLoader';
 
 /**
  * Milestone C1 — debounce for persistence writes: measurements and
@@ -224,6 +231,11 @@ const PREFETCH_SETTLE_MS = 400;
 export default function App() {
   const [ready, setReady] = useState(false);
   const [initError, setInitError] = useState<string | null>(null);
+  const [desktopBurnOpen, setDesktopBurnOpen] = useState(false);
+  const [portableManifest, setPortableManifest] = useState<PortableMediaManifestResponse | null>(null);
+  const [portableLang, setPortableLang] = useState<'en' | 'ar'>('en');
+  const [portableStatus, setPortableStatus] = useState<string>('');
+  const portableAutoLoadedRef = useRef(false);
   /**
    * Three-mode phase (M1): the viewer mode — 'web' | 'desktop' |
    * 'patient'. B-12 remediation (2026-12-01): the URL `?mode=` is
@@ -4433,6 +4445,87 @@ export default function App() {
       visibleStudies={visibleStudies}
     />
   );
+  useEffect(() => {
+    if (!ready || !isPortableViewerMode() || portableAutoLoadedRef.current) return;
+    portableAutoLoadedRef.current = true;
+    setPortableStatus('Loading offline DICOM media...');
+    void fetchPortableDiscFiles()
+      .then(async (res) => {
+        if (!res) {
+          setPortableStatus('Offline fallback: use "Import folder" to select the DICOM directory on this disc.');
+          return;
+        }
+        setPortableManifest(res.manifest);
+        if (res.files.length > 0) {
+          await importFiles(res.files);
+          setPortableStatus(`Loaded ${res.files.length} DICOM object(s) offline`);
+        } else {
+          setPortableStatus('No DICOM objects found in disc manifest.');
+        }
+      })
+      .catch((err) => {
+        setPortableStatus(`Offline media load error: ${err instanceof Error ? err.message : String(err)}`);
+      });
+  }, [ready, importFiles]);
+
+  if (isPortableViewerMode() || isLocalFileOfflineFallback()) {
+    const isAr = portableLang === 'ar';
+    const meta = portableManifest?.mediaManifest;
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', width: '100vw', height: '100vh', overflow: 'hidden' }}>
+        <div
+          data-testid="portable-viewer-banner"
+          dir={isAr ? 'rtl' : 'ltr'}
+          style={{
+            display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px',
+            padding: '6px 14px', background: '#0b2922', borderBottom: '1px solid rgba(52, 211, 153, 0.3)',
+            color: '#e2e8f0', fontSize: '12px', flexShrink: 0,
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0, overflow: 'hidden' }}>
+            <strong style={{ color: '#34d399', whiteSpace: 'nowrap' }}>
+              {isAr ? 'عارض VIARA المحمول (بدون إنترنت)' : 'VIARA Portable Viewer (Offline)'}
+            </strong>
+            <span style={{ color: '#cbd5e1', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              {meta?.volumeLabel ? `${meta.volumeLabel} · ` : ''}
+              {meta?.discNumber && meta?.totalDiscs ? (isAr ? `قرص ${meta.discNumber} من ${meta.totalDiscs} · ` : `Disc ${meta.discNumber}/${meta.totalDiscs} · `) : ''}
+              {portableStatus || (isLocalFileOfflineFallback()
+                ? (isAr ? 'افتح مجلد DICOM عبر زر "Import folder" أعلاه.' : 'Use "Import folder" to select the DICOM folder on this disc.')
+                : '')}
+            </span>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+            <span style={{ fontSize: '11px', color: '#fde68a', background: '#451a03', border: '1px solid #b45309', padding: '2px 8px', borderRadius: '6px' }}>
+              {isAr ? 'للإصدار التجريبي — ليس للتشخيص السريري الأولي' : 'ENGINEERING STAGING — NOT FOR PRIMARY CLINICAL DIAGNOSIS'}
+            </span>
+            {portableManifest?.reportPdfUrl && (
+              <a
+                href={portableManifest.reportPdfUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                data-testid="portable-open-report-pdf"
+                style={{ background: '#2563eb', color: '#fff', textDecoration: 'none', borderRadius: '6px', padding: '4px 10px', fontSize: '11px', fontWeight: 600 }}
+              >
+                {isAr ? 'التقرير المعتمد PDF' : 'Finalized PDF Report'}
+              </a>
+            )}
+            <button
+              type="button"
+              data-testid="portable-lang-toggle"
+              onClick={() => setPortableLang(isAr ? 'en' : 'ar')}
+              style={{ background: '#1e293b', color: '#cbd5e1', border: '1px solid #334155', borderRadius: '6px', padding: '4px 8px', cursor: 'pointer', fontSize: '11px' }}
+            >
+              {isAr ? 'English' : 'العربية'}
+            </button>
+          </div>
+        </div>
+        <div style={{ flex: 1, minHeight: 0, position: 'relative' }}>
+          {shellEl}
+        </div>
+      </div>
+    );
+  }
+
   if (mode !== 'desktop' || (desktopRisLaunchState.phase === 'idle' && !desktopRisSession)) {
     return shellEl;
   }
@@ -4495,6 +4588,14 @@ export default function App() {
             <>
               <button
                 type="button"
+                data-testid="desktop-burn-disc-btn"
+                onClick={() => setDesktopBurnOpen(true)}
+                style={{ background: '#1d4ed8', color: '#fff', border: 'none', borderRadius: '6px', padding: '4px 10px', cursor: 'pointer', fontSize: '11px', fontWeight: 600 }}
+              >
+                Burn to Disc
+              </button>
+              <button
+                type="button"
                 data-testid="desktop-open-report-btn"
                 onClick={() => void deskBridge?.openRisReportWindow?.()}
                 style={{ background: '#0f766e', color: '#fff', border: 'none', borderRadius: '6px', padding: '4px 10px', cursor: 'pointer', fontSize: '11px', fontWeight: 600 }}
@@ -4533,6 +4634,14 @@ export default function App() {
       <div style={{ flex: 1, minHeight: 0, position: 'relative' }}>
         {shellEl}
       </div>
+      {deskBridge && desktopRisSession && (
+        <DesktopBurnModal
+          open={desktopBurnOpen}
+          onClose={() => setDesktopBurnOpen(false)}
+          bridge={deskBridge}
+          session={desktopRisSession}
+        />
+      )}
     </div>
   );
 }

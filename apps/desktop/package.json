@@ -20,6 +20,10 @@
       {
         "from": "build/linux-register-protocol.sh",
         "to": "linux-register-protocol.sh"
+      },
+      {
+        "from": "native/win-imapi/ViaraDiscBurner.exe",
+        "to": "native/ViaraDiscBurner.exe"
       }
     ],
     "files": [

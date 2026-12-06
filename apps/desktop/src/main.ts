@@ -36,8 +36,10 @@ import {
   PROTOCOL_SCHEME,
 } from './protocolLaunch';
 import { RisSessionManager } from './risSessionManager';
+import { BurnJobManager, createDiscBurner } from './media';
 import type {
   AppInfo,
+  DesktopMediaExportRequest,
   DesktopSyncBookmarkPayload,
   DesktopSyncMeasurementPayload,
 } from './preload-api';
@@ -433,6 +435,112 @@ function registerIpc(): void {
     const next = !mainWindow.isFullScreen();
     mainWindow.setFullScreen(next);
     return next;
+  });
+
+  // --- Medical Media Export, Optical Burning & ISO/USB Packaging (strictly sender-validated) ---
+  const discBurner = createDiscBurner();
+  const mediaStateDir = path.join(app.getPath('userData'), 'media-exports');
+  const burnJobManager = new BurnJobManager({ stateDir: mediaStateDir, burner: discBurner });
+  const approvedOutputPaths = new Set<string>();
+
+  burnJobManager.onJobUpdated((job) => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('viara:media-job-updated', job);
+    }
+  });
+
+  ipcMain.handle('viara:media-list-drives', async (event) => {
+    assertTrustedIpcSender(event);
+    return discBurner.listRecorders();
+  });
+
+  ipcMain.handle('viara:media-get-exam-context', async (event, examId?: string) => {
+    assertTrustedIpcSender(event);
+    const creds = risManager.getMainProcessCredentials();
+    if (!creds) return { ok: false, statusCode: 401, error: 'Active VIARA RIS desktop session is required' };
+    const targetExam = String(examId || creds.examId || '').trim();
+    const res = await fetch(`${creds.serverOrigin}/api/pacs/exams/${encodeURIComponent(targetExam)}/media-exports`, {
+      headers: { Authorization: `Bearer ${creds.viewerToken}` },
+    });
+    const data = await res.json().catch(() => ({})) as Record<string, unknown>;
+    return { ok: res.ok, statusCode: res.status, data, error: res.ok ? undefined : String(data.message || data.error || 'Failed') };
+  });
+
+  ipcMain.handle('viara:media-choose-output-path', async (event, mode: 'iso' | 'usb' | 'folder', defaultName?: string) => {
+    assertTrustedIpcSender(event);
+    if (!mainWindow || mainWindow.isDestroyed()) return null;
+    if (mode === 'iso') {
+      const res = await dialog.showSaveDialog(mainWindow, {
+        title: 'Save VIARA DICOM ISO Image',
+        defaultPath: defaultName || 'VIARA_STUDY_MEDIA.iso',
+        filters: [{ name: 'ISO Disc Image', extensions: ['iso'] }],
+      });
+      if (res.canceled || !res.filePath) return null;
+      const resolved = path.resolve(res.filePath);
+      approvedOutputPaths.add(resolved);
+      return resolved;
+    }
+    const res = await dialog.showOpenDialog(mainWindow, {
+      title: mode === 'usb' ? 'Select USB Drive Folder' : 'Select Export Folder',
+      properties: ['openDirectory', 'createDirectory'],
+    });
+    if (res.canceled || !res.filePaths[0]) return null;
+    const resolved = path.resolve(res.filePaths[0]);
+    approvedOutputPaths.add(resolved);
+    return resolved;
+  });
+
+  ipcMain.handle('viara:media-start-export', async (event, payload: DesktopMediaExportRequest) => {
+    assertTrustedIpcSender(event);
+    const creds = risManager.getMainProcessCredentials();
+    if (!creds) throw new Error('Active VIARA RIS desktop session is required for medical media export');
+    if (payload.targetMode !== 'disc') {
+      const resolvedOut = payload.outputPath ? path.resolve(payload.outputPath) : '';
+      if (!resolvedOut || !approvedOutputPaths.has(resolvedOut)) {
+        throw new Error('Export output path must be explicitly chosen in a native OS dialog');
+      }
+    }
+    const portableDirCandidates = [
+      path.join(process.resourcesPath || '', 'portable-viewer'),
+      path.resolve(__dirname, '../../../portable-viewer-dist'),
+    ];
+    const portableViewerSourceDir = portableDirCandidates.find((d) => fs.existsSync(path.join(d, 'index.html'))) || null;
+    return burnJobManager.executeExportJob({
+      serverOrigin: creds.serverOrigin,
+      authBearerToken: creds.viewerToken,
+      examId: payload.examId || creds.examId,
+      studyInstanceUids: payload.studyInstanceUids,
+      selectedSeriesUids: payload.selectedSeriesUids,
+      mediaType: payload.mediaType,
+      targetMode: payload.targetMode,
+      driveId: payload.driveId,
+      writeSpeed: payload.writeSpeed,
+      outputPath: payload.outputPath,
+      copies: payload.copies,
+      includePortableViewer: payload.includePortableViewer,
+      includePdfReport: payload.includePdfReport,
+      verifyAfterBurn: payload.verifyAfterBurn,
+      deidentifyForTeaching: payload.deidentifyForTeaching,
+      confirmIdentifiablePhi: payload.confirmIdentifiablePhi,
+      portableViewerSourceDir,
+      parentJobId: payload.parentJobId,
+    });
+  });
+
+  ipcMain.handle('viara:media-cancel-export', (event, localJobId: string) => {
+    assertTrustedIpcSender(event);
+    return burnJobManager.cancelJob(String(localJobId || ''));
+  });
+
+  ipcMain.handle('viara:media-list-jobs', (event) => {
+    assertTrustedIpcSender(event);
+    return burnJobManager.listJobs();
+  });
+
+  ipcMain.handle('viara:media-eject-drive', async (event, driveId: string) => {
+    assertTrustedIpcSender(event);
+    await discBurner.ejectRecorder(String(driveId || ''));
+    return true;
   });
 }
 

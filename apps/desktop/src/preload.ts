@@ -48,6 +48,15 @@ const api: ViaraDesktopApi = {
   openRisReportWindow: () => ipcRenderer.invoke('viara:ris-open-report-window'),
   toggleFullscreen: () => ipcRenderer.invoke('viara:toggle-fullscreen'),
 
+  mediaListDrives: () => ipcRenderer.invoke('viara:media-list-drives'),
+  mediaGetExamContext: (examId?: string) => ipcRenderer.invoke('viara:media-get-exam-context', examId),
+  mediaChooseOutputPath: (mode: 'iso' | 'usb' | 'folder', defaultName?: string) =>
+    ipcRenderer.invoke('viara:media-choose-output-path', mode, defaultName),
+  mediaStartExport: (payload) => ipcRenderer.invoke('viara:media-start-export', payload),
+  mediaCancelExport: (localJobId: string) => ipcRenderer.invoke('viara:media-cancel-export', localJobId),
+  mediaListJobs: () => ipcRenderer.invoke('viara:media-list-jobs'),
+  mediaEjectDrive: (driveId: string) => ipcRenderer.invoke('viara:media-eject-drive', driveId),
+
   onMenuOpenFiles: (cb: () => void) => {
     const listener = () => cb();
     ipcRenderer.on('viara:menu-open-files', listener);
@@ -67,6 +76,11 @@ const api: ViaraDesktopApi = {
     const listener = (_event: Electron.IpcRendererEvent, session: DesktopRisSessionInfo | null) => cb(session);
     ipcRenderer.on('viara:ris-session-changed', listener);
     return () => ipcRenderer.removeListener('viara:ris-session-changed', listener);
+  },
+  onMediaJobUpdated: (cb) => {
+    const listener = (_event: Electron.IpcRendererEvent, job: Parameters<typeof cb>[0]) => cb(job);
+    ipcRenderer.on('viara:media-job-updated', listener);
+    return () => ipcRenderer.removeListener('viara:media-job-updated', listener);
   },
 };
 

@@ -90,6 +90,16 @@ export class RisSessionManager {
     return this.launchState;
   }
 
+  /** Main-process-only accessor for backend-mediated medical media export requests */
+  getMainProcessCredentials(): { serverOrigin: string; viewerToken: string; examId: string } | null {
+    if (!this.activeSession) return null;
+    return {
+      serverOrigin: this.activeSession.serverOrigin,
+      viewerToken: this.activeSession.viewerToken,
+      examId: this.activeSession.examId,
+    };
+  }
+
   getPublicSession(): DesktopRisSessionInfo | null {
     if (!this.activeSession) return null;
     return {

@@ -94,6 +94,68 @@ export interface DesktopSyncResult {
   data?: Record<string, unknown>;
 }
 
+export interface DesktopOpticalDriveInfo {
+  id: string;
+  driveLetterOrDevice: string;
+  vendorId: string;
+  productId: string;
+  displayName: string;
+  supportsWrite: boolean;
+  mediaLoaded: boolean;
+  mediaType: string;
+  mediaBlank: boolean;
+  mediaWritable: boolean;
+  freeBytes: number;
+  totalBytes: number;
+  supportedWriteSpeeds: number[];
+  platform: 'win32' | 'linux';
+  accessWarning?: string;
+}
+
+export interface DesktopMediaExportRequest {
+  examId: string;
+  studyInstanceUids?: string[];
+  selectedSeriesUids?: string[];
+  mediaType: 'CD-R' | 'DVD-R' | 'DVD+R' | 'DVD-RW' | 'DVD+RW' | 'BD-R' | 'BD-RE' | 'ISO' | 'USB' | 'FOLDER';
+  targetMode: 'disc' | 'iso' | 'usb' | 'folder';
+  driveId?: string;
+  writeSpeed?: number;
+  outputPath?: string;
+  copies?: number;
+  includePortableViewer?: boolean;
+  includePdfReport?: boolean;
+  verifyAfterBurn?: boolean;
+  deidentifyForTeaching?: boolean;
+  confirmIdentifiablePhi?: boolean;
+  parentJobId?: string | null;
+}
+
+export interface DesktopMediaJobState {
+  localJobId: string;
+  backendJobId?: string;
+  examId: string;
+  orderNumber: string;
+  targetMode: 'disc' | 'iso' | 'usb' | 'folder';
+  mediaType: string;
+  status: string;
+  progressPercent: number;
+  bytesDownloaded: number;
+  totalBytesExpected: number;
+  objectsDownloaded: number;
+  totalObjects: number;
+  discCount: number;
+  currentDisc: number;
+  copiesRequested: number;
+  copiesCompleted: number;
+  statusMessage: string;
+  createdIsoPaths: string[];
+  errorCode?: string;
+  errorMessage?: string;
+  createdAtUtc: string;
+  updatedAtUtc: string;
+  completedAtUtc?: string;
+}
+
 export interface ViaraDesktopApi {
   mode: 'desktop';
   platform: NodeJS.Platform;
@@ -121,10 +183,20 @@ export interface ViaraDesktopApi {
   openRisReportWindow: () => Promise<boolean>;
   toggleFullscreen: () => Promise<boolean>;
 
+  // Medical Media Export, Optical Burning & ISO/USB Packaging APIs
+  mediaListDrives: () => Promise<{ supported: boolean; drives: DesktopOpticalDriveInfo[]; warning?: string }>;
+  mediaGetExamContext: (examId?: string) => Promise<DesktopSyncResult>;
+  mediaChooseOutputPath: (mode: 'iso' | 'usb' | 'folder', defaultName?: string) => Promise<string | null>;
+  mediaStartExport: (payload: DesktopMediaExportRequest) => Promise<DesktopMediaJobState>;
+  mediaCancelExport: (localJobId: string) => Promise<boolean>;
+  mediaListJobs: () => Promise<DesktopMediaJobState[]>;
+  mediaEjectDrive: (driveId: string) => Promise<boolean>;
+
   onMenuOpenFiles: (cb: () => void) => () => void;
   onMenuOpenFolder: (cb: () => void) => () => void;
   onRisLaunchStateChanged: (cb: (state: DesktopRisLaunchState) => void) => () => void;
   onRisSessionChanged: (cb: (session: DesktopRisSessionInfo | null) => void) => () => void;
+  onMediaJobUpdated: (cb: (job: DesktopMediaJobState) => void) => () => void;
 }
 
 declare global {
