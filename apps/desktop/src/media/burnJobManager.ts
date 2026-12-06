@@ -31,6 +31,8 @@ export type BurnJobStatus =
 export interface MediaBurnJobRecord {
   localJobId: string;
   backendJobId?: string;
+  manifestSha256?: string;
+  patientId?: string;
   examId: string;
   orderNumber: string;
   targetMode: 'disc' | 'iso' | 'usb' | 'folder';
@@ -65,6 +67,7 @@ export interface ExecuteMediaExportParams {
   serverOrigin: string;
   authBearerToken: string;
   examId: string;
+  patientId?: string;
   studyInstanceUids?: string[];
   selectedSeriesUids?: string[];
   mediaType: OpticalMediaType;
@@ -98,6 +101,57 @@ export class BurnJobManager {
     this.stagingBaseDir = path.join(params.stateDir, 'staging');
     fs.mkdirSync(this.stagingBaseDir, { recursive: true, mode: 0o700 });
     this.loadPersistedJobs();
+    this.recoverFromCrashOrRestart();
+  }
+
+  /**
+   * Startup recovery: removes any orphaned temporary staging directories containing PHI left behind
+   * by an unexpected process crash/restart, and transitions interrupted non-terminal jobs to FAILED.
+   */
+  public recoverFromCrashOrRestart(): { removedStagingDirs: number; interruptedJobsMarkedFailed: number } {
+    let removedStagingDirs = 0;
+    let interruptedJobsMarkedFailed = 0;
+    try {
+      if (fs.existsSync(this.stagingBaseDir)) {
+        for (const entry of fs.readdirSync(this.stagingBaseDir, { withFileTypes: true })) {
+          const full = path.join(this.stagingBaseDir, entry.name);
+          fs.rmSync(full, { recursive: true, force: true });
+          removedStagingDirs += 1;
+        }
+      }
+    } catch {
+      // Best-effort cleanup
+    }
+    const terminal = new Set<BurnJobStatus>(['COMPLETED', 'FAILED', 'CANCELLED', 'VERIFICATION_FAILED', 'MEDIA_REQUIRED']);
+    for (const job of this.jobs.values()) {
+      if (!terminal.has(job.status) && !this.activeAbortControllers.has(job.localJobId)) {
+        job.status = 'FAILED';
+        job.errorCode = 'INTERRUPTED_BY_RESTART';
+        job.errorMessage = 'Export job was interrupted by application restart; temporary staging files were wiped';
+        job.statusMessage = job.errorMessage;
+        job.updatedAtUtc = new Date().toISOString();
+        interruptedJobsMarkedFailed += 1;
+      }
+    }
+    if (interruptedJobsMarkedFailed > 0) {
+      this.persistJobs();
+    }
+    return { removedStagingDirs, interruptedJobsMarkedFailed };
+  }
+
+  /**
+   * Aborts any active export jobs belonging to a different patient (or all active jobs when patientId is null/logout).
+   */
+  public cancelActiveJobsOnPatientChange(activePatientId: string | null): number {
+    let cancelled = 0;
+    for (const [localJobId] of this.activeAbortControllers.entries()) {
+      const job = this.jobs.get(localJobId);
+      if (!job) continue;
+      if (!activePatientId || (job.patientId && String(job.patientId) !== String(activePatientId))) {
+        if (this.cancelJob(localJobId)) cancelled += 1;
+      }
+    }
+    return cancelled;
   }
 
   public onJobUpdated(cb: (job: MediaBurnJobRecord) => void): () => void {
@@ -168,6 +222,7 @@ export class BurnJobManager {
           status: job.status,
           verificationResult: verificationResult || (job.status === 'COMPLETED' ? 'VERIFIED' : job.status === 'VERIFICATION_FAILED' ? 'FAILED' : 'PENDING'),
           verificationDetail: {
+            manifestSha256: job.manifestSha256 || null,
             discCount: job.discCount,
             reports: job.verificationReports.map((r) => ({
               discNumber: r.discNumber,
@@ -221,6 +276,7 @@ export class BurnJobManager {
     const localJobId = crypto.randomUUID();
     const job: MediaBurnJobRecord = {
       localJobId,
+      patientId: params.patientId,
       examId: params.examId,
       orderNumber: '',
       targetMode: params.targetMode,
@@ -317,11 +373,19 @@ export class BurnJobManager {
 
       const manifest = authJson.manifest as {
         orderNumber?: string;
+        patientIdentity?: { patientId?: string };
         objectCount: number;
         estimatedBytes: number;
         objects: Array<{ studyInstanceUid: string; seriesInstanceUid: string; sopInstanceUid: string; fileSizeBytes: number }>;
       };
+      if (manifest.objects.length > 5000) {
+        throw Object.assign(new Error(`Manifest exceeds per-job safety limit (${manifest.objects.length} > 5000)`), { code: 'RESOURCE_LIMIT_EXCEEDED' });
+      }
       job.backendJobId = String(authJson.jobId);
+      job.manifestSha256 = authJson.manifestSha256 ? String(authJson.manifestSha256) : undefined;
+      if (!job.patientId && manifest.patientIdentity?.patientId) {
+        job.patientId = String(manifest.patientIdentity.patientId);
+      }
       job.orderNumber = String(manifest.orderNumber || '');
       job.totalObjects = manifest.objects.length;
       job.totalBytesExpected = manifest.estimatedBytes || 0;

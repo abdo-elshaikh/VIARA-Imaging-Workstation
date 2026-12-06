@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Net;
 using System.Net.Sockets;
+using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 
@@ -11,12 +12,36 @@ namespace ViaraPortableViewer
 {
     /// <summary>
     /// Zero-install, offline, 127.0.0.1-only read-only launcher for VIARA Portable Viewer on CD/DVD/USB.
-    /// No network access, no PACS credentials, no login, no telemetry, no autorun.
+    /// Security controls:
+    /// - Binds strictly to 127.0.0.1 loopback only (never 0.0.0.0)
+    /// - Strict top-level allowlist + canonical path prefix check + symlink/reparse-point rejection
+    /// - Rejects path traversal (.., %2e, backslash traversal, null bytes)
+    /// - Per-session cryptographic nonce for /api/portable-shutdown + automatic idle watchdog shutdown
+    /// - No network access, no PACS credentials, no login, no telemetry, no autorun
     /// </summary>
     internal static class Program
     {
         private static string _mediaRoot = "";
+        private static string _sessionToken = "";
         private static volatile bool _running = true;
+        private static long _lastActivityTicks = DateTime.UtcNow.Ticks;
+        private static int _idleTimeoutSeconds = 300;
+        private static HttpListener _listener = null;
+
+        private static readonly HashSet<string> AllowedRootFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "DICOMDIR",
+            "VIARA_MEDIA_MANIFEST.json",
+            "README_START_HERE.txt",
+            "INDEX.HTM"
+        };
+
+        private static readonly HashSet<string> AllowedRootDirs = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "VIEWER",
+            "DICOM",
+            "REPORT"
+        };
 
         private static int Main(string[] args)
         {
@@ -29,7 +54,10 @@ namespace ViaraPortableViewer
                 if (args[i] == "--no-browser") noBrowser = true;
                 else if (args[i] == "--port" && i + 1 < args.Length) int.TryParse(args[++i], out requestedPort);
                 else if (args[i] == "--root" && i + 1 < args.Length) _mediaRoot = Path.GetFullPath(args[++i]);
+                else if (args[i] == "--idle-timeout" && i + 1 < args.Length) int.TryParse(args[++i], out _idleTimeoutSeconds);
             }
+
+            if (_idleTimeoutSeconds < 5) _idleTimeoutSeconds = 5;
 
             if (string.IsNullOrEmpty(_mediaRoot))
             {
@@ -39,16 +67,18 @@ namespace ViaraPortableViewer
                     ? parent.FullName
                     : exeDir;
             }
+            _mediaRoot = Path.GetFullPath(_mediaRoot);
+            _sessionToken = GenerateSessionToken();
 
             int port = requestedPort > 0 ? requestedPort : FindFreeLoopbackPort();
             string baseUrl = "http://127.0.0.1:" + port + "/";
-            string viewerUrl = baseUrl + "VIEWER/index.html?mode=portable";
+            string viewerUrl = baseUrl + "VIEWER/index.html?mode=portable&session=" + _sessionToken;
 
-            var listener = new HttpListener();
-            listener.Prefixes.Add(baseUrl);
+            _listener = new HttpListener();
+            _listener.Prefixes.Add(baseUrl);
             try
             {
-                listener.Start();
+                _listener.Start();
             }
             catch (Exception ex)
             {
@@ -58,14 +88,31 @@ namespace ViaraPortableViewer
 
             Console.WriteLine("VIARA_PORTABLE_READY " + viewerUrl);
             Console.WriteLine("Media root: " + _mediaRoot);
-            Console.WriteLine("Offline mode: 127.0.0.1 loopback only (no network, no login, no telemetry). Press Ctrl+C to close.");
+            Console.WriteLine("Offline mode: 127.0.0.1 loopback only (auto-stops on viewer close or " + _idleTimeoutSeconds + "s idle).");
 
             Console.CancelKeyPress += (s, e) =>
             {
                 e.Cancel = true;
-                _running = false;
-                try { listener.Stop(); } catch { }
+                StopServer();
             };
+
+            // Background idle watchdog ensures local loopback service terminates if browser closes abruptly
+            var watchdog = new Thread(() =>
+            {
+                while (_running)
+                {
+                    Thread.Sleep(1000);
+                    long last = Interlocked.Read(ref _lastActivityTicks);
+                    double idleSec = (DateTime.UtcNow - new DateTime(last, DateTimeKind.Utc)).TotalSeconds;
+                    if (idleSec >= _idleTimeoutSeconds)
+                    {
+                        Console.WriteLine("VIARA_PORTABLE_IDLE_SHUTDOWN");
+                        StopServer();
+                        break;
+                    }
+                }
+            }) { IsBackground = true };
+            watchdog.Start();
 
             if (!noBrowser)
             {
@@ -76,20 +123,100 @@ namespace ViaraPortableViewer
                 catch { }
             }
 
-            while (_running && listener.IsListening)
+            while (_running && _listener.IsListening)
             {
                 HttpListenerContext ctx;
                 try
                 {
-                    ctx = listener.GetContext();
+                    ctx = _listener.GetContext();
                 }
                 catch
                 {
                     break;
                 }
+                Interlocked.Exchange(ref _lastActivityTicks, DateTime.UtcNow.Ticks);
                 ThreadPool.QueueUserWorkItem(_ => HandleRequest(ctx));
             }
             return 0;
+        }
+
+        private static void StopServer()
+        {
+            _running = false;
+            try { if (_listener != null && _listener.IsListening) _listener.Stop(); } catch { }
+        }
+
+        private static string GenerateSessionToken()
+        {
+            byte[] buf = new byte[16];
+            using (var rng = RandomNumberGenerator.Create()) { rng.GetBytes(buf); }
+            var sb = new StringBuilder(32);
+            for (int i = 0; i < buf.Length; i++) sb.Append(buf[i].ToString("x2"));
+            return sb.ToString();
+        }
+
+        private static bool ConstantTimeEquals(string a, string b)
+        {
+            if (a == null || b == null || a.Length != b.Length) return false;
+            int diff = 0;
+            for (int i = 0; i < a.Length; i++) diff |= a[i] ^ b[i];
+            return diff == 0;
+        }
+
+        private static bool IsSafeMediaPath(string rawRequestPath, out string resolvedFullPath)
+        {
+            resolvedFullPath = null;
+            if (string.IsNullOrEmpty(rawRequestPath)) return false;
+            if (rawRequestPath.IndexOf('\0') >= 0 || rawRequestPath.IndexOf('\\') >= 0) return false;
+
+            // Decode once and twice to block double-encoded traversal (%252e%252e)
+            string decoded1 = Uri.UnescapeDataString(rawRequestPath);
+            string decoded2 = Uri.UnescapeDataString(decoded1);
+            if (decoded1.Contains("..") || decoded2.Contains("..") || decoded1.IndexOf('\\') >= 0 || decoded2.IndexOf('\\') >= 0 || decoded2.IndexOf('\0') >= 0)
+            {
+                return false;
+            }
+
+            string clean = decoded1;
+            if (clean == "/" || clean == "/index.html") clean = "/VIEWER/index.html";
+            string trimmed = clean.TrimStart('/');
+            if (string.IsNullOrEmpty(trimmed)) return false;
+
+            string[] segments = trimmed.Split(new[] { '/' }, StringSplitOptions.RemoveEmptyEntries);
+            if (segments.Length == 0) return false;
+            for (int i = 0; i < segments.Length; i++)
+            {
+                string seg = segments[i];
+                if (seg == "." || seg == ".." || seg.StartsWith(".") || seg.Contains(":")) return false;
+            }
+
+            // Enforce strict media root allowlist (blocks arbitrary files outside VIEWER/, DICOM/, REPORT/, and explicit root files)
+            if (segments.Length == 1)
+            {
+                if (!AllowedRootFiles.Contains(segments[0])) return false;
+            }
+            else
+            {
+                if (!AllowedRootDirs.Contains(segments[0])) return false;
+            }
+
+            string candidate = Path.GetFullPath(Path.Combine(_mediaRoot, string.Join(Path.DirectorySeparatorChar.ToString(), segments)));
+            string rootWithSep = _mediaRoot.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            if (!candidate.StartsWith(rootWithSep, StringComparison.OrdinalIgnoreCase)) return false;
+            if (!File.Exists(candidate)) return false;
+
+            // Reject symlinks / junction reparse points along the path to prevent directory escape
+            string checkDir = Path.GetDirectoryName(candidate);
+            while (!string.IsNullOrEmpty(checkDir) && checkDir.Length >= _mediaRoot.Length)
+            {
+                if ((File.GetAttributes(checkDir) & FileAttributes.ReparsePoint) != 0) return false;
+                if (string.Equals(checkDir.TrimEnd(Path.DirectorySeparatorChar), _mediaRoot.TrimEnd(Path.DirectorySeparatorChar), StringComparison.OrdinalIgnoreCase)) break;
+                checkDir = Path.GetDirectoryName(checkDir);
+            }
+            if ((File.GetAttributes(candidate) & FileAttributes.ReparsePoint) != 0) return false;
+
+            resolvedFullPath = candidate;
+            return true;
         }
 
         private static void HandleRequest(HttpListenerContext ctx)
@@ -102,6 +229,50 @@ namespace ViaraPortableViewer
                 res.Headers["X-Content-Type-Options"] = "nosniff";
                 res.Headers["Cross-Origin-Opener-Policy"] = "same-origin";
                 res.Headers["Cross-Origin-Embedder-Policy"] = "credentialless";
+                res.Headers["Referrer-Policy"] = "no-referrer";
+
+                // Enforce strictly loopback remote endpoint
+                if (req.RemoteEndPoint == null || !IPAddress.IsLoopback(req.RemoteEndPoint.Address))
+                {
+                    res.StatusCode = 403;
+                    res.Close();
+                    return;
+                }
+
+                string rawPath = req.Url != null ? (req.Url.AbsolutePath ?? "/") : "/";
+
+                if (req.HttpMethod == "POST")
+                {
+                    string suppliedToken = req.QueryString["session"] ?? "";
+                    if (!ConstantTimeEquals(suppliedToken, _sessionToken))
+                    {
+                        res.StatusCode = 403;
+                        res.Close();
+                        return;
+                    }
+                    if (rawPath == "/api/portable-heartbeat")
+                    {
+                        Interlocked.Exchange(ref _lastActivityTicks, DateTime.UtcNow.Ticks);
+                        res.StatusCode = 204;
+                        res.Close();
+                        return;
+                    }
+                    if (rawPath == "/api/portable-shutdown")
+                    {
+                        res.StatusCode = 200;
+                        byte[] ok = Encoding.UTF8.GetBytes("{\"shuttingDown\":true}");
+                        res.ContentType = "application/json; charset=utf-8";
+                        res.ContentLength64 = ok.Length;
+                        res.OutputStream.Write(ok, 0, ok.Length);
+                        res.Close();
+                        Console.WriteLine("VIARA_PORTABLE_SESSION_SHUTDOWN");
+                        ThreadPool.QueueUserWorkItem(_ => { Thread.Sleep(150); StopServer(); });
+                        return;
+                    }
+                    res.StatusCode = 405;
+                    res.Close();
+                    return;
+                }
 
                 if (req.HttpMethod != "GET" && req.HttpMethod != "HEAD")
                 {
@@ -110,22 +281,23 @@ namespace ViaraPortableViewer
                     return;
                 }
 
-                string rawPath = Uri.UnescapeDataString(req.Url.AbsolutePath ?? "/");
-                if (rawPath == "/" || rawPath == "/index.html")
-                {
-                    rawPath = "/VIEWER/index.html";
-                }
-
                 if (rawPath == "/api/portable-manifest.json")
                 {
                     ServePortableManifest(res);
                     return;
                 }
 
-                string rel = rawPath.TrimStart('/').Replace('/', Path.DirectorySeparatorChar);
-                string full = Path.GetFullPath(Path.Combine(_mediaRoot, rel));
-                string rootWithSep = _mediaRoot.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
-                if (!full.StartsWith(rootWithSep, StringComparison.OrdinalIgnoreCase) || !File.Exists(full))
+                // Inspect RawUrl (before HttpListener normalization) to catch traversal attempts cleanly
+                string rawUrlPath = (req.RawUrl ?? "/").Split('?')[0];
+                if (rawUrlPath.Contains("..") || rawUrlPath.IndexOf("%2e", StringComparison.OrdinalIgnoreCase) >= 0 || rawUrlPath.IndexOf("%5c", StringComparison.OrdinalIgnoreCase) >= 0 || rawUrlPath.IndexOf('\\') >= 0)
+                {
+                    res.StatusCode = 403;
+                    res.Close();
+                    return;
+                }
+
+                string full;
+                if (!IsSafeMediaPath(rawPath, out full))
                 {
                     res.StatusCode = 404;
                     res.Close();

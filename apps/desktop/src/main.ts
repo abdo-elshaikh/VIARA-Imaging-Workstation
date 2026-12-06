@@ -58,6 +58,7 @@ let loadedViewerUrl = '';
 let pendingProtocolUrl: string | null = extractProtocolUrlFromArgv(process.argv);
 let protocolRegistered = false;
 let prefs: DesktopPreferences = loadPreferences(app.getPath('userData'));
+let activeBurnJobManager: BurnJobManager | null = null;
 const viewerSource: AppInfo['viewerSource'] = IS_DEV_SERVER ? 'dev-server' : 'viewer-dist';
 const pageErrors: string[] = [];
 
@@ -74,6 +75,10 @@ const risManager = new RisSessionManager({
     }
   },
   onSessionChanged: (sess) => {
+    // Safety control: abort any in-flight media export if patient changes or staff logs out
+    if (activeBurnJobManager) {
+      activeBurnJobManager.cancelActiveJobsOnPatientChange(sess?.patientIdentity?.patientId ?? null);
+    }
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.webContents.send('viara:ris-session-changed', sess);
     }
@@ -441,6 +446,7 @@ function registerIpc(): void {
   const discBurner = createDiscBurner();
   const mediaStateDir = path.join(app.getPath('userData'), 'media-exports');
   const burnJobManager = new BurnJobManager({ stateDir: mediaStateDir, burner: discBurner });
+  activeBurnJobManager = burnJobManager;
   const approvedOutputPaths = new Set<string>();
 
   burnJobManager.onJobUpdated((job) => {
@@ -509,6 +515,7 @@ function registerIpc(): void {
       serverOrigin: creds.serverOrigin,
       authBearerToken: creds.viewerToken,
       examId: payload.examId || creds.examId,
+      patientId: risManager.getPublicSession()?.patientIdentity?.patientId,
       studyInstanceUids: payload.studyInstanceUids,
       selectedSeriesUids: payload.selectedSeriesUids,
       mediaType: payload.mediaType,

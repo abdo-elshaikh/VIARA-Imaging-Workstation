@@ -37,3 +37,25 @@ fs.cpSync(src, dest, { recursive: true });
 const copied = fs.readdirSync(dest);
 console.log(`copy-viewer-dist: ${src} -> ${dest}`);
 console.log(`  bundle: ${bundles.join(', ')} (${copied.length} top-level entries)`);
+
+// Also assemble portable-viewer-dist/ so both Windows & Linux desktop installers bundle the exact
+// same offline Portable Viewer (reusing apps/viewer/dist + zero-install Windows & Linux launchers).
+const portableDest = path.join(desktopDir, 'portable-viewer-dist');
+const portableSrcDir = path.resolve(desktopDir, '..', 'portable-viewer');
+fs.rmSync(portableDest, { recursive: true, force: true });
+fs.cpSync(src, portableDest, { recursive: true });
+for (const launcherName of ['VIARA_Portable_Viewer.exe', 'launch_viara_portable.sh']) {
+  const launcherSrc = path.join(portableSrcDir, launcherName);
+  if (fs.existsSync(launcherSrc)) {
+    const target = path.join(portableDest, launcherName);
+    fs.copyFileSync(launcherSrc, target);
+    if (launcherName.endsWith('.sh')) {
+      try { fs.chmodSync(target, 0o755); } catch { /* Windows no-op */ }
+    }
+  }
+}
+const noticeSrc = path.join(desktopDir, 'NOTICE');
+if (fs.existsSync(noticeSrc)) {
+  fs.copyFileSync(noticeSrc, path.join(portableDest, 'NOTICE'));
+}
+console.log(`copy-viewer-dist: assembled offline portable viewer at ${portableDest}`);

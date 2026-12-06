@@ -24,6 +24,10 @@
       {
         "from": "native/win-imapi/ViaraDiscBurner.exe",
         "to": "native/ViaraDiscBurner.exe"
+      },
+      {
+        "from": "portable-viewer-dist",
+        "to": "portable-viewer"
       }
     ],
     "files": [
@@ -59,10 +63,10 @@
       "maintainer": "VIARA Imaging Workstation"
     },
     "appImage": {
-      "artifactName": "VIARA-Desktop-Workstation-x86_64.AppImage"
+      "artifactName": "VIARA-Desktop-Workstation-v${version}-x86_64.AppImage"
     },
     "deb": {
-      "artifactName": "VIARA-Desktop-Workstation-amd64.deb",
+      "artifactName": "VIARA-Desktop-Workstation-v${version}-amd64.deb",
       "depends": [
         "libgtk-3-0",
         "libnotify4",
@@ -73,6 +77,9 @@
         "libatspi2.0-0",
         "libuuid1",
         "libsecret-1-0"
+      ],
+      "recommends": [
+        "xorriso"
       ]
     },
     "nsis": {
@@ -87,7 +94,7 @@
     },
     "productName": "VIARA Desktop Workstation",
     "win": {
-      "artifactName": "VIARA-Desktop-Workstation-Setup-x64.${ext}",
+      "artifactName": "VIARA-Desktop-Workstation-v${version}-Setup-x64.${ext}",
       "icon": "build/icon.ico",
       "target": [
         {
@@ -133,5 +140,5 @@
     "generate-notice": "node ../../scripts/generate-desktop-notice.mjs"
   },
   "type": "commonjs",
-  "version": "0.2.1"
+  "version": "0.2.2"
 }

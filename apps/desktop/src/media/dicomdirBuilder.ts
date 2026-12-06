@@ -67,7 +67,13 @@ const MEDIA_STORAGE_DIRECTORY_SOP_CLASS = '1.2.840.10008.1.3.10';
 const EXPLICIT_VR_LITTLE_ENDIAN = '1.2.840.10008.1.2.1';
 const IMPLICIT_VR_LITTLE_ENDIAN = '1.2.840.10008.1.2';
 const VIARA_IMPLEMENTATION_CLASS_UID = '1.2.826.0.1.3680043.10.1294.1';
-const VIARA_IMPLEMENTATION_VERSION = 'VIARA_MEDIA_021';
+const VIARA_IMPLEMENTATION_VERSION = 'VIARA_MEDIA_022';
+
+const ENCAPSULATED_PHI_SOP_CLASSES = new Set([
+  '1.2.840.10008.5.1.4.1.1.104.1', // Encapsulated PDF Storage
+  '1.2.840.10008.5.1.4.1.1.104.2', // Encapsulated CDA Storage
+  '1.2.840.10008.5.1.4.1.1.104.3', // Encapsulated STL Storage
+]);
 
 function padEven(buf: Buffer, padByte: number): Buffer {
   return buf.length % 2 === 0 ? buf : Buffer.concat([buf, Buffer.from([padByte])]);
@@ -260,37 +266,216 @@ export function parseDicomPart10Metadata(raw: Buffer): ParsedDicomMetadata {
 }
 
 /**
- * Authorized teaching/research de-identification (in-place safe length-preserving scrubbing
- * of identifiable patient/institution strings while keeping pixel data and geometry intact).
+ * Deterministically derives a valid DICOM 2.25.x UID (<= 64 chars) from a source UID
+ * and per-job deidTag so Study/Series/SOP hierarchy remains consistent across a de-identified export
+ * while preventing linkage back to the original clinical UIDs.
+ */
+function remapDicomUid(originalUid: string, deidTag: string, scope: string): string {
+  const digest = crypto.createHash('sha256').update(`VIARA-DEID:${deidTag}:${scope}:${originalUid}`).digest();
+  // Use 16 bytes (128-bit positive integer) -> max 39 decimal digits; "2.25." + 39 = 44 chars <= 64
+  const num = BigInt('0x' + digest.subarray(0, 16).toString('hex')).toString(10);
+  return `2.25.${num}`;
+}
+
+const DEID_TEXT_REPLACEMENTS = (deidTag: string): Record<string, string> => ({
+  '0010,0010': `TEACHING^${deidTag}`,
+  '0010,0020': `DEID-${deidTag}`,
+  '0010,0030': '19000101',
+  '0010,0040': 'O',
+  '0010,1000': '',
+  '0010,1001': '',
+  '0010,1040': '',
+  '0010,2154': '',
+  '0008,0050': `TCH-${deidTag}`,
+  '0008,0080': 'VIARA TEACHING ARCHIVE',
+  '0008,0081': '',
+  '0008,0090': 'REDACTED',
+  '0008,1040': '',
+  '0008,1050': '',
+  '0008,1070': ''
+});
+
+function scrubSequencePayloadInPlace(buf: Buffer, isExplicit: boolean, replacements: Record<string, string>): void {
+  let cursor = 0;
+  while (cursor + 8 <= buf.length) {
+    const g = buf.readUInt16LE(cursor);
+    const e = buf.readUInt16LE(cursor + 2);
+    if (g === 0xfffe) {
+      const itemLen = buf.readUInt32LE(cursor + 4);
+      if (e === 0xe000 && itemLen !== 0xffffffff && cursor + 8 + itemLen <= buf.length) {
+        scrubSequencePayloadInPlace(buf.subarray(cursor + 8, cursor + 8 + itemLen), isExplicit, replacements);
+        cursor += 8 + itemLen;
+      } else {
+        cursor += 8;
+      }
+      continue;
+    }
+    let vr = 'UN';
+    let length = 0;
+    let valueStart = 0;
+    if (isExplicit) {
+      const cand = buf.toString('ascii', cursor + 4, cursor + 6);
+      if (KNOWN_VRS.has(cand)) {
+        vr = cand;
+        if (EXPLICIT_LONG_VRS.has(vr)) {
+          if (cursor + 12 > buf.length) break;
+          length = buf.readUInt32LE(cursor + 8);
+          valueStart = cursor + 12;
+        } else {
+          length = buf.readUInt16LE(cursor + 6);
+          valueStart = cursor + 8;
+        }
+      } else {
+        length = buf.readUInt32LE(cursor + 4);
+        valueStart = cursor + 8;
+      }
+    } else {
+      length = buf.readUInt32LE(cursor + 4);
+      valueStart = cursor + 8;
+    }
+    if (length === 0xffffffff || valueStart + length > buf.length) break;
+    const key = `${g.toString(16).padStart(4, '0')},${e.toString(16).padStart(4, '0')}`;
+    if (g % 2 === 1) {
+      // Private tag inside sequence: zero-wipe bytes
+      buf.fill(0x20, valueStart, valueStart + length);
+    } else if (vr === 'SQ') {
+      scrubSequencePayloadInPlace(buf.subarray(valueStart, valueStart + length), isExplicit, replacements);
+    } else if (Object.prototype.hasOwnProperty.call(replacements, key) && length > 0) {
+      const rep = replacements[key].slice(0, length).padEnd(length, ' ');
+      buf.write(rep, valueStart, length, 'latin1');
+    }
+    cursor = valueStart + length;
+  }
+}
+
+/**
+ * Authorized teaching/research de-identification aligned with key DICOM PS3.15 Basic
+ * Confidentiality controls:
+ * - Rejects objects flagging Burned-In Annotation (0028,0301)=YES or Encapsulated PDF/CDA documents
+ * - Removes private tags (odd DICOM group numbers) on Explicit VR datasets (or wipes in-place)
+ * - Scrubs patient/institution/operator tags (including nested fixed-length SQ sequences)
+ * - Deterministically remaps Study/Series/SOP Instance UIDs while preserving PixelData untouched
+ *
+ * NOTE: Does NOT perform OCR pixel redaction; visual pixel review for burned-in PHI remains mandatory.
  */
 export function deidentifyDicomBuffer(raw: Buffer, deidTag: string): Buffer {
   if (raw.length < 132 || raw.toString('ascii', 128, 132) !== 'DICM') {
     throw new Error('Cannot de-identify non-DICOM Part 10 buffer');
   }
-  const out = Buffer.from(raw);
-  const scrubReplacements: Record<string, string> = {
-    '0010,0010': `TEACHING^${deidTag}`,
-    '0010,0020': `DEID-${deidTag}`,
-    '0010,0030': '19000101',
-    '0008,0050': `TCH-${deidTag}`,
-    '0008,0080': 'VIARA TEACHING ARCHIVE',
-    '0008,0090': 'REDACTED'
+  const parsed = parseDicomPart10Metadata(raw);
+  if (ENCAPSULATED_PHI_SOP_CLASSES.has(parsed.sopClassUid)) {
+    throw Object.assign(
+      new Error(`Teaching de-identification blocked: encapsulated document SOP class (${parsed.sopClassUid}) may contain embedded PHI`),
+      { code: 'DEID_ENCAPSULATED_PHI_RISK' }
+    );
+  }
+
+  const replacements = DEID_TEXT_REPLACEMENTS(deidTag);
+  const newStudyUid = parsed.studyInstanceUid ? remapDicomUid(parsed.studyInstanceUid, deidTag, 'STUDY') : '';
+  const newSeriesUid = parsed.seriesInstanceUid ? remapDicomUid(parsed.seriesInstanceUid, deidTag, 'SERIES') : '';
+  const newSopUid = parsed.sopInstanceUid ? remapDicomUid(parsed.sopInstanceUid, deidTag, 'SOP') : '';
+
+  const uidRemap: Record<string, string> = {
+    '0002,0003': newSopUid,
+    '0008,0018': newSopUid,
+    '0020,000d': newStudyUid,
+    '0020,000e': newSeriesUid
   };
 
   let offset = 132;
-  let transferSyntax = EXPLICIT_VR_LITTLE_ENDIAN;
+  let transferSyntax = parsed.transferSyntaxUid || EXPLICIT_VR_LITTLE_ENDIAN;
+  const datasetExplicit = transferSyntax !== IMPLICIT_VR_LITTLE_ENDIAN;
+
+  // For Explicit VR Little Endian (the standard PS3.10 media syntax), rebuild Group 0002 & pre-PixelData
+  // dataset cleanly so private tags (odd groups) are completely removed and UIDs are cleanly remapped.
+  if (datasetExplicit) {
+    const metaElements: Buffer[] = [];
+    const datasetElements: Buffer[] = [];
+    let tailSlice: Buffer = Buffer.alloc(0);
+
+    while (offset + 8 <= raw.length) {
+      const group = raw.readUInt16LE(offset);
+      const element = raw.readUInt16LE(offset + 2);
+      if (group === 0x7fe0 && element === 0x0010) {
+        tailSlice = raw.subarray(offset);
+        break;
+      }
+      const candVr = raw.toString('ascii', offset + 4, offset + 6);
+      if (!KNOWN_VRS.has(candVr)) {
+        tailSlice = raw.subarray(offset);
+        break;
+      }
+      const vr = candVr;
+      let length = 0;
+      let valueStart = 0;
+      if (EXPLICIT_LONG_VRS.has(vr)) {
+        if (offset + 12 > raw.length) { tailSlice = raw.subarray(offset); break; }
+        length = raw.readUInt32LE(offset + 8);
+        valueStart = offset + 12;
+      } else {
+        length = raw.readUInt16LE(offset + 6);
+        valueStart = offset + 8;
+      }
+      if (length === 0xffffffff || valueStart + length > raw.length) {
+        tailSlice = raw.subarray(offset);
+        break;
+      }
+
+      const key = `${group.toString(16).padStart(4, '0')},${element.toString(16).padStart(4, '0')}`;
+      const rawVal = Buffer.from(raw.subarray(valueStart, valueStart + length));
+      offset = valueStart + length;
+
+      if (key === '0002,0000') continue; // Recomputed accurately below
+      if (key === '0002,0010') {
+        transferSyntax = cleanDicomStr(rawVal) || EXPLICIT_VR_LITTLE_ENDIAN;
+      }
+      if (key === '0028,0301' && cleanDicomStr(rawVal).toUpperCase() === 'YES') {
+        throw Object.assign(
+          new Error('Teaching de-identification blocked: DICOM tag (0028,0301) BurnedInAnnotation=YES indicates burned-in pixel PHI'),
+          { code: 'DEID_BURNED_IN_PHI_RISK' }
+        );
+      }
+      // Strip all private tags (odd group numbers)
+      if (group % 2 === 1) continue;
+
+      let encoded: Buffer;
+      if (uidRemap[key]) {
+        encoded = encodeStringElement(group, element, 'UI', uidRemap[key]);
+      } else if (Object.prototype.hasOwnProperty.call(replacements, key)) {
+        encoded = encodeStringElement(group, element, vr, replacements[key]);
+      } else if (vr === 'SQ') {
+        scrubSequencePayloadInPlace(rawVal, true, replacements);
+        encoded = encodeElement(group, element, 'SQ', rawVal);
+      } else {
+        encoded = encodeElement(group, element, vr, rawVal);
+      }
+
+      if (group === 0x0002) {
+        metaElements.push(encoded);
+      } else {
+        datasetElements.push(encoded);
+      }
+    }
+
+    const preamble = Buffer.from(raw.subarray(0, 132));
+    const metaBody = Buffer.concat(metaElements);
+    const metaGroupLen = encodeUint32Element(0x0002, 0x0000, metaBody.length);
+    return Buffer.concat([preamble, metaGroupLen, metaBody, ...datasetElements, tailSlice]);
+  }
+
+  // Fallback for Implicit VR Little Endian: safe length-preserving in-place scrubbing + private tag wipe
+  const out = Buffer.from(raw);
   while (offset + 8 <= out.length) {
     const group = out.readUInt16LE(offset);
     const element = out.readUInt16LE(offset + 2);
     if (group === 0x7fe0 && element === 0x0010) break;
 
     const isMeta = group === 0x0002;
-    const isExplicit = isMeta || transferSyntax !== IMPLICIT_VR_LITTLE_ENDIAN;
     let vr = 'UN';
     let length = 0;
     let valueStart = 0;
 
-    if (isExplicit) {
+    if (isMeta) {
       const cand = out.toString('ascii', offset + 4, offset + 6);
       if (KNOWN_VRS.has(cand)) {
         vr = cand;
@@ -312,11 +497,16 @@ export function deidentifyDicomBuffer(raw: Buffer, deidTag: string): Buffer {
 
     if (length === 0xffffffff || valueStart + length > out.length) break;
     const key = `${group.toString(16).padStart(4, '0')},${element.toString(16).padStart(4, '0')}`;
-    if (key === '0002,0010') {
-      transferSyntax = cleanDicomStr(out.subarray(valueStart, valueStart + length)) || EXPLICIT_VR_LITTLE_ENDIAN;
+    if (key === '0028,0301' && cleanDicomStr(out.subarray(valueStart, valueStart + length)).toUpperCase() === 'YES') {
+      throw Object.assign(
+        new Error('Teaching de-identification blocked: DICOM tag (0028,0301) BurnedInAnnotation=YES indicates burned-in pixel PHI'),
+        { code: 'DEID_BURNED_IN_PHI_RISK' }
+      );
     }
-    if (scrubReplacements[key] && length > 0) {
-      const replacement = scrubReplacements[key].slice(0, length).padEnd(length, ' ');
+    if (group % 2 === 1 && length > 0) {
+      out.fill(0x20, valueStart, valueStart + length);
+    } else if (Object.prototype.hasOwnProperty.call(replacements, key) && length > 0) {
+      const replacement = replacements[key].slice(0, length).padEnd(length, ' ');
       out.write(replacement, valueStart, length, 'latin1');
     }
     offset = valueStart + length;

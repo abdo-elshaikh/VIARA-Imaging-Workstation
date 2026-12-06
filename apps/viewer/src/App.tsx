@@ -4446,6 +4446,29 @@ export default function App() {
     />
   );
   useEffect(() => {
+    if (!isPortableViewerMode() || typeof window === 'undefined') return;
+    const sessionToken = new URLSearchParams(window.location.search).get('session') || '';
+    if (!sessionToken) return;
+    const heartbeatTimer = window.setInterval(() => {
+      void fetch(`/api/portable-heartbeat?session=${encodeURIComponent(sessionToken)}`, { method: 'POST' }).catch(() => {});
+    }, 25000);
+    const notifyShutdown = () => {
+      try {
+        navigator.sendBeacon(`/api/portable-shutdown?session=${encodeURIComponent(sessionToken)}`, 'bye');
+      } catch {
+        // ignore
+      }
+    };
+    window.addEventListener('pagehide', notifyShutdown);
+    window.addEventListener('beforeunload', notifyShutdown);
+    return () => {
+      window.clearInterval(heartbeatTimer);
+      window.removeEventListener('pagehide', notifyShutdown);
+      window.removeEventListener('beforeunload', notifyShutdown);
+    };
+  }, []);
+
+  useEffect(() => {
     if (!ready || !isPortableViewerMode() || portableAutoLoadedRef.current) return;
     portableAutoLoadedRef.current = true;
     setPortableStatus('Loading offline DICOM media...');

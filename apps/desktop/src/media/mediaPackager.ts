@@ -84,6 +84,8 @@ export interface ReadBackVerificationReport {
 }
 
 const FILESYSTEM_OVERHEAD_BYTES = 12 * 1024 * 1024; // 12 MiB conservative ISO9660+Joliet+UDF+DICOMDIR margin
+export const MAX_SINGLE_DICOM_BYTES = 512 * 1024 * 1024; // 512 MiB safety limit per object
+export const MAX_VOLUME_DICOM_OBJECTS = 5000;
 
 /**
  * Privacy-preserving ISO9660/Joliet volume label (max 16 chars uppercase, ZERO patient name/DOB).
@@ -351,12 +353,23 @@ export function packageMediaVolume(params: {
 
   let totalBytes = 0;
 
+  if (params.objects.length > MAX_VOLUME_DICOM_OBJECTS) {
+    throw new Error(`DICOM volume exceeds per-export safety limit (${MAX_VOLUME_DICOM_OBJECTS} objects)`);
+  }
+
   for (const obj of params.objects) {
+    const stat = fs.statSync(obj.localPath);
+    if (stat.size <= 132 || stat.size > MAX_SINGLE_DICOM_BYTES) {
+      throw new Error(`Invalid or oversized DICOM object (${stat.size} bytes): ${obj.sopInstanceUid}`);
+    }
     let rawBuf: Buffer = fs.readFileSync(obj.localPath);
     if (params.deidentifyForTeaching) {
       rawBuf = Buffer.from(deidentifyDicomBuffer(rawBuf, deidTag));
     }
     const meta = parseDicomPart10Metadata(rawBuf);
+    if (!meta.sopInstanceUid || !meta.studyInstanceUid || !meta.seriesInstanceUid) {
+      throw new Error(`Malformed DICOM object missing mandatory Study/Series/SOP UIDs: ${obj.sopInstanceUid}`);
+    }
 
     const studyKey = meta.studyInstanceUid || obj.studyInstanceUid;
     if (!studyIndexMap.has(studyKey)) {
@@ -476,6 +489,9 @@ export function packageMediaVolume(params: {
     discNumber: params.discNumber,
     totalDiscs: params.totalDiscs,
     deidentifiedForTeaching: Boolean(params.deidentifyForTeaching),
+    deidentificationProfile: params.deidentifyForTeaching
+      ? 'BASIC_TAG_PRIVATE_UID_SCRUB_NOT_CERTIFIED_FULL_ANONYMIZATION_VISUAL_PIXEL_REVIEW_REQUIRED'
+      : 'NONE_IDENTIFIABLE_CLINICAL_EXPORT',
     includePdfReport,
     includePortableViewer,
     objectCount: dirEntries.length,
