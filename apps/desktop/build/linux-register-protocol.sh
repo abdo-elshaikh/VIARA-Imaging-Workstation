@@ -1,40 +1,71 @@
 #!/usr/bin/env bash
-# Per-user Linux desktop entry & viara-desktop:// protocol registration helper
-# for VIARA Desktop Workstation AppImage installations.
+# Register the VIARA Desktop Workstation AppImage for the current Linux user.
 set -euo pipefail
 
-APPIMAGE_PATH="${1:-}"
-if [ -z "$APPIMAGE_PATH" ] || [ ! -f "$APPIMAGE_PATH" ]; then
-  echo "Usage: $0 /absolute/path/to/VIARA-Desktop-Workstation-x86_64.AppImage" >&2
+appimage=${1:-}
+if [[ $# -ne 1 || ! -f "$appimage" ]]; then
+  echo "Usage: $0 /path/to/VIARA-Desktop-Workstation-x86_64.AppImage" >&2
   exit 1
 fi
 
-ABS_PATH="$(readlink -f "$APPIMAGE_PATH")"
-chmod +x "$ABS_PATH"
+if ! command -v xdg-mime >/dev/null 2>&1; then
+  echo 'xdg-mime is required to register the VIARA protocol handler (install xdg-utils).' >&2
+  exit 1
+fi
 
-APP_DIR="${HOME}/.local/share/applications"
-mkdir -p "$APP_DIR"
-DESKTOP_FILE="${APP_DIR}/viara-desktop-workstation.desktop"
+IFS= read -r -d '' abs_path < <(readlink -fz -- "$appimage")
+case "$abs_path" in
+  *$'\n'*|*$'\r'*|*=*)
+    echo 'The AppImage path cannot contain line breaks or an equals sign.' >&2
+    exit 1
+    ;;
+esac
 
-cat > "$DESKTOP_FILE" <<EOF
+data_home=${XDG_DATA_HOME:-}
+if [[ "$data_home" != /* ]]; then
+  data_home="$HOME/.local/share"
+fi
+export XDG_DATA_HOME="$data_home"
+
+app_dir="$data_home/applications"
+desktop_id=viara-desktop-workstation.desktop
+mime_type=x-scheme-handler/viara-desktop
+mkdir -p -- "$app_dir"
+chmod u+x -- "$abs_path"
+
+# A fixed executable lets XDG identify the entry before expanding its arguments.
+# Exec arguments are quoted first, then escaped as desktop-entry strings.
+exec_path=${abs_path//\\/\\\\}
+exec_path=${exec_path//\"/\\\"}
+exec_path=${exec_path//\`/\\\`}
+exec_path=${exec_path//\$/\\\$}
+exec_path=${exec_path//%/%%}
+exec_path=${exec_path//\\/\\\\}
+exec_path=${exec_path//$'\t'/\\t}
+
+entry=$(mktemp -- "$app_dir/.viara-desktop-workstation.XXXXXX")
+trap 'rm -f -- "$entry"' EXIT
+cat > "$entry" <<EOF
 [Desktop Entry]
 Name=VIARA Desktop Workstation
 Comment=VIARA Medical Imaging Desktop Workstation (Engineering Prototype)
-Exec="${ABS_PATH}" %u
+Exec=env -- "$exec_path" %u
 Type=Application
 Terminal=false
 Categories=Graphics;MedicalSoftware;
-MimeType=x-scheme-handler/viara-desktop;
+MimeType=$mime_type;
 StartupWMClass=VIARA Desktop Workstation
 EOF
+chmod 644 -- "$entry"
+mv -fT -- "$entry" "$app_dir/$desktop_id"
 
-chmod 644 "$DESKTOP_FILE"
 if command -v update-desktop-database >/dev/null 2>&1; then
-  update-desktop-database "$APP_DIR" || true
-fi
-if command -v xdg-mime >/dev/null 2>&1; then
-  xdg-mime default viara-desktop-workstation.desktop x-scheme-handler/viara-desktop
+  update-desktop-database "$app_dir"
 fi
 
-echo "Registered viara-desktop:// handler -> ${ABS_PATH}"
-echo "Verify with: xdg-mime query default x-scheme-handler/viara-desktop"
+xdg-mime default "$desktop_id" "$mime_type"
+if [[ "$(xdg-mime query default "$mime_type")" != "$desktop_id" ]]; then
+  echo 'The desktop did not select VIARA as the default viara-desktop:// handler.' >&2
+  exit 1
+fi
+printf 'Registered viara-desktop:// handler -> %s\n' "$abs_path"

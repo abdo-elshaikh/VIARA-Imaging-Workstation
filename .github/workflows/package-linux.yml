@@ -98,6 +98,18 @@ jobs:
           fi
           echo "Extracted Electron runtime contains Chromium license notices: $chromium_licenses"
           echo "AppImage embedded viewer matches the qualified distribution."
+      - name: Verify packaged AppImage protocol registration lifecycle
+        id: protocol_lifecycle
+        run: |
+          set -euo pipefail
+          if ! command -v gio >/dev/null || ! command -v xdg-mime >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y libglib2.0-bin xdg-utils
+          fi
+          mkdir -p "$RUNNER_TEMP/viara-v021-evidence"
+          bash apps/desktop/scripts/test-linux-protocol-lifecycle.sh \
+            apps/desktop/squashfs-root/resources/linux-register-protocol.sh \
+            2>&1 | tee "$RUNNER_TEMP/viara-v021-evidence/protocol-lifecycle.log"
       - name: Headless AppImage extract-and-run desktop smoke
         id: desktop_smoke
         working-directory: apps/desktop
@@ -112,6 +124,7 @@ jobs:
         env:
           EMBEDDED_VIEWER_RESULT: ${{ steps.embedded_viewer.outcome }}
           DESKTOP_SMOKE_RESULT: ${{ steps.desktop_smoke.outcome }}
+          PROTOCOL_LIFECYCLE_RESULT: ${{ steps.protocol_lifecycle.outcome }}
         run: |
           set -euo pipefail
           (cd apps/desktop/release && sha256sum *.AppImage > ../../../appimage-SHA256SUMS.txt)
@@ -130,6 +143,7 @@ jobs:
                 embeddedViewerMatchesQualifiedDistribution: process.env.EMBEDDED_VIEWER_RESULT,
                 electronRuntimeLicenses: 'present',
                 extractAndRunSmoke: process.env.DESKTOP_SMOKE_RESULT,
+                xdgProtocolLifecycle: process.env.PROTOCOL_LIFECYCLE_RESULT,
                 smokeQualification: 'headless-only',
               },
               nativeQualification: {
@@ -160,6 +174,7 @@ jobs:
           BUILD_RESULT: ${{ steps.build_appimage.outcome }}
           EMBEDDED_VIEWER_RESULT: ${{ steps.embedded_viewer.outcome }}
           DESKTOP_SMOKE_RESULT: ${{ steps.desktop_smoke.outcome }}
+          PROTOCOL_LIFECYCLE_RESULT: ${{ steps.protocol_lifecycle.outcome }}
         run: |
           set -euo pipefail
           evidence_root="$RUNNER_TEMP/viara-v021-evidence"
@@ -180,6 +195,7 @@ jobs:
                   embeddedViewerMatchesQualifiedDistribution: process.env.EMBEDDED_VIEWER_RESULT,
                   electronRuntimeLicenses: process.env.EMBEDDED_VIEWER_RESULT === 'success' ? 'present' : 'not-verified',
                   extractAndRunSmoke: process.env.DESKTOP_SMOKE_RESULT,
+                  xdgProtocolLifecycle: process.env.PROTOCOL_LIFECYCLE_RESULT,
                   smokeQualification: 'headless-only',
                 },
                 nativeQualification: {
